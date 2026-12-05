@@ -170,8 +170,8 @@ public sealed class LaunchCommand : Command
                                                              || result.GetValue(CleanEnvOption)))
             {
                 result.AddError(
-                    "A harness identifier is required when launch arguments are specified: harness-shifter launch <harness> [arguments]. " +
-                    "Run 'harness-shifter launch' with no arguments to use the interactive wizard.");
+                    $"A harness identifier is required when launch arguments are specified: {ExecutableName.Value} launch <harness> [arguments]. " +
+                    $"Run '{ExecutableName.Value} launch' with no arguments to use the interactive wizard.");
             }
         });
 
@@ -195,8 +195,8 @@ public sealed class LaunchCommand : Command
                 }
 
                 await Console.Error.WriteLineAsync(
-                    "A harness identifier is required: harness-shifter launch <harness>. " +
-                    "Run 'harness-shifter launch' with no options to use the interactive wizard.").ConfigureAwait(true);
+                    $"A harness identifier is required: {ExecutableName.Value} launch <harness>. " +
+                    $"Run '{ExecutableName.Value} launch' with no options to use the interactive wizard.").ConfigureAwait(true);
                 return (int)LaunchExitCode.UsageError;
             }
 

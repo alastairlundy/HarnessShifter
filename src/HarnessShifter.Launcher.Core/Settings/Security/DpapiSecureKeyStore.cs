@@ -86,7 +86,7 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
             throw SecureKeyStoreException.SecureOperationFailed(
                 "DPAPI",
                 $"the stored entry could not be decrypted on this machine; " +
-                $"re-save it with 'harness-shifter provider set-key {providerName}'.");
+                $"re-save it with '{ExecutableName.Value} provider set-key {providerName}'.");
         }
     }
 

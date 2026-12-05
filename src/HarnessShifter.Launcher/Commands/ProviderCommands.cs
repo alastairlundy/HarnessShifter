@@ -186,7 +186,7 @@ internal sealed class ProviderCommands : Command
             Console.WriteLine($"Provider '{entry.Name}' {(isCreate ? "created" : "updated")}.");
             if (isCreate)
             {
-                Console.WriteLine($"Run 'harness-shifter config set defaultProvider {entry.Name}' to make it the default.");
+                Console.WriteLine($"Run '{ExecutableName.Value} config set defaultProvider {entry.Name}' to make it the default.");
             }
 
             return 0;
@@ -212,7 +212,7 @@ internal sealed class ProviderCommands : Command
             {
                 Console.WriteLine(
                     "No saved providers. " +
-                    "Run 'harness-shifter provider add <name> --endpoint <url> --protocol <protocol>' to add one.");
+                    $"Run '{ExecutableName.Value} provider add <name> --endpoint <url> --protocol <protocol>' to add one.");
                 return 0;
             }
 
@@ -230,7 +230,7 @@ internal sealed class ProviderCommands : Command
             {
                 Console.WriteLine(
                     "(no default provider is set; " +
-                    "run 'harness-shifter config set defaultProvider <name>' to choose one)");
+                    $"run '{ExecutableName.Value} config set defaultProvider <name>' to choose one)");
             }
             else
             {
@@ -284,7 +284,7 @@ internal sealed class ProviderCommands : Command
             {
                 await Console.Error.WriteLineAsync(
                         $"Cannot remove '{entry.Name}': it is the current default provider. " +
-                        "Run 'harness-shifter config set defaultProvider <name>' to choose a new default first.")
+                        $"Run '{ExecutableName.Value} config set defaultProvider <name>' to choose a new default first.")
                     .ConfigureAwait(true);
                 return (int)LaunchExitCode.UsageError;
             }

@@ -33,7 +33,7 @@ public sealed class SecureKeyStoreException : Exception
     public static SecureKeyStoreException DanglingReference(string providerName) =>
         new(
             $"No stored API key found for provider '{providerName}'. " +
-            $"Re-save it with 'harness-shifter provider set-key {providerName}'.");
+            $"Re-save it with '{ExecutableName.Value} provider set-key {providerName}'.");
 
     /// <summary>
     /// The platform credential store refused or failed an operation. The detail is
@@ -47,7 +47,7 @@ public sealed class SecureKeyStoreException : Exception
         Exception? innerException = null) =>
         new(
             $"Could not {operation} for provider '{providerName}': {detail} " +
-            $"Re-save the key with 'harness-shifter provider set-key {providerName}'.",
+            $"Re-save the key with '{ExecutableName.Value} provider set-key {providerName}'.",
             innerException);
 
     /// <summary>

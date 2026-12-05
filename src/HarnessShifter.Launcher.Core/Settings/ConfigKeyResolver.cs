@@ -97,7 +97,7 @@ public static class ConfigKeyResolver
             return Fail(
                 ConfigKeyFailure.ReadOnlyKey,
                 "'providers' is read-only; provider creation and deletion are not key-addressable - " +
-                "use 'harness-shifter provider add' and 'harness-shifter provider remove'.");
+                $"use '{ExecutableName.Value} provider add' and '{ExecutableName.Value} provider remove'.");
         }
 
         if (TryParseProviderFieldKey(key, out string name, out string field))
@@ -398,5 +398,5 @@ public static class ConfigKeyResolver
 
     private static string UnaddressableMessage(string key, string name) =>
         $"Unknown settings key '{key}': no provider entry named '{name}'. " +
-        "Provider creation is not key-addressable; use 'harness-shifter provider add'.";
+        $"Provider creation is not key-addressable; use '{ExecutableName.Value} provider add'.";
 }

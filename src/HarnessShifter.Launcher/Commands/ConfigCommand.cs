@@ -70,12 +70,12 @@ public sealed class ConfigCommand : Command
                 if (settings.Providers.Count > 0)
                 {
                     Console.WriteLine(
-                        "Run 'harness-shifter config set defaultProvider <name>' to select one of the saved entries.");
+                        $"Run '{ExecutableName.Value} config set defaultProvider <name>' to select one of the saved entries.");
                 }
                 else
                 {
                     Console.WriteLine(
-                        "Run 'harness-shifter provider add <name> --endpoint <url> --protocol <protocol>' " +
+                        $"Run '{ExecutableName.Value} provider add <name> --endpoint <url> --protocol <protocol>' " +
                         "to create one.");
                 }
 

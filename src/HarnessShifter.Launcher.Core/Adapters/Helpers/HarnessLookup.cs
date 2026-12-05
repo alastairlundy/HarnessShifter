@@ -46,7 +46,7 @@ public static class HarnessLookup
         IEnumerable<IHarnessAdapter> adapters,
         string token)
     {
-        string message = $"Unknown harness: {token}. Run 'harness-shifter launch' with no " +
+        string message = $"Unknown harness: {token}. Run '{ExecutableName.Value} launch' with no " +
                          "options for the interactive harness picker.";
 
         Result<string> hint = CloseMatch.Best(adapters.Select(a => a.Metadata.CommandName), token);

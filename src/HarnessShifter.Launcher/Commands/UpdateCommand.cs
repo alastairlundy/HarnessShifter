@@ -66,7 +66,7 @@ public sealed class UpdateCommand : Command
         SetAction(async (result, cancellationToken) =>
         {
             await Console.Error.WriteLineAsync(
-                "'harness-shifter update' requires a subcommand: run 'harness-shifter update check' " +
+                $"'{ExecutableName.Value} update' requires a subcommand: run '{ExecutableName.Value} update check' " +
                 "to compare this build against the latest release.").ConfigureAwait(true);
             return (int)LaunchExitCode.UsageError;
         });
@@ -84,7 +84,7 @@ public sealed class UpdateCommand : Command
                 // The notice exits 0 with the remaining time on stdout; scripts wanting a fresh check pass --force.
                 Console.WriteLine(
                     $"Update check is cooling down ({FormatRemaining(check.CooldownRemaining)} remaining); " +
-                    "run 'harness-shifter update check --force' to check now.");
+                    $"run '{ExecutableName.Value} update check --force' to check now.");
                 return (int)LaunchExitCode.Ok;
 
             case UpdateCheckOutcome.UpToDate:

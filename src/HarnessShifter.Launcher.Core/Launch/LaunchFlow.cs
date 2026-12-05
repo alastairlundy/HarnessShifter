@@ -31,8 +31,8 @@ namespace HarnessShifter.Launcher.Core.Launch;
 /// </remarks>
 public sealed class LaunchFlow
 {
-    private const string NoProviderMessage =
-        "No provider is configured. Run 'harness-shifter " +
+    private static readonly string NoProviderMessage =
+        $"No provider is configured. Run '{ExecutableName.Value} " +
         "provider add <name> --endpoint <url> --protocol <protocol>' to save one, or pass " +
         "--endpoint <url> --protocol <protocol> for a one-off launch.";
 
@@ -271,7 +271,7 @@ public sealed class LaunchFlow
                     $"({ProviderResolution.ProtocolName(launch.Protocol)}) is not supported by " +
                     $"{adapter.Metadata.Name}, which supports: {supported}. " +
                     "Override the launch with --endpoint <provider-url> --protocol <supported-protocol>, " +
-                    "or re-point the default provider with 'harness-shifter provider add " +
+                    $"or re-point the default provider with '{ExecutableName.Value} provider add " +
                     $"{providerName} --endpoint <url> --protocol <supported-protocol>'.");
             }
 
@@ -679,7 +679,7 @@ public sealed class LaunchFlow
                     LaunchRefusalKind.PrintPromptMissing,
                     $"Refusing to launch {request.Harness}: -p/--print needs a prompt. "
                     + "Pass one as an argument (-p \"<prompt>\") or pipe one on stdin "
-                    + $"(echo \"...\" | harness-shifter launch {request.Harness} -p).");
+                    + $"(echo \"...\" | {ExecutableName.Value} launch {request.Harness} -p).");
             }
 
             return null;

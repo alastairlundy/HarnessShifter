@@ -131,7 +131,7 @@ public static class ProviderResolution
             return Fail(
                 ProviderResolutionFailure.AbsentDefaultProvider,
                 "no default provider is set while saved provider entries exist. " +
-                "Run 'harness-shifter config set defaultProvider <name>' to choose a default provider.");
+                $"Run '{ExecutableName.Value} config set defaultProvider <name>' to choose a default provider.");
         }
         else
         {
@@ -289,7 +289,7 @@ public static class ProviderResolution
         }
 
         return message +
-               " Run 'harness-shifter config set defaultProvider <name>' to choose a default provider.";
+               $" Run '{ExecutableName.Value} config set defaultProvider <name>' to choose a default provider.";
     }
 
     private static string UnlistedModelMessage(Provider provider, string model)
@@ -305,7 +305,7 @@ public static class ProviderResolution
         }
 
         return message +
-               $" Pass a listed model with --model, or add it with 'harness-shifter provider model add " +
+               $" Pass a listed model with --model, or add it with '{ExecutableName.Value} provider model add " +
                $"{provider.Name} {model}'.";
     }
 
