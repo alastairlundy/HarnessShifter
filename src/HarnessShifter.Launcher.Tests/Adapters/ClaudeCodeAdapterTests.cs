@@ -123,7 +123,40 @@ public class ClaudeCodeAdapterTests
 
         await Assert.That(plan.Process.TargetFilePath).IsEqualTo("claude");
         await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_BASE_URL"])
-            .IsEqualTo("https://api.example.com/v1");
+            .IsEqualTo("https://api.example.com");
+    }
+
+    [Test]
+    public async Task PlanLaunch_removes_the_path_Claude_Code_appends()
+    {
+        ClaudeCodeAdapter adapter = CreateAdapter();
+        ResolvedLaunch request = CreateRequest(
+            apiKey: null,
+            model: null,
+            baseUri: "https://opencode.ai/inference/go/anthropic/v1/messages");
+
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+
+        await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_BASE_URL"])
+            .IsEqualTo("https://opencode.ai/inference/go/anthropic");
+    }
+
+    [Test]
+    public async Task PlanLaunch_keeps_an_uninferrable_path_for_the_flow_guard()
+    {
+        // Claude Code would append /v1/messages again, so LaunchFlow refuses
+        // this shape before the adapter runs. The adapter must not guess a
+        // base from segments in the wrong order.
+        ClaudeCodeAdapter adapter = CreateAdapter();
+        ResolvedLaunch request = CreateRequest(
+            apiKey: null,
+            model: null,
+            baseUri: "https://opencode.ai/inference/go/v1/anthropic/messages");
+
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+
+        await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_BASE_URL"])
+            .IsEqualTo("https://opencode.ai/inference/go/v1/anthropic/messages");
     }
 
     [Test]
@@ -225,7 +258,9 @@ public class ClaudeCodeAdapterTests
             {
                 Protocol = ProtocolKind.Anthropic,
                 BaseUrlVariable = "CANNED_BASE_URL",
-                BaseUrlValue = "https://canned.example/v1",
+                // No appended path in the sentinel: the adapter's anthropic
+                // de-dupe must leave a canned emission untouched.
+                BaseUrlValue = "https://canned.example/gateway",
                 ExtraVariables = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["CANNED_API_KEY"] = string.Empty,
@@ -238,7 +273,7 @@ public class ClaudeCodeAdapterTests
         LaunchPlan plan = await adapter.PlanLaunchAsync(request);
 
         await Assert.That(plan.Process.EnvironmentVariables["CANNED_BASE_URL"])
-            .IsEqualTo("https://canned.example/v1");
+            .IsEqualTo("https://canned.example/gateway");
         await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_AUTH_TOKEN"])
             .IsEqualTo("sk-canned");
         // The planner's key slot is deliberately not filled under its own
@@ -264,7 +299,7 @@ public class ClaudeCodeAdapterTests
         // One-shot changes argv only: base URL, token, and model plan exactly
         // as the interactive launch plans them.
         await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_BASE_URL"])
-            .IsEqualTo("https://api.example.com/v1");
+            .IsEqualTo("https://api.example.com");
         await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_MODEL"])
             .IsEqualTo("claude-sonnet-5");
     }

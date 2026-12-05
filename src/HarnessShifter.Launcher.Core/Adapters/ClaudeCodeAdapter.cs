@@ -1,4 +1,5 @@
 using CliInvoke;
+using HarnessShifter.Launcher.Core.Adapters.Helpers;
 using HarnessShifter.Launcher.Core.Configuration;
 using HarnessShifter.Launcher.Core.Launch;
 
@@ -90,9 +91,9 @@ public sealed class ClaudeCodeAdapter : IHarnessAdapter, INonInteractiveLaunchAd
     }
 
     /// <summary>
-    /// The emission, the harness-owned key rename, and the optional model:
-    /// everything that shapes the spawned process's environment rather than
-    /// its argv. No config file is ever read or written, so the user's
+    /// The emission, the harness-owned key rename, and the optional model all
+    /// shape the spawned process's environment rather than its argv. No
+    /// config file is ever read or written, so the user's
     /// durable Claude Code settings are untouched and the launcher's own
     /// process environment is never mutated.
     /// </summary>
@@ -114,6 +115,12 @@ public sealed class ClaudeCodeAdapter : IHarnessAdapter, INonInteractiveLaunchAd
             _ => throw new InvalidOperationException(
                 $"unexpected launch resolution case '{request.Launch.GetType().Name}'"),
         };
+
+        // Claude Code appends /v1/messages itself, so a base that already
+        // ends in /v1/messages or /v1 carries a duplicate that would produce
+        // a 404 (which Claude Code reports as an unrecognized model). Trim
+        // it here, at the adapter boundary; the planner stays a pure mapping.
+        emission = EmissionMerge.DropAnthropicAppendedPath(emission);
 
         // The emission's base-url variable merges verbatim -
         // ANTHROPIC_BASE_URL is this harness's spelling too.

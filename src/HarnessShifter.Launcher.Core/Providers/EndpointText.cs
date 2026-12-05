@@ -58,6 +58,54 @@ internal static class EndpointText
     }
 
     /// <summary>
+    /// Removes a trailing <c>/v1/messages</c> or <c>/v1</c> from a base URL,
+    /// repeating while either suffix remains. Claude Code appends
+    /// <c>/v1/messages</c> to <c>ANTHROPIC_BASE_URL</c>, so those suffixes in
+    /// a supplied base are duplicates. Query and fragment stay unchanged.
+    /// The method leaves a path ending in <c>/messages</c> without <c>/v1</c>
+    /// alone. The base cannot be inferred from that text.
+    /// </summary>
+    public static string TrimAnthropicAppendedPath(string text)
+    {
+        int suffixStart = text.IndexOfAny(['?', '#']);
+        string pathPart = suffixStart < 0 ? text : text[..suffixStart];
+        string tail = suffixStart < 0 ? string.Empty : text[suffixStart..];
+        string path = pathPart.TrimEnd('/');
+
+        while (true)
+        {
+            const string messagesSuffix = "/v1/messages";
+            const string versionSuffix = "/v1";
+            if (path.EndsWith(messagesSuffix, StringComparison.OrdinalIgnoreCase))
+            {
+                path = path[..^messagesSuffix.Length];
+            }
+            else if (path.EndsWith(versionSuffix, StringComparison.OrdinalIgnoreCase))
+            {
+                path = path[..^versionSuffix.Length];
+            }
+            else
+            {
+                return path + tail;
+            }
+        }
+    }
+
+    /// <summary>
+    /// True when a base URL's path ends in a segment an Anthropic harness
+    /// appends itself: <c>/v1</c>, <c>/v1/messages</c>, or <c>/messages</c>.
+    /// Callers check this after <see cref="TrimAnthropicAppendedPath"/> when
+    /// the adapter can remove duplicates, so the remaining match is a path
+    /// it cannot infer. Query and fragment are ignored. No network call.
+    /// </summary>
+    public static bool HasAppendedAnthropicPath(Uri baseUri)
+    {
+        string path = baseUri.AbsolutePath.TrimEnd('/');
+        return path.EndsWith("/v1", StringComparison.OrdinalIgnoreCase)
+               || path.EndsWith("/messages", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// Path-only variant of <see cref="TrimTrailingResponsesSuffix"/>: trims a
     /// trailing slash and a single trailing <c>/responses</c> segment from a
     /// path string. Used where the path is handled separately from the rest of

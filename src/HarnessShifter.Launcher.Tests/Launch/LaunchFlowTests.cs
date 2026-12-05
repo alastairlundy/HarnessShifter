@@ -16,9 +16,9 @@ namespace HarnessShifter.Launcher.Tests.Launch;
 /// <summary>
 /// Pins the flow interface itself: the structural restore guarantee,
 /// refusal and key folding, the pair rule, and persist ordering. The
-/// orchestrator keeps mapping/wiring tests - no end-to-end duplication here.
-/// Did-you-mean hint wording is deliberately never pinned: it is
-/// non-contractual UX.
+/// orchestrator keeps the mapping and wiring tests without duplicating
+/// end-to-end coverage. The suite never pins did-you-mean hint wording;
+/// it is non-contractual UX.
 /// </summary>
 public class LaunchFlowTests
 {
@@ -253,9 +253,9 @@ terminalProbe ?? new FakeTerminalProbe(),
     };
 
     /// <summary>
-    /// The blocking-run payload these CLI-shaped tests assert on, read
-    /// through a cast that fails loudly if a completed outcome ever carries
-    /// the detached <see cref="CompletedPayload.HandedOff"/> variant instead.
+    /// These CLI-shaped tests read the blocking-run payload through a cast
+    /// that fails loudly if a completed outcome ever carries the detached
+    /// <see cref="CompletedPayload.HandedOff"/> variant instead.
     /// </summary>
     private static int ExitStatusOf(LaunchCompleted completed) =>
         ((CompletedPayload.ExitStatus)completed.Payload).Value;
@@ -776,6 +776,96 @@ new FakeTerminalProbe(),
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.InvalidEndpoint);
             await Assert.That(refused.Message).Contains("must be an absolute URL");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_anthropic_endpoint_with_appended_path_folds_to_refusal()
+    {
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(
+            new TestHarnessAdapter("TestAgent"),
+            DefaultSettings());
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("TestAgent", null,
+                    "https://opencode.ai/inference/go/v1/anthropic/messages/",
+                    "anthropic", null, [], null));
+
+            LaunchRefused refused = (LaunchRefused)outcome;
+            await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.AnthropicEndpointShape);
+            await Assert.That(refused.Message).Contains("/v1/messages");
+            await Assert.That(refused.Message).Contains("unrecognized model");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_claude_code_with_a_duplicated_v1_is_not_refused()
+    {
+        // ClaudeCodeAdapter de-duplicates this suffix; the guard lets the
+        // launch through so the fix reaches ANTHROPIC_BASE_URL.
+        ClaudeCodeAdapter adapter = new(
+            (_, _) => Task.FromResult(AvailabilityResult.Found));
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(adapter, DefaultSettings());
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("claude-code", null, "https://api.example.com/v1",
+                    "anthropic", null, [], null));
+
+            LaunchCompleted completed = (LaunchCompleted)outcome;
+            await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_other_harnesses_have_no_anthropic_de_dupe()
+    {
+        // No adapter opt-in, so a base ending in /v1 still refuses.
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(
+            new TestHarnessAdapter("TestAgent"), DefaultSettings());
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("TestAgent", null, "https://api.example.com/v1",
+                    "anthropic", null, [], null));
+
+            LaunchRefused refused = (LaunchRefused)outcome;
+            await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.AnthropicEndpointShape);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_chat_endpoint_with_v1_is_not_refused_by_the_shape_guard()
+    {
+        // /v1 belongs on OpenAI-style bases; the guard is anthropic-only.
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(
+            new TestHarnessAdapter("TestAgent"),
+            DefaultSettings());
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("TestAgent", null, "https://api.example.com/v1",
+                    "openai-chat", null, [], null));
+
+            LaunchCompleted completed = (LaunchCompleted)outcome;
+            await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
         }
         finally
         {

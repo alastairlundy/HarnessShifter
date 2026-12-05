@@ -321,7 +321,14 @@ public class LaunchFlowQualificationTests
             ("openai", ["gpt-4o"]),
             ("anthropic", ["gpt-4o"]));
         ScriptedModelChoicePrompt picker = new();
-        ModelEntry listed = new() { Name = "gpt-4o", Protocol = ProtocolKind.Anthropic };
+        ModelEntry listed = new()
+        {
+            Name = "gpt-4o",
+            Protocol = ProtocolKind.Anthropic,
+            // Anthropic bases omit /v1: the provider's default ends in /v1
+            // for the chat path, which the shape guard would (correctly) refuse.
+            Endpoint = new Uri("https://api.example.com"),
+        };
         (LaunchFlow flow, _, QualifyingAdapter adapter) =
             CreateFlow(catalog, picker, listedModels: [listed]);
 

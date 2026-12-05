@@ -83,9 +83,9 @@ public sealed class LaunchOrchestrator
     }
 
     /// <summary>
-    /// The one exhaustive outcome-to-exit-code mapping: the flow
-    /// speaks outcomes carrying no numbers; this switch is where every kind
-    /// picks its CLI exit code and stderr line. Contract values are the
+    /// The one exhaustive outcome-to-exit-code mapping. The flow returns
+    /// outcomes with no numbers; this switch assigns a CLI exit code and
+    /// stderr line to each kind. Contract values are the
     /// append-only README table and must stay byte-for-byte stable.
     /// </summary>
     public static async Task<int> MapOutcomeAsync(LaunchOutcome outcome)
@@ -133,9 +133,8 @@ public sealed class LaunchOrchestrator
     }
 
     /// <summary>
-    /// Exhaustive over every refusal kind: each names its exit code
-    /// explicitly so a newly added kind cannot silently land on a catch-all
-    /// default. Codes are today's values, preserved byte-for-byte; the three
+    /// Exhaustive over every refusal kind: each names its exit code so a
+    /// newly added kind cannot land on a catch-all default unnoticed. Codes are today's values, preserved byte-for-byte; the three
     /// GUI kinds are producer additions to existing families, the
     /// unlisted-model kind reuses the UnknownAgent number, and the two print
     /// misuse kinds reuse UsageError. TerminalRequired (13) and AmbiguousModel
@@ -182,7 +181,10 @@ public sealed class LaunchOrchestrator
         LaunchRefusalKind.ProtocolWithoutEndpoint
             or LaunchRefusalKind.EndpointWithoutProtocol
             or LaunchRefusalKind.InvalidEndpoint
-            or LaunchRefusalKind.InvalidProtocol => (int)LaunchExitCode.UsageError,
+            // A base URL that already names the appended anthropic path is a
+            // user-rectifiable override mistake, like any other bad value.
+            or LaunchRefusalKind.InvalidProtocol
+            or LaunchRefusalKind.AnthropicEndpointShape => (int)LaunchExitCode.UsageError,
         // Every defined kind is named above; a value outside the enum can
         // only arrive from a cast of garbage, which is a wiring bug, not a
         // user-facing exit code.

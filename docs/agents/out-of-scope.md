@@ -15,7 +15,7 @@ Proposed, considered, and deliberately rejected behaviors for the `harness-shift
 
 ## Launch
 
-- **Endpoint probing is unimplemented, not refused (November 2026).** Probing is no longer a standing refusal; nothing probes an endpoint today, so the launcher's only guidance is at input time (the wizard's per-protocol endpoint hint). Implementing a probe is a separate explicit design decision: where it runs, whether it warns or auto-configures, and its effect on the exit-code contract must all be decided first. The declared-protocol requirement and the `--endpoint`/`--protocol` pairing rule remain in force until then.
+- **Endpoint probing is unimplemented, not refused (November 2026).** Probing is no longer a standing refusal; nothing probes an endpoint today, so guidance comes from the wizard's per-protocol endpoint hint and static URL inspection. Claude Code's adapter removes a duplicated trailing `/v1/messages` or `/v1` before spawn, and the flow refuses an Anthropic base whose path still ends in `/messages`; neither reads the network. Implementing a probe is a separate explicit design decision: where it runs, whether it warns or auto-configures, and its effect on the exit-code contract must all be decided first. The declared-protocol requirement and the `--endpoint`/`--protocol` pairing rule remain in force until then.
 - **Launcher-owned environment mutation** for harness configuration (snapshotting/restoring the launcher process's own environment). Harness env-var configuration applies to the spawned process only; nothing in the launcher process is ever mutated, so there is nothing to restore.
 
 ## Adapters

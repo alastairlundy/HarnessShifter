@@ -116,4 +116,38 @@ public class EndpointTextTests
             EndpointText.TrimTrailingResponsesSegment("/v1"))
             .IsEqualTo("/v1");
     }
+
+    [Test]
+    public async Task TrimAnthropicAppendedPath_removes_the_suffixes_Claude_Code_adds()
+    {
+        await Assert.That(EndpointText.TrimAnthropicAppendedPath(
+            "https://api.example.com/v1")).IsEqualTo("https://api.example.com");
+        await Assert.That(EndpointText.TrimAnthropicAppendedPath(
+            "https://api.example.com/v1/messages/")).IsEqualTo("https://api.example.com");
+        await Assert.That(EndpointText.TrimAnthropicAppendedPath(
+            "https://opencode.ai/inference/go/anthropic/v1/messages"))
+            .IsEqualTo("https://opencode.ai/inference/go/anthropic");
+        await Assert.That(EndpointText.TrimAnthropicAppendedPath(
+            "https://api.example.com/v1/v1")).IsEqualTo("https://api.example.com");
+        await Assert.That(EndpointText.TrimAnthropicAppendedPath(
+            "https://api.example.com/v1?key=abc")).IsEqualTo("https://api.example.com?key=abc");
+    }
+
+    [Test]
+    public async Task TrimAnthropicAppendedPath_leaves_an_uninferrable_path_alone()
+    {
+        // The segments are in the wrong order: removing /messages would leave
+        // /v1/anthropic, which Claude Code would still double. The guard
+        // refuses this shape instead of guessing a base.
+        const string supplied = "https://opencode.ai/inference/go/v1/anthropic/messages";
+        await Assert.That(EndpointText.TrimAnthropicAppendedPath(supplied)).IsEqualTo(supplied);
+        await Assert.That(EndpointText.HasAppendedAnthropicPath(new Uri(supplied))).IsTrue();
+
+        // Suffixes Claude Code adds are gone after the trim, so the guard's
+        // second check passes for the shapes it can fix.
+        await Assert.That(EndpointText.HasAppendedAnthropicPath(
+            new Uri(EndpointText.TrimAnthropicAppendedPath("https://api.example.com/v1")))).IsFalse();
+        await Assert.That(EndpointText.HasAppendedAnthropicPath(
+            new Uri("https://opencode.ai/inference/go/anthropic"))).IsFalse();
+    }
 }

@@ -60,11 +60,10 @@ public sealed class OpenCodeAdapter : IHarnessAdapter, INonInteractiveLaunchAdap
     {
         (ProtocolEmission emission, string? model) = ResolveEmission(request);
 
-        // The AI SDK behind opencode posts Responses-API requests to
-        // {baseURL}/responses itself, so an endpoint that already ends in
-        // the segment would be doubled. Adapter-owned and protocol-gated:
-        // the chat and anthropic launch paths keep the endpoint exactly as
-        // configured.
+        // The Responses runtime posts to {baseURL}/responses itself, so an
+        // endpoint that already ends in the segment would be doubled. The
+        // Chat Completions and Anthropic runtimes keep the endpoint exactly
+        // as configured.
         emission = EmissionMerge.DropResponsesSegment(emission);
 
         // One shared mapping: the emission carries this protocol's
@@ -72,12 +71,7 @@ public sealed class OpenCodeAdapter : IHarnessAdapter, INonInteractiveLaunchAdap
         Dictionary<string, string?> envVars = new(StringComparer.Ordinal);
         EmissionMerge.MergeInto(envVars, emission, request.ApiKey);
 
-        string? providerId = emission.Protocol switch
-        {
-            ProtocolKind.OpenAiChat or ProtocolKind.OpenAiResponses => "openai",
-            ProtocolKind.Anthropic => "anthropic",
-            _ => null,
-        };
+        OpencodeProvider provider = ResolveProvider(emission.Protocol);
 
         // opencode v2 has no top-level --model flag: `opencode --model <id>`
         // is rejected outright ("Unrecognized flag: --model", exit 1), so the
@@ -89,9 +83,9 @@ public sealed class OpenCodeAdapter : IHarnessAdapter, INonInteractiveLaunchAdap
         // channel, and the TUI prompts for auth when no key is set. `opencode
         // run` reads the same configuration, and the one-shot plan sets the
         // same variable.
-        if (providerId is not null && model is { Length: > 0 })
+        if (model is { Length: > 0 })
         {
-            string configContent = BuildSessionConfig(providerId, emission.BaseUrlValue, model);
+            string configContent = BuildSessionConfig(provider, emission.BaseUrlValue, model);
             envVars["OPENCODE_CONFIG_CONTENT"] = configContent;
         }
 
@@ -134,8 +128,8 @@ public sealed class OpenCodeAdapter : IHarnessAdapter, INonInteractiveLaunchAdap
 
     /// <summary>
     /// Direct case branching: each case hands over its own effective
-    /// protocol, base URL, and model - no stored-looking provider is
-    /// synthesized in between, and no protocol is computed here.
+    /// protocol, base URL, and model without synthesizing a stored-looking
+    /// provider or computing a protocol here.
     /// </summary>
     private static (ProtocolEmission Emission, string? Model) ResolveEmission(ResolvedLaunch request) =>
         request.Launch switch
@@ -151,31 +145,53 @@ public sealed class OpenCodeAdapter : IHarnessAdapter, INonInteractiveLaunchAdap
         };
 
     /// <summary>
-    /// Builds the inline session config (OPENCODE_CONFIG_CONTENT): the model
-    /// selection plus the provider entry that carries the per-launch endpoint
-    /// override and registers the model id, since custom gateway endpoints
-    /// are not in opencode's bundled model registry. String values are
-    /// escaped with the runtime JSON encoder; nothing else in the payload is
-    /// caller-controlled, so composition stays a fixed shape.
+    /// opencode selects the wire protocol through its runtime package, not a
+    /// protocol string in config. Its built-in <c>openai</c> provider uses
+    /// the Responses API, so a Chat Completions launch must register the
+    /// gateway under the compatible runtime - the same remap Kilo applies.
+    /// Every protocol pins a package to keep opencode from falling back.
     /// </summary>
-    private static string BuildSessionConfig(string providerId, string baseUrl, string model)
-    {
-        string apiKeyRef = string.Equals(providerId, "openai", StringComparison.OrdinalIgnoreCase)
-            ? "{env:OPENAI_API_KEY}"
-            : "{env:ANTHROPIC_API_KEY}";
+    private sealed record OpencodeProvider(string Id, string Package, string KeyVariable);
 
-        string providerJson = JsonSerializer.Serialize(providerId, StringJsonContext.Default.String);
+    private static OpencodeProvider ResolveProvider(ProtocolKind protocol) => protocol switch
+    {
+        ProtocolKind.OpenAiChat => new(
+            "openai-compatible", "@opencode/ai/providers/openai-compatible", "OPENAI_API_KEY"),
+        ProtocolKind.OpenAiResponses => new(
+            "openai", "@opencode/ai/providers/openai/responses", "OPENAI_API_KEY"),
+        ProtocolKind.Anthropic => new(
+            "anthropic", "@opencode/ai/providers/anthropic", "ANTHROPIC_API_KEY"),
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(protocol), protocol, "unsupported protocol kind"),
+    };
+
+    /// <summary>
+    /// Builds the inline session config (OPENCODE_CONFIG_CONTENT) in
+    /// opencode's V2 shape: the model selection plus a provider entry whose
+    /// <c>package</c> pins the wire protocol and whose <c>settings</c> carry
+    /// the per-launch endpoint, with the model registered because custom
+    /// gateway endpoints are not in opencode's bundled model registry. The
+    /// runtime JSON encoder escapes string values; nothing else in the
+    /// payload is caller-controlled, so composition stays a fixed shape.
+    /// </summary>
+    private static string BuildSessionConfig(OpencodeProvider provider, string baseUrl, string model)
+    {
+        string apiKeyRef = "{env:" + provider.KeyVariable + "}";
+
+        string providerJson = JsonSerializer.Serialize(provider.Id, StringJsonContext.Default.String);
+        string packageJson = JsonSerializer.Serialize(provider.Package, StringJsonContext.Default.String);
         string baseUrlJson = JsonSerializer.Serialize(baseUrl, StringJsonContext.Default.String);
         string apiKeyJson = JsonSerializer.Serialize(apiKeyRef, StringJsonContext.Default.String);
-        string modelIdJson = JsonSerializer.Serialize($"{providerId}/{model}", StringJsonContext.Default.String);
+        string modelIdJson = JsonSerializer.Serialize($"{provider.Id}/{model}", StringJsonContext.Default.String);
         string modelJson = JsonSerializer.Serialize(model, StringJsonContext.Default.String);
 
         // Plain concatenation: a raw interpolated string literal fights the
         // payload's literal brace pairs ({"name":...}}), and every controlled
         // value is already escaped above.
         return "{\"$schema\":\"https://opencode.ai/config.json\",\"model\":" + modelIdJson
-                                                                             + ",\"provider\":{" + providerJson
-                                                                             + ":{\"options\":{\"baseURL\":" + baseUrlJson
+                                                                             + ",\"providers\":{" + providerJson
+                                                                             + ":{\"package\":" + packageJson
+                                                                             + ",\"settings\":{\"baseURL\":" + baseUrlJson
                                                                              + ",\"apiKey\":" + apiKeyJson
                                                                              + "},\"models\":{" + modelJson
                                                                              + ":{\"name\":" + modelJson + "}}}}}";

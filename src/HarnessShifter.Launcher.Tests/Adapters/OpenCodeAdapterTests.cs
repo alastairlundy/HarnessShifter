@@ -1,3 +1,4 @@
+using System.Text.Json;
 using HarnessShifter.Launcher.Core.Adapters;
 using HarnessShifter.Launcher.Core.Adapters.Abstractions;
 using HarnessShifter.Launcher.Core.Providers;
@@ -156,6 +157,85 @@ public class OpenCodeAdapterTests
     }
 
     [Test]
+    public async Task PlanLaunch_chat_registers_the_openai_compatible_chat_runtime()
+    {
+        OpenCodeAdapter adapter = new OpenCodeAdapter();
+        ResolvedLaunch request = CreateRequest(model: "mimo-v2.6-flash");
+
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+
+        string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
+        // opencode's built-in `openai` provider speaks Responses, so a chat
+        // launch must pin the compatible runtime or it posts to /responses.
+        await Assert.That(config).Contains("\"model\":\"openai-compatible/mimo-v2.6-flash\"");
+        await Assert.That(config).Contains("\"package\":\"@opencode/ai/providers/openai-compatible\"");
+        await Assert.That(config).DoesNotContain("@opencode/ai/providers/openai/responses");
+    }
+
+    [Test]
+    public async Task PlanLaunch_responses_registers_the_responses_runtime()
+    {
+        OpenCodeAdapter adapter = new OpenCodeAdapter();
+        ResolvedLaunch request = CreateRequest(
+            ProtocolKind.OpenAiResponses,
+            baseUriText: "https://api.example.com/v1/responses");
+
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+
+        string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
+        await Assert.That(config).Contains("\"model\":\"openai/gpt-4\"");
+        await Assert.That(config).Contains("\"package\":\"@opencode/ai/providers/openai/responses\"");
+        await Assert.That(config).DoesNotContain("openai-compatible");
+        await Assert.That(config).Contains("\"baseURL\":\"https://api.example.com/v1\"");
+    }
+
+    [Test]
+    public async Task PlanLaunch_emits_the_v2_providers_shape()
+    {
+        OpenCodeAdapter adapter = new OpenCodeAdapter();
+        ResolvedLaunch request = CreateRequest();
+
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+
+        string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
+        await Assert.That(config).Contains("\"providers\":{");
+        await Assert.That(config).Contains("\"settings\":{\"baseURL\":");
+        await Assert.That(config).DoesNotContain("\"provider\":{");
+        await Assert.That(config).DoesNotContain("\"options\":{");
+    }
+
+    [Test]
+    public async Task PlanLaunch_anthropic_registers_the_messages_runtime()
+    {
+        OpenCodeAdapter adapter = new OpenCodeAdapter();
+        ResolvedLaunch request = CreateRequest(ProtocolKind.Anthropic);
+
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+
+        string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
+        await Assert.That(config).Contains("\"model\":\"anthropic/gpt-4\"");
+        await Assert.That(config).Contains("\"package\":\"@opencode/ai/providers/anthropic\"");
+        await Assert.That(config).Contains("\"apiKey\":\"{env:ANTHROPIC_API_KEY}\"");
+    }
+
+    [Test]
+    public async Task PlanLaunch_inline_config_is_valid_json()
+    {
+        OpenCodeAdapter adapter = new OpenCodeAdapter();
+        ResolvedLaunch request = CreateRequest();
+
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+
+        string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
+        using JsonDocument document = JsonDocument.Parse(config!);
+        await Assert.That(document.RootElement.GetProperty("model").GetString())
+            .IsEqualTo("openai-compatible/gpt-4");
+        await Assert.That(document.RootElement.GetProperty("providers")
+            .GetProperty("openai-compatible").GetProperty("package").GetString())
+            .IsEqualTo("@opencode/ai/providers/openai-compatible");
+    }
+
+    [Test]
     public async Task PlanLaunch_anthropic_sets_env_vars()
     {
         OpenCodeAdapter adapter = new OpenCodeAdapter();
@@ -180,7 +260,7 @@ public class OpenCodeAdapterTests
 
         await Assert.That(plan.Process.Arguments).IsEqualTo("");
         string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
-        await Assert.That(config).Contains("\"model\":\"openai/claude-sonnet-5\"");
+        await Assert.That(config).Contains("\"model\":\"openai-compatible/claude-sonnet-5\"");
         // The endpoint override and the model registration land in the
         // provider entry; the key is referenced through the env, never inlined.
         await Assert.That(config).Contains("\"baseURL\":\"https://api.example.com/v1\"");
@@ -350,7 +430,7 @@ public class OpenCodeAdapterTests
         await Assert.That(plan.Process.ArgumentList).IsEquivalentTo(
             ["run", "--standalone", "fix the failing test", "--variant", "high"]);
         string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
-        await Assert.That(config).Contains("\"model\":\"openai/gpt-4\"");
+        await Assert.That(config).Contains("\"model\":\"openai-compatible/gpt-4\"");
         await Assert.That(config).DoesNotContain("gpt-4#high");
     }
 

@@ -20,7 +20,8 @@ namespace HarnessShifter.Launcher.Tests.Commands;
 /// maps to its contract exit code byte-for-byte, the "Launch failed:" prefix
 /// has exactly one source (Unexpected only), and <c>RunAsync</c> wires parsed
 /// flags into a <see cref="LaunchRequest"/> the flow executes. End-to-end
-/// launch behaviour is pinned in LaunchFlowTests - no duplication here.
+/// LaunchFlowTests pins end-to-end launch behaviour, so this suite does not
+/// duplicate it.
 /// </summary>
 public class LaunchOrchestratorTests
 {
@@ -39,6 +40,7 @@ public class LaunchOrchestratorTests
     [Arguments(LaunchRefusalKind.EndpointWithoutProtocol, (int)LaunchExitCode.UsageError)]
     [Arguments(LaunchRefusalKind.InvalidEndpoint, (int)LaunchExitCode.UsageError)]
     [Arguments(LaunchRefusalKind.InvalidProtocol, (int)LaunchExitCode.UsageError)]
+    [Arguments(LaunchRefusalKind.AnthropicEndpointShape, (int)LaunchExitCode.UsageError)]
     // The unlisted-model refusal reuses exit 3: no new exit code, the
     // README table keeps its size.
     [Arguments(LaunchRefusalKind.UnlistedModel, (int)LaunchExitCode.UnknownAgent)]

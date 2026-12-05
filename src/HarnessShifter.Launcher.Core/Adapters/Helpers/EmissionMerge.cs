@@ -4,8 +4,8 @@ namespace HarnessShifter.Launcher.Core.Adapters.Helpers;
 /// The one consumption rule for the shared protocol emission: the
 /// base-url variable always lands, each extra variable lands with its
 /// planned value - or with the launch-scoped key filling its empty slot -
-/// and a slot that stays empty is skipped, never emitted as an empty
-/// variable. Harnesses that rename the base-url or key variable (Copilot's
+/// and empty slots stay unemitted.
+/// Harnesses that rename the base-url or key variable (Copilot's
 /// provider block, Claude Code's auth-token rename, Codex's env_key) map
 /// the emission's values themselves instead of calling this.
 /// </summary>
@@ -21,7 +21,7 @@ public static class EmissionMerge
     /// trailing occurrence is dropped from the emission's base URL here -
     /// adapter-owned because it encodes those harnesses' URL behaviour, and
     /// never in the shared planner. Adapters whose harness has no Responses
-    /// surface (Copilot's provider type collapses both OpenAI protocols to
+    /// route (Copilot's provider type collapses both OpenAI protocols to
     /// "openai") do not call this and keep the endpoint exactly as
     /// configured.
     /// </summary>
@@ -40,6 +40,26 @@ public static class EmissionMerge
             BaseUrlValue = EndpointText.TrimTrailingResponsesSuffix(new Uri(emission.BaseUrlValue)),
         };
     }
+    /// <summary>
+    /// Adapter-side opt-in for harnesses that append <c>/v1/messages</c> to
+    /// the base URL themselves (Claude Code). A supplied base ending in
+    /// <c>/v1/messages</c> or <c>/v1</c> already contains that path, so the
+    /// duplicate is removed. The check is gated by protocol. Every other
+    /// protocol keeps its configured endpoint.
+    /// </summary>
+    public static ProtocolEmission DropAnthropicAppendedPath(ProtocolEmission emission)
+    {
+        if (emission.Protocol != ProtocolKind.Anthropic)
+        {
+            return emission;
+        }
+
+        return emission with
+        {
+            BaseUrlValue = EndpointText.TrimAnthropicAppendedPath(emission.BaseUrlValue),
+        };
+    }
+
     /// <summary>
     /// Merges <paramref name="emission"/> into
     /// <paramref name="environmentVariables"/>: the base-url variable plus

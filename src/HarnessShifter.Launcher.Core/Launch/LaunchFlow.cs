@@ -25,8 +25,9 @@ namespace HarnessShifter.Launcher.Core.Launch;
 /// Concrete by design - collaborators come in through the constructor, no
 /// interface: adapters keep planning (they never restore, never persist), and
 /// this flow executes their plans and interposes the guarantee. Refusals never
-/// cross this seam as exceptions; <see cref="LaunchRefusalException"/> from an
-/// adapter's planning step is caught here and folded into the outcome family.
+/// cross this seam as exceptions; this flow catches
+/// <see cref="LaunchRefusalException"/> from an adapter's planning step and
+/// folds it into the outcome family.
 /// GUI refusals are composed here Core-side rather than in the exe.
 /// </remarks>
 public sealed class LaunchFlow
@@ -93,8 +94,8 @@ public sealed class LaunchFlow
     }
 
     /// <summary>
-    /// Executes one launch submission and returns its terminal outcome. The
-    /// working directory is captured from <see cref="Environment.CurrentDirectory"/>
+    /// Executes one launch submission and returns its terminal outcome. The method
+    /// captures the working directory from <see cref="Environment.CurrentDirectory"/>
     /// at call time so <see cref="LaunchRequest"/> stays purely declarative.
     /// </summary>
     public async Task<LaunchOutcome> ExecuteAsync(LaunchRequest request, CancellationToken ct = default)
@@ -273,6 +274,32 @@ public sealed class LaunchFlow
                     "Override the launch with --endpoint <provider-url> --protocol <supported-protocol>, " +
                     $"or re-point the default provider with '{ExecutableName.Value} provider add " +
                     $"{providerName} --endpoint <url> --protocol <supported-protocol>'.");
+            }
+
+            // Anthropic-style harnesses append /v1/messages to the base URL.
+            // Claude Code de-duplicates a trailing /v1/messages or /v1 in its
+            // adapter; a base that still ends in /messages cannot be inferred
+            // from the supplied text. Launching it would produce a 404 that
+            // Claude Code reports as an unrecognized model, sending the user
+            // to --model instead of the endpoint. Refuse before any spawn.
+            // This is static URL inspection: nothing is probed.
+            if (launch.Protocol == ProtocolKind.Anthropic)
+            {
+                string baseUrl = string.Equals(
+                    adapter.Metadata.CommandName, "claude-code", StringComparison.Ordinal)
+                    ? EndpointText.TrimAnthropicAppendedPath(EndpointText.TrimTrailingPathSlash(launch.BaseUri))
+                    : EndpointText.TrimTrailingPathSlash(launch.BaseUri);
+                if (EndpointText.HasAppendedAnthropicPath(new Uri(baseUrl, UriKind.Absolute)))
+                {
+                    return new LaunchRefused(
+                        LaunchRefusalKind.AnthropicEndpointShape,
+                        $"Refusing to launch {request.Harness}: the anthropic endpoint '{baseUrl}' " +
+                        "still ends in '/messages' after removing the appended '/v1/messages' path. " +
+                        $"{adapter.Metadata.Name} appends that path itself, so requests would go to " +
+                        $"'{baseUrl}/v1/messages' and a 404 can be reported as an unrecognized model. " +
+                        "Give the base URL without that path, in the provider entry or with " +
+                        "--endpoint <base-url> --protocol anthropic.");
+                }
             }
 
             string? resolvedModel = ResolveModel(launch, adapter);
@@ -744,9 +771,9 @@ public sealed class LaunchFlow
     /// <summary>
     /// The declared-surface capability gate for a Kind=Gui launch: what this
     /// launch asks to deliver must go on a surface the harness declares.
-    /// Key material is delivered only as environment variables on the child
-    /// process - never written to disk - so a key against a harness without
-    /// that surface refuses, as does a backend or model override against a
+    /// The launcher delivers key material only as environment variables on the
+    /// child process and never writes it to disk, so a key against a harness
+    /// without that surface refuses, as does a backend or model override against a
     /// harness declaring no surface at all. A launch that asks for neither
     /// never produces this refusal.
     /// </summary>
@@ -795,9 +822,9 @@ public sealed class LaunchFlow
     /// <summary>
     /// Restricts a GUI plan's configuration actions to the surfaces the
     /// harness declares: file writes need <see cref="ConfigurationSurface.Files"/>,
-    /// flag actions need <see cref="ConfigurationSurface.Flags"/>. An action
-    /// on an undeclared surface is dropped rather than executed, so a plan
-    /// can never configure through a mechanism the harness does not support.
+    /// flag actions need <see cref="ConfigurationSurface.Flags"/>. The method
+    /// drops an action on an undeclared surface rather than executing it, so a
+    /// plan can never configure through a mechanism the harness does not support.
     /// </summary>
     private static LaunchPlan FilterToDeclaredSurfaces(
         LaunchPlan plan,
@@ -820,8 +847,8 @@ public sealed class LaunchFlow
     /// Replaces the plan's process with one whose environment carries a
     /// removal entry for every curated API-key variable the plan does not
     /// itself supply. CliInvoke reads a null value as "remove from the
-    /// child's environment", which is why the entries are added rather than
-    /// simply left out: an absent key would inherit the ambient value.
+    /// child's environment". The method adds the entries rather than leaving
+    /// them out, because an absent key would inherit the ambient value.
     /// Values the plan carries - the resolved provider's key among them -
     /// survive, so the chosen provider keeps the credential this launch
     /// resolved for it; the scrub removes ambient credentials only. Only
@@ -880,10 +907,10 @@ public sealed class LaunchFlow
     /// this launch runs with.
     /// </summary>
     /// <remarks>
-    /// Deliberately unaware of <c>--persist</c>. Whether the model is saved is
-    /// decided after the child process exits, not here, so this takes only what
-    /// model resolution actually needs. This is also where a missing required
-    /// model is warned about - a warning, never a refusal.
+    /// The method ignores <c>--persist</c> by design. Whether the model is
+    /// saved is decided after the child process exits, not here, so this takes
+    /// only what model resolution actually needs. This is also where the flow
+    /// warns about a missing required model - a warning, never a refusal.
     /// </remarks>
     private static string? ResolveModel(LaunchResolution launch, IHarnessAdapter adapter)
     {

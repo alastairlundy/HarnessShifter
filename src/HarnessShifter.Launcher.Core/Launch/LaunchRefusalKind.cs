@@ -103,4 +103,11 @@ public enum LaunchRefusalKind
     /// model the catalog does not attribute to OpenAI. Reuses exit 3.
     /// </summary>
     InvalidReasoningLevel,
+
+    /// <summary>
+    /// An anthropic endpoint already ends in <c>/v1</c> or <c>/messages</c>,
+    /// which the harness appends itself, so the request path would be doubled
+    /// and a 404 can be misreported as an unrecognized model. Producers exit 2.
+    /// </summary>
+    AnthropicEndpointShape,
 }

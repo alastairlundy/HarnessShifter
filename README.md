@@ -174,7 +174,8 @@ setting in the table below is passed only to the process it starts:
 
 | Harness Identifier | How it's configured |
 |-------|---------------------|
-| `opencode`, `kilo`, `pi` | `OPENAI_*` or `ANTHROPIC_*` env vars |
+| `opencode` | `OPENAI_*` or `ANTHROPIC_*` env vars plus `OPENCODE_CONFIG_CONTENT`, an inline session config that pins the provider runtime (Chat Completions, Responses, or Anthropic) and registers the endpoint and model. The launcher never writes opencode's own config file |
+| `kilo`, `pi` | `OPENAI_*` or `ANTHROPIC_*` env vars |
 | `copilot` | `COPILOT_PROVIDER_BASE_URL`, `COPILOT_PROVIDER_API_KEY`, `COPILOT_PROVIDER_TYPE` |
 | `claude-code` | `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL` |
 | `codex` | a `model_providers.harness-shifter` block written to `config.toml`, plus the `OPENAI_BASE_URL` process variable |
@@ -720,11 +721,14 @@ by protocol:
   `ANTHROPIC_BASE_URL` itself, so a base that already ends in `/v1` requests
   `.../v1/v1/messages`.
 
-The launcher passes the URL through unchanged: it never rewrites or probes
-it. A mismatched base therefore fails at request time with doubled segments
-(`/v1/v1/messages`) or missing ones, not inside the launcher. The wizard's
-endpoint prompt prints the hint matching the protocol you pick, so this is
-guided at input time rather than corrected afterwards.
+The launcher never probes an endpoint. For Claude Code it removes a trailing
+`/v1/messages` or `/v1` from the base before setting `ANTHROPIC_BASE_URL`,
+because Claude Code appends `/v1/messages` itself. A path that still ends in
+`/messages` after that removal cannot be inferred from the supplied URL; the
+launcher refuses it with exit 2 instead of letting a 404 be reported as an
+unrecognized model. Other mismatches still fail at request time with doubled
+or missing segments. The wizard's endpoint prompt prints the hint matching
+the protocol you pick, so this is guided at input time too.
 
 The wizard's model step appends `/models` to the configured path for its
 model-list request and keeps your path and query intact
@@ -775,7 +779,7 @@ leaves it untouched.
 | Code | Name | Meaning |
 |------|------|---------|
 | 0 | Ok | Command succeeded. For `launch`, the harness process itself exited 0. For a detached GUI launch (`--persist config`), the app was handed off successfully and there is no exit status to wait for |
-| 2 | UsageError | Invalid arguments, an incomplete `--endpoint`/`--protocol` pair or invalid override values, a launch with nothing configured (empty settings and no complete override pair), a `remove` that would break the default pointer or empty the entry list, `--confirm-running` against a CLI harness, which has no running instance to confirm (ConfirmUnsupportedForHarness), or `-p`/`--print` against a harness with no non-interactive mode or with no prompt to run (PrintUnsupportedForHarness, PrintPromptMissing) |
+| 2 | UsageError | Invalid arguments, an incomplete `--endpoint`/`--protocol` pair or invalid override values, a launch with nothing configured (empty settings and no complete override pair), a `remove` that would break the default pointer or empty the entry list, `--confirm-running` against a CLI harness, which has no running instance to confirm (ConfirmUnsupportedForHarness), or `-p`/`--print` against a harness with no non-interactive mode or with no prompt to run (PrintUnsupportedForHarness, PrintPromptMissing), or an Anthropic base URL that already ends in `/v1` or `/messages` (AnthropicEndpointShape, which the harness would append itself) |
 | 3 | UnknownAgent | Unrecognized harness identifier, a protocol the chosen harness doesn't support, a launch whose effective model is not listed in a provider's non-empty catalog (UnlistedModel), or a reasoning level proven wrong for the harness and model (InvalidReasoningLevel: empty, outside the catalog's effort values, or Codex `ultra` on a model not attributed to OpenAI). A near miss prompts a suggestion of the correct identifier or entry name |
 | 4 | HarnessUnavailable | The harness is known but not installed or not detectable on `PATH` (for a GUI harness: not found on `PATH` or in the OS's conventional install locations), or a GUI launch stopped because an already-running instance was not confirmed (RunningInstanceUnconfirmed), or because the harness's declared configuration support cannot carry the launch's key or overrides (GuiProviderUnsupported) |
 | 5 | EndpointUnreachable | **Reserved.** Declared but never returned; nothing currently probes an endpoint's reachability |
