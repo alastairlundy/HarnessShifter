@@ -154,6 +154,21 @@ public class EndpointTextTests
     }
 
     [Test]
+    public async Task TrimTrailingWirePathSuffix_keeps_authorities_that_look_like_segments()
+    {
+        // The suffix must come from the path only, never from the authority.
+        await Assert.That(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri("http://messages")))
+            .IsEqualTo("http://messages");
+        await Assert.That(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri("http://responses")))
+            .IsEqualTo("http://responses");
+        await Assert.That(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri("http://messages/v1/messages")))
+            .IsEqualTo("http://messages/v1");
+    }
+
+    [Test]
     public async Task TrimTrailingResponsesSegment_drops_a_single_trailing_segment()
     {
         // The path-only variant (model-catalogue requests): the caller hands

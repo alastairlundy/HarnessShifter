@@ -122,8 +122,10 @@ internal static class EndpointText
     /// trailing wire-path segment - <c>/chat/completions</c>,
     /// <c>/responses</c>, or <c>/messages</c> - so a harness that joins that
     /// path onto a base URL itself does not double it. Query and fragment stay
-    /// unchanged. The match is case-insensitive and segment-exact: only one
-    /// occurrence goes, so a deliberately doubled user endpoint keeps one.
+    /// unchanged. The match is case-insensitive and segment-exact, and it is
+    /// made on the URI's path alone: a host such as <c>http://messages</c> is
+    /// not a path suffix and keeps its authority. Only one occurrence goes,
+    /// so a deliberately doubled user endpoint keeps one.
     /// </summary>
     public static string TrimTrailingWirePathSuffix(Uri baseUri)
     {
@@ -133,9 +135,14 @@ internal static class EndpointText
         string pathPart = suffixStart < 0 ? text : text[..suffixStart];
         string tail = suffixStart < 0 ? string.Empty : text[suffixStart..];
 
+        // Match the path, not the whole endpoint string: the latter includes
+        // the authority, so "http://messages" would appear to end in
+        // "/messages" and lose its scheme and host. Removing the suffix from
+        // the end of pathPart leaves that authority untouched.
+        string path = baseUri.AbsolutePath.TrimEnd('/');
         foreach (string segment in WirePathSegments)
         {
-            if (pathPart.EndsWith(segment, StringComparison.OrdinalIgnoreCase))
+            if (path.EndsWith(segment, StringComparison.OrdinalIgnoreCase))
             {
                 return pathPart[..^segment.Length] + tail;
             }
