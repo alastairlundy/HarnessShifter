@@ -86,7 +86,7 @@ public class WizardReasoningLevelTests
     }
 
     private static LauncherSettings SettingsWithSavedKey() =>
-        WizardTestHelper.CreateDefaultSettings(apiKey: "hgkey:default");
+        WizardTestHelper.CreateDefaultSettings(apiKey: "harness-shifter-key:default");
 
     [Test]
     public async Task Level_prompt_follows_the_model_step_and_defaults_to_none()
@@ -94,7 +94,7 @@ public class WizardReasoningLevelTests
         string cacheDir = CreateTempDir();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(SettingsWithSavedKey());
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
@@ -151,7 +151,7 @@ public class WizardReasoningLevelTests
         string cacheDir = CreateTempDir();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(SettingsWithSavedKey());
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
@@ -187,7 +187,7 @@ public class WizardReasoningLevelTests
         string cacheDir = CreateTempDir();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(SettingsWithSavedKey());
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
@@ -221,7 +221,7 @@ public class WizardReasoningLevelTests
         string cacheDir = CreateTempDir();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(SettingsWithSavedKey());
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
@@ -258,7 +258,7 @@ public class WizardReasoningLevelTests
         string cacheDir = CreateTempDir();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(SettingsWithSavedKey());
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             // No snapshot on disk. The authoritative read fetches and saves
@@ -304,7 +304,7 @@ public class WizardReasoningLevelTests
         string cacheDir = CreateTempDir();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(SettingsWithSavedKey());
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
@@ -341,7 +341,7 @@ public class WizardReasoningLevelTests
         string cacheDir = CreateTempDir();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(SettingsWithSavedKey());
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             // The catalog lists only low/high. ultracode is offered as a
@@ -387,7 +387,7 @@ public class WizardReasoningLevelTests
         string cacheDir = CreateTempDir();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(SettingsWithSavedKey());
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             // No snapshot and a repository that throws: the authoritative read
@@ -430,7 +430,7 @@ public class WizardReasoningLevelTests
         string cacheDir = CreateTempDir();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(SettingsWithSavedKey());
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             // Anthropic model, Claude Code harness: ultracode is a level the
@@ -472,7 +472,7 @@ public class WizardReasoningLevelTests
         string cacheDir = CreateTempDir();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(SettingsWithSavedKey());
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             // Claude Code pointed at an OpenAI-attributed model: ultracode
@@ -513,7 +513,7 @@ public class WizardReasoningLevelTests
         string cacheDir = CreateTempDir();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(SettingsWithSavedKey());
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             // The catalog lists high and max for the Anthropic model: max is
@@ -556,7 +556,7 @@ public class WizardReasoningLevelTests
         string cacheDir = CreateTempDir();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(SettingsWithSavedKey());
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             // Codex on a non-OpenAI model: ultra needs OpenAI attribution,

@@ -53,7 +53,7 @@ public class SettingsStoreTests
               "baseUri": "https://api.{{providerName}}.example/v1",
               "protocol": 0,
               "defaultModel": "gpt-4",
-              "apiKey": "hgkey:{{providerName}}"
+              "apiKey": "harness-shifter-key:{{providerName}}"
             }
           ],
           "defaultBackend": "{{providerName}}",
@@ -76,6 +76,44 @@ public class SettingsStoreTests
         }
         """;
 
+    private static string CurrentJsonWithLegacyKey(string providerName) =>
+        $$"""
+        {
+          "providers": [
+            {
+              "name": "{{providerName}}",
+              "baseUri": "https://api.{{providerName}}.example/v1",
+              "protocol": 0,
+              "apiKey": "hgkey:{{providerName}}"
+            }
+          ],
+          "defaultProvider": "{{providerName}}",
+          "schemaVersion": 3
+        }
+        """;
+
+    private static string CurrentJsonWithPlaintextAndLegacyKey() =>
+        """
+        {
+          "providers": [
+            {
+              "name": "legacy",
+              "baseUri": "https://api.legacy.example/v1",
+              "protocol": 0,
+              "apiKey": "hgkey:legacy"
+            },
+            {
+              "name": "plaintext",
+              "baseUri": "https://api.plaintext.example/v1",
+              "protocol": 0,
+              "apiKey": "sk-current-plaintext"
+            }
+          ],
+          "defaultProvider": "legacy",
+          "schemaVersion": 3
+        }
+        """;
+
     [Test]
     public async Task Round_trip_persists_and_loads_settings()
     {
@@ -94,7 +132,7 @@ public class SettingsStoreTests
                         BaseUri = new Uri("https://api.example.com/v1"),
                         DefaultProtocol = ProtocolKind.OpenAiChat,
                         DefaultModel = "gpt-4",
-                        ApiKey = "hgkey:test-backend"
+                        ApiKey = "harness-shifter-key:test-backend"
                     }
                 ],
                 DefaultProvider = "test-backend",
@@ -111,7 +149,7 @@ public class SettingsStoreTests
             await Assert.That(loaded.Providers[0].BaseUri).IsEqualTo(new Uri("https://api.example.com/v1"));
             await Assert.That(loaded.Providers[0].DefaultProtocol).IsEqualTo(ProtocolKind.OpenAiChat);
             await Assert.That(loaded.Providers[0].DefaultModel).IsEqualTo("gpt-4");
-            await Assert.That(loaded.Providers[0].ApiKey).IsEqualTo("hgkey:test-backend");
+            await Assert.That(loaded.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:test-backend");
         }
         finally
         {
@@ -158,15 +196,15 @@ public class SettingsStoreTests
             LauncherSettings loaded = await store.LoadAsync();
 
             await Assert.That(loaded.SchemaVersion).IsEqualTo(LauncherSettings.CurrentSchemaVersion);
-            await Assert.That(loaded.Providers[0].ApiKey).IsEqualTo("hgkey:default");
+            await Assert.That(loaded.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:default");
 
-            string stored = await keyStore.RetrieveAsync("hgkey:default");
+            string stored = await keyStore.RetrieveAsync("harness-shifter-key:default");
             await Assert.That(stored).IsEqualTo("sk-legacy-plaintext");
 
             string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath);
             string expectedStamp = $"\"schemaVersion\": {LauncherSettings.CurrentSchemaVersion}";
             await Assert.That(fileBytes.Contains(expectedStamp)).IsTrue();
-            await Assert.That(fileBytes.Contains("hgkey:default")).IsTrue();
+            await Assert.That(fileBytes.Contains("harness-shifter-key:default")).IsTrue();
             await Assert.That(fileBytes.Contains("sk-legacy-plaintext")).IsFalse();
         }
         finally
@@ -186,17 +224,128 @@ public class SettingsStoreTests
         {
             FakeSecureKeyStore keyStore = new FakeSecureKeyStore();
             SettingsStore store = new SettingsStore(tempDir, keyStore);
-            await WriteRawSettings(store, RawV1Json("hgkey:default"));
+            await WriteRawSettings(store, RawV1Json("harness-shifter-key:default"));
 
             LauncherSettings loaded = await store.LoadAsync();
 
             await Assert.That(loaded.SchemaVersion).IsEqualTo(LauncherSettings.CurrentSchemaVersion);
-            await Assert.That(loaded.Providers[0].ApiKey).IsEqualTo("hgkey:default");
+            await Assert.That(loaded.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:default");
             await Assert.That(keyStore.StoreCallCount).IsEqualTo(0);
 
             string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath);
             string expectedStamp = $"\"schemaVersion\": {LauncherSettings.CurrentSchemaVersion}";
             await Assert.That(fileBytes.Contains(expectedStamp)).IsTrue();
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task Load_migrates_a_legacy_key_reference_in_a_current_settings_file()
+    {
+        // A current-schema file can still carry the pre-rename prefix. Loading
+        // it translates the reference and persists the result, so subsequent
+        // builds see only the new spelling.
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            FakeSecureKeyStore keyStore = new();
+            SettingsStore store = new(tempDir, keyStore);
+            await WriteRawSettings(store, CurrentJsonWithLegacyKey("default"));
+
+            LauncherSettings loaded = await store.LoadAsync();
+
+            await Assert.That(loaded.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:default");
+            await Assert.That(keyStore.StoreCallCount).IsEqualTo(0);
+            string after = await File.ReadAllTextAsync(store.SettingsFilePath);
+            await Assert.That(after.Contains("hgkey:default")).IsFalse();
+            await Assert.That(after.Contains("harness-shifter-key:default")).IsTrue();
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task Load_current_schema_sanitizes_plaintext_keys_before_backing_up()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            FakeSecureKeyStore keyStore = new();
+            SettingsStore store = new(tempDir, keyStore);
+            await WriteRawSettings(store, CurrentJsonWithPlaintextAndLegacyKey());
+            string before = await File.ReadAllTextAsync(store.SettingsFilePath);
+
+            // Fail the rewrite after the backup was taken: the marker outlives
+            // the failure, so it is the copy that must not hold the secret.
+            Directory.CreateDirectory(store.SettingsFilePath + ".migrating");
+
+            Exception? caught = null;
+            try
+            {
+                await store.LoadAsync();
+            }
+            catch (Exception ex)
+            {
+                caught = ex;
+            }
+
+            await Assert.That(caught).IsNotNull();
+            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath)).IsEqualTo(before);
+
+            string stored = await keyStore.RetrieveAsync("harness-shifter-key:plaintext");
+            await Assert.That(stored).IsEqualTo("sk-current-plaintext");
+
+            string[] markers = Directory.GetFiles(Path.Combine(tempDir, "backups"), "*.json");
+            await Assert.That(markers).Count().IsEqualTo(1);
+            BackupRecord? record = JsonSerializer.Deserialize(
+                await File.ReadAllTextAsync(markers[0]),
+                BackupJsonContext.Default.BackupRecord);
+            await Assert.That(record).IsNotNull();
+            await Assert.That(record.OriginalBytes).IsNotNull();
+
+            string markerJson = System.Text.Encoding.UTF8.GetString(record.OriginalBytes);
+            await Assert.That(markerJson.Contains("sk-current-plaintext")).IsFalse();
+            await Assert.That(markerJson.Contains("harness-shifter-key:plaintext")).IsTrue();
+            await Assert.That(markerJson.Contains("hgkey:legacy")).IsTrue();
+            await Assert.That(markerJson.Contains($"\"schemaVersion\": {LauncherSettings.CurrentSchemaVersion}")).IsTrue();
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task Load_v2_with_a_legacy_reference_migrates_it_forward()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            FakeSecureKeyStore keyStore = new();
+            SettingsStore store = new(tempDir, keyStore);
+            await WriteRawSettings(store, RawV2Json("default").Replace("harness-shifter-key:", "hgkey:"));
+
+            LauncherSettings loaded = await store.LoadAsync();
+
+            await Assert.That(loaded.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:default");
+            await Assert.That(keyStore.StoreCallCount).IsEqualTo(0);
+            string after = await File.ReadAllTextAsync(store.SettingsFilePath);
+            await Assert.That(after.Contains("hgkey:default")).IsFalse();
+            await Assert.That(after.Contains("harness-shifter-key:default")).IsTrue();
         }
         finally
         {
@@ -587,7 +736,7 @@ public class SettingsStoreTests
             await Assert.That(loaded.Providers[0].Name).IsEqualTo("work");
             await Assert.That(loaded.Providers[0].DefaultProtocol).IsEqualTo(ProtocolKind.OpenAiChat);
             await Assert.That(loaded.Providers[0].DefaultModel).IsEqualTo("gpt-4");
-            await Assert.That(loaded.Providers[0].ApiKey).IsEqualTo("hgkey:work");
+            await Assert.That(loaded.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:work");
             await Assert.That(loaded.Providers[0].Models).IsEmpty();
 
             using JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(store.SettingsFilePath));
@@ -722,7 +871,7 @@ public class SettingsStoreTests
             await Assert.That(before).Contains("sk-legacy-plaintext");
 
             // The sweep still ran: the secret lives in the credential store.
-            string stored = await keyStore.RetrieveAsync("hgkey:default");
+            string stored = await keyStore.RetrieveAsync("harness-shifter-key:default");
             await Assert.That(stored).IsEqualTo("sk-legacy-plaintext");
 
             // The backup marker - a second copy in JSON that outlives the
@@ -738,7 +887,7 @@ public class SettingsStoreTests
 
             string markerJson = System.Text.Encoding.UTF8.GetString(record.OriginalBytes);
             await Assert.That(markerJson.Contains("sk-legacy-plaintext")).IsFalse();
-            await Assert.That(markerJson.Contains("hgkey:default")).IsTrue();
+            await Assert.That(markerJson.Contains("harness-shifter-key:default")).IsTrue();
             await Assert.That(markerJson.Contains("\"schemaVersion\": 1")).IsTrue();
         }
         finally

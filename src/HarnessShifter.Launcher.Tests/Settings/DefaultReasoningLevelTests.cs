@@ -24,7 +24,7 @@ public class DefaultReasoningLevelTests
                     BaseUri = new Uri("https://api.example.com/v1"),
                     DefaultProtocol = ProtocolKind.OpenAiChat,
                     DefaultModel = "gpt-4",
-                    ApiKey = "hgkey:default",
+                    ApiKey = "harness-shifter-key:default",
                 },
             ],
             DefaultProvider = "default",
@@ -125,7 +125,7 @@ public class DefaultReasoningLevelTests
         // No provider-switch validation or mutation on this plain global key.
         await Assert.That(result.Settings.DefaultProvider).IsEqualTo("default");
         await Assert.That(result.Settings.Providers[0].DefaultModel).IsEqualTo("gpt-4");
-        await Assert.That(result.Settings.Providers[0].ApiKey).IsEqualTo("hgkey:default");
+        await Assert.That(result.Settings.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:default");
     }
 
     [Test]

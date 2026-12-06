@@ -25,14 +25,14 @@ public class ProviderTests
             BaseUri = new Uri("https://api.openai.com/v1"),
             DefaultProtocol = ProtocolKind.OpenAiChat,
             DefaultModel = "gpt-4",
-            ApiKey = "hgkey:my-api"
+            ApiKey = "harness-shifter-key:my-api"
         };
 
         await Assert.That(backend.Name).IsEqualTo("my-api");
         await Assert.That(backend.BaseUri).IsEqualTo(new Uri("https://api.openai.com/v1"));
         await Assert.That(backend.DefaultProtocol).IsEqualTo(ProtocolKind.OpenAiChat);
         await Assert.That(backend.DefaultModel).IsEqualTo("gpt-4");
-        await Assert.That(backend.ApiKey).IsEqualTo("hgkey:my-api");
+        await Assert.That(backend.ApiKey).IsEqualTo("harness-shifter-key:my-api");
     }
 
     [Test]

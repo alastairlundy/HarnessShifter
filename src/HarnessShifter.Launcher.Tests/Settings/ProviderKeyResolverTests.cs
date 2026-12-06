@@ -29,15 +29,15 @@ public class ProviderKeyResolverTests
     public async Task Reference_resolves_to_the_stored_secret_on_a_fresh_record()
     {
         FakeSecureKeyStore keyStore = new();
-        keyStore.Seed("hgkey:default", "sk-stored");
-        Provider entry = Entry("hgkey:default");
+        keyStore.Seed("harness-shifter-key:default", "sk-stored");
+        Provider entry = Entry("harness-shifter-key:default");
 
         Provider resolved = await ProviderKeyResolver.ResolveAsync(entry, keyStore);
 
         await Assert.That(resolved.ApiKey).IsEqualTo("sk-stored");
         // The settings-owned record keeps the reference; only the returned copy
         // carries the secret, so no Save path can write a secret back out.
-        await Assert.That(entry.ApiKey).IsEqualTo("hgkey:default");
+        await Assert.That(entry.ApiKey).IsEqualTo("harness-shifter-key:default");
     }
 
     [Test]
@@ -48,7 +48,7 @@ public class ProviderKeyResolverTests
         Exception? caught = null;
         try
         {
-            await ProviderKeyResolver.ResolveAsync(Entry("hgkey:default"), keyStore);
+            await ProviderKeyResolver.ResolveAsync(Entry("harness-shifter-key:default"), keyStore);
         }
         catch (SecureKeyStoreException ex)
         {
@@ -59,7 +59,7 @@ public class ProviderKeyResolverTests
         // caller sees is the store's.
         await Assert.That(caught).IsNotNull();
         await Assert.That(caught.Message)
-            .IsEqualTo(SecureKeyStoreException.AbsentKey("hgkey:default").Message);
+            .IsEqualTo(SecureKeyStoreException.AbsentKey("harness-shifter-key:default").Message);
     }
 
     [Test]

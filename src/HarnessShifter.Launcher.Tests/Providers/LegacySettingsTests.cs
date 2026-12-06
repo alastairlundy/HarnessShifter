@@ -21,7 +21,7 @@ public class LegacySettingsTests
               "baseUri": "https://api.work.example/v1",
               "protocol": 0,
               "defaultModel": "gpt-4",
-              "apiKey": "hgkey:work"
+              "apiKey": "harness-shifter-key:work"
             },
             {
               "name": "anthropic-alias",
@@ -57,7 +57,7 @@ public class LegacySettingsTests
         await Assert.That(first.BaseUri).IsEqualTo(new Uri("https://api.work.example/v1"));
         await Assert.That(first.DefaultProtocol).IsEqualTo(ProtocolKind.OpenAiChat);
         await Assert.That(first.DefaultModel).IsEqualTo("gpt-4");
-        await Assert.That(first.ApiKey).IsEqualTo("hgkey:work");
+        await Assert.That(first.ApiKey).IsEqualTo("harness-shifter-key:work");
         await Assert.That(first.Models).IsEmpty();
 
         Provider second = converted.Providers[1];

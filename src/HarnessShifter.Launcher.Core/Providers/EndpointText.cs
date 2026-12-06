@@ -5,11 +5,23 @@ namespace HarnessShifter.Launcher.Core.Providers;
 /// harness or echo it back to the user (the emission planner and the
 /// wizard's endpoint steps). Pure and stateless. <see cref="TrimTrailingPathSlash"/>
 /// is the unconditional normalisation; <see cref="TrimTrailingResponsesSegment"/>
-/// is an opt-in tool for the adapters whose harness appends the segment
-/// itself - the planner never applies it.
+/// and <see cref="TrimTrailingWirePathSuffix"/> are opt-in tools for the
+/// adapters whose harness appends those segments itself - the planner never
+/// applies them.
 /// </summary>
 internal static class EndpointText
 {
+    // Copilot joins its wire path onto COPILOT_PROVIDER_BASE_URL: /chat/completions
+    // for "completions", /responses for "responses", and /messages for the
+    // Anthropic Messages API. Longest first so /chat/completions wins over
+    // its own /completions tail.
+    private static readonly string[] WirePathSegments =
+    [
+        "/chat/completions",
+        "/responses",
+        "/messages",
+    ];
+
     /// <summary>
     /// Drops a trailing slash from the base URI's PATH only, leaving any
     /// query or fragment intact: trimming the whole string would corrupt a
@@ -103,6 +115,51 @@ internal static class EndpointText
         string path = baseUri.AbsolutePath.TrimEnd('/');
         return path.EndsWith("/v1", StringComparison.OrdinalIgnoreCase)
                || path.EndsWith("/messages", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// True when a base URL's path still ends in <c>/messages</c>, the one
+    /// path Copilot appends for the Anthropic Messages API. A trailing
+    /// <c>/v1</c> is legitimate here, unlike <see cref="HasAppendedAnthropicPath"/>:
+    /// Copilot appends <c>/messages</c>, not <c>/v1/messages</c>. Query and
+    /// fragment are ignored. No network call.
+    /// </summary>
+    public static bool HasAppendedCopilotMessagesPath(Uri baseUri) =>
+        baseUri.AbsolutePath.TrimEnd('/')
+            .EndsWith("/messages", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Like <see cref="TrimTrailingPathSlash"/> but also drops a single
+    /// trailing wire-path segment - <c>/chat/completions</c>,
+    /// <c>/responses</c>, or <c>/messages</c> - so a harness that joins that
+    /// path onto a base URL itself does not double it. Query and fragment stay
+    /// unchanged. The match is case-insensitive and segment-exact, and it is
+    /// made on the URI's path alone: a host such as <c>http://messages</c> is
+    /// not a path suffix and keeps its authority. Only one occurrence goes,
+    /// so a deliberately doubled user endpoint keeps one.
+    /// </summary>
+    public static string TrimTrailingWirePathSuffix(Uri baseUri)
+    {
+        string text = TrimTrailingPathSlash(baseUri);
+
+        int suffixStart = text.IndexOfAny(['?', '#']);
+        string pathPart = suffixStart < 0 ? text : text[..suffixStart];
+        string tail = suffixStart < 0 ? string.Empty : text[suffixStart..];
+
+        // Match the path, not the whole endpoint string: the latter includes
+        // the authority, so "http://messages" would appear to end in
+        // "/messages" and lose its scheme and host. Removing the suffix from
+        // the end of pathPart leaves that authority untouched.
+        string path = baseUri.AbsolutePath.TrimEnd('/');
+        foreach (string segment in WirePathSegments)
+        {
+            if (path.EndsWith(segment, StringComparison.OrdinalIgnoreCase))
+            {
+                return pathPart[..^segment.Length] + tail;
+            }
+        }
+
+        return text;
     }
 
     /// <summary>

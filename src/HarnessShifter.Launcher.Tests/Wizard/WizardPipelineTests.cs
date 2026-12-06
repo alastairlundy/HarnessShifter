@@ -25,7 +25,7 @@ public class WizardPipelineTests
                 Name = "default",
                 BaseUri = new Uri("https://provider.example/v1"),
                 DefaultProtocol = ProtocolKind.OpenAiChat,
-                ApiKey = "hgkey:default",
+                ApiKey = "harness-shifter-key:default",
                 Models =
                 [
                     new ModelEntry
@@ -676,9 +676,9 @@ public class WizardPipelineTests
     [Test]
     public async Task RunAsync_key_step_uses_saved_key()
     {
-        LauncherSettings settings = WizardTestHelper.CreateDefaultSettings(apiKey: "hgkey:default");
+        LauncherSettings settings = WizardTestHelper.CreateDefaultSettings(apiKey: "harness-shifter-key:default");
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) = WizardTestHelper.CreateTestEnvironment(settings);
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             TestConsole console = new TestConsole();
@@ -702,7 +702,7 @@ public class WizardPipelineTests
     [Test]
     public async Task RunAsync_dangling_reference_writes_an_error_and_returns_null()
     {
-        LauncherSettings settings = WizardTestHelper.CreateDefaultSettings(apiKey: "hgkey:default");
+        LauncherSettings settings = WizardTestHelper.CreateDefaultSettings(apiKey: "harness-shifter-key:default");
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) = WizardTestHelper.CreateTestEnvironment(settings);
         try
         {
@@ -720,7 +720,7 @@ public class WizardPipelineTests
             // The store throws AbsentKey at its source, so the surfaced
             // message is the store's own.
             await Assert.That(console.ErrorMessages[0]).Contains("No stored API key found");
-            await Assert.That(console.ErrorMessages[0]).Contains("hgkey:default");
+            await Assert.That(console.ErrorMessages[0]).Contains("harness-shifter-key:default");
         }
         finally
         {
@@ -1018,9 +1018,9 @@ public class WizardPipelineTests
         LauncherSettings settings = WizardTestHelper.CreateDefaultSettings(
             endpoint: "https://saved.example.com/v1",
             protocol: ProtocolKind.OpenAiChat,
-            apiKey: "hgkey:default");
+            apiKey: "harness-shifter-key:default");
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) = WizardTestHelper.CreateTestEnvironment(settings);
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             TestConsole console = new TestConsole();
@@ -1187,9 +1187,9 @@ public class WizardPipelineTests
         LauncherSettings settings = WizardTestHelper.CreateDefaultSettings(
             endpoint: "https://api.anthropic.example.com/v1",
             protocol: ProtocolKind.Anthropic,
-            apiKey: "hgkey:default");
+            apiKey: "harness-shifter-key:default");
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) = WizardTestHelper.CreateTestEnvironment(settings);
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             TestConsole console = new TestConsole();
@@ -1227,9 +1227,9 @@ public class WizardPipelineTests
     [Test]
     public async Task RunAsync_model_step_requires_input_when_harness_requires_model()
     {
-        LauncherSettings settings = WizardTestHelper.CreateDefaultSettings(apiKey: "hgkey:default");
+        LauncherSettings settings = WizardTestHelper.CreateDefaultSettings(apiKey: "harness-shifter-key:default");
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) = WizardTestHelper.CreateTestEnvironment(settings);
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             TestConsole console = new TestConsole();
@@ -1258,9 +1258,9 @@ public class WizardPipelineTests
     [Test]
     public async Task RunAsync_model_step_allows_skip_when_not_required()
     {
-        LauncherSettings settings = WizardTestHelper.CreateDefaultSettings(apiKey: "hgkey:default");
+        LauncherSettings settings = WizardTestHelper.CreateDefaultSettings(apiKey: "harness-shifter-key:default");
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) = WizardTestHelper.CreateTestEnvironment(settings);
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             TestConsole console = new TestConsole();
@@ -1398,9 +1398,9 @@ public class WizardPipelineTests
         LauncherSettings settings = WizardTestHelper.CreateDefaultSettings(
             endpoint: "https://api.example.com/v1",
             protocol: ProtocolKind.OpenAiChat,
-            apiKey: "hgkey:default");
+            apiKey: "harness-shifter-key:default");
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) = WizardTestHelper.CreateTestEnvironment(settings);
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             StubHttpMessageHandler handler = new("""{"data":[{"id":"gpt-4"}]}""");
@@ -1478,9 +1478,9 @@ public class WizardPipelineTests
         LauncherSettings settings = WizardTestHelper.CreateDefaultSettings(
             endpoint: "https://api.example.com/v1",
             protocol: ProtocolKind.OpenAiChat,
-            apiKey: "hgkey:default");
+            apiKey: "harness-shifter-key:default");
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) = WizardTestHelper.CreateTestEnvironment(settings);
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             StubHttpMessageHandler handler = new("""{"data":[{"id":"gpt-4"}]}""");
@@ -1537,7 +1537,7 @@ public class WizardPipelineTests
                     Name = "default",
                     BaseUri = new Uri("https://provider.example/v1"),
                     DefaultProtocol = ProtocolKind.OpenAiChat,
-                    ApiKey = "hgkey:default",
+                    ApiKey = "harness-shifter-key:default",
                     Models =
                     [
                         new ModelEntry
@@ -1552,7 +1552,7 @@ public class WizardPipelineTests
         };
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(settings);
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             TestConsole console = new TestConsole();
@@ -1603,7 +1603,7 @@ public class WizardPipelineTests
                     Name = "default",
                     BaseUri = new Uri("https://provider.example/v1"),
                     DefaultProtocol = ProtocolKind.OpenAiChat,
-                    ApiKey = "hgkey:default",
+                    ApiKey = "harness-shifter-key:default",
                     Models =
                     [
                         new ModelEntry
@@ -1618,7 +1618,7 @@ public class WizardPipelineTests
         };
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(settings);
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             TestConsole console = new TestConsole();
@@ -1656,7 +1656,7 @@ public class WizardPipelineTests
         LauncherSettings settings = CreateStoredOverrideSettings();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(settings);
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             TestConsole console = new TestConsole();
@@ -1690,7 +1690,7 @@ public class WizardPipelineTests
         LauncherSettings settings = CreateStoredOverrideSettings();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(settings);
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             TestConsole console = new TestConsole();
@@ -1732,7 +1732,7 @@ public class WizardPipelineTests
         LauncherSettings settings = CreateStoredOverrideSettings();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(settings);
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             TestConsole console = new TestConsole();
@@ -1788,7 +1788,7 @@ public class WizardPipelineTests
                     Name = "default",
                     BaseUri = new Uri("https://provider.example/v1"),
                     DefaultProtocol = ProtocolKind.OpenAiChat,
-                    ApiKey = "hgkey:default",
+                    ApiKey = "harness-shifter-key:default",
                     Models =
                     [
                         new ModelEntry
@@ -1810,7 +1810,7 @@ public class WizardPipelineTests
         };
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(settings);
-        keyStore.Seed("hgkey:default", "saved-key");
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             TestConsole console = new TestConsole();

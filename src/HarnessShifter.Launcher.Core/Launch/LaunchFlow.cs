@@ -276,27 +276,39 @@ public sealed class LaunchFlow
                     $"{providerName} --endpoint <url> --protocol <supported-protocol>'.");
             }
 
-            // Anthropic-style harnesses append /v1/messages to the base URL.
-            // Claude Code de-duplicates a trailing /v1/messages or /v1 in its
-            // adapter; a base that still ends in /messages cannot be inferred
-            // from the supplied text. Launching it would produce a 404 that
-            // Claude Code reports as an unrecognized model, sending the user
-            // to --model instead of the endpoint. Refuse before any spawn.
-            // This is static URL inspection: nothing is probed.
+            // Anthropic-style harnesses append a request path to the base URL.
+            // Claude Code de-duplicates a trailing /v1/messages or /v1; Copilot
+            // drops its own wire path (including /messages) and expands an
+            // opencode.ai service root. Apply each harness's normalisation
+            // before this check, so a base the adapter can fix is never
+            // refused. What remains is unrecoverable: launching it would
+            // produce a 404 reported as an unrecognized model, sending the
+            // user to --model instead of the endpoint. Refuse before any
+            // spawn. This is static URL inspection: nothing is probed.
             if (launch.Protocol == ProtocolKind.Anthropic)
             {
-                string baseUrl = string.Equals(
-                    adapter.Metadata.CommandName, "claude-code", StringComparison.Ordinal)
+                bool isClaudeCode = string.Equals(
+                    adapter.Metadata.CommandName, "claude-code", StringComparison.Ordinal);
+                bool isCopilot = string.Equals(
+                    adapter.Metadata.CommandName, "copilot", StringComparison.Ordinal);
+                string baseUrl = isClaudeCode
                     ? EndpointText.TrimAnthropicAppendedPath(EndpointText.TrimTrailingPathSlash(launch.BaseUri))
-                    : EndpointText.TrimTrailingPathSlash(launch.BaseUri);
-                if (EndpointText.HasAppendedAnthropicPath(new Uri(baseUrl, UriKind.Absolute)))
+                    : isCopilot
+                        ? CopilotCliAdapter.NormalizeBaseUrl(launch.BaseUri, launch.Protocol)
+                        : EndpointText.TrimTrailingPathSlash(launch.BaseUri);
+                Uri normalizedUri = new(baseUrl, UriKind.Absolute);
+                bool appendedPath = isCopilot
+                    ? EndpointText.HasAppendedCopilotMessagesPath(normalizedUri)
+                    : EndpointText.HasAppendedAnthropicPath(normalizedUri);
+                if (appendedPath)
                 {
+                    string appended = isCopilot ? "/messages" : "/v1/messages";
                     return new LaunchRefused(
                         LaunchRefusalKind.AnthropicEndpointShape,
                         $"Refusing to launch {request.Harness}: the anthropic endpoint '{baseUrl}' " +
-                        "still ends in '/messages' after removing the appended '/v1/messages' path. " +
+                        $"still ends in '{appended}' after removing the path the harness appends. " +
                         $"{adapter.Metadata.Name} appends that path itself, so requests would go to " +
-                        $"'{baseUrl}/v1/messages' and a 404 can be reported as an unrecognized model. " +
+                        $"'{baseUrl}{appended}' and a 404 can be reported as an unrecognized model. " +
                         "Give the base URL without that path, in the provider entry or with " +
                         "--endpoint <base-url> --protocol anthropic.");
                 }

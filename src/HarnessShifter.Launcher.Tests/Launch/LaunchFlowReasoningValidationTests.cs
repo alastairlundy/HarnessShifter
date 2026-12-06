@@ -169,6 +169,9 @@ public class LaunchFlowReasoningValidationTests
             ReasoningLevel: level);
 
     [Test]
+    // The empty-stderr assertion reads a process-global redirect. A parallel
+    // test writing a catalog warning into that writer fails this test at random.
+    [NotInParallel]
     public async Task A_catalog_contradiction_refuses_before_planning_or_spawning()
     {
         (LaunchFlow flow, RecordingRunner runner, _, RecordingAdapter adapter, _) = CreateFlow(
@@ -186,6 +189,8 @@ public class LaunchFlowReasoningValidationTests
     }
 
     [Test]
+    // Same global-stderr capture as the catalog-contradiction test above.
+    [NotInParallel]
     public async Task An_empty_level_refuses_before_planning_or_spawning()
     {
         (LaunchFlow flow, RecordingRunner runner, _, RecordingAdapter adapter, _) = CreateFlow(

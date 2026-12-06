@@ -451,7 +451,7 @@ new FakeTerminalProbe(),
                     Name = "default",
                     BaseUri = new Uri("https://api.example.com/v1"),
                     DefaultProtocol = ProtocolKind.OpenAiChat,
-                    ApiKey = "hgkey:default",
+                    ApiKey = "harness-shifter-key:default",
                 },
             ],
             DefaultProvider = "default",
@@ -470,7 +470,7 @@ new FakeTerminalProbe(),
             LaunchFailed failed = (LaunchFailed)outcome;
             await Assert.That(failed.Kind).IsEqualTo(LaunchFailureKind.CredentialStoreAbsentKey);
             await Assert.That(failed.Message).Contains("No stored API key found");
-            await Assert.That(failed.Message).Contains("hgkey:default");
+            await Assert.That(failed.Message).Contains("harness-shifter-key:default");
         }
         finally
         {
@@ -490,7 +490,7 @@ new FakeTerminalProbe(),
                     Name = "default",
                     BaseUri = new Uri("https://api.example.com/v1"),
                     DefaultProtocol = ProtocolKind.OpenAiChat,
-                    ApiKey = "hgkey:default",
+                    ApiKey = "harness-shifter-key:default",
                 },
             ],
             DefaultProvider = "default",
@@ -844,6 +844,93 @@ new FakeTerminalProbe(),
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.AnthropicEndpointShape);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_copilot_anthropic_normalizes_before_the_shape_guard()
+    {
+        // Copilot's documented handling drops a trailing /messages itself;
+        // the flow's shape guard must not refuse that endpoint first.
+        CopilotCliAdapter adapter = new(
+            (_, _) => Task.FromResult(AvailabilityResult.Found));
+        string? baseUrlDuringLaunch = null;
+        CallbackLaunchRunner runner = new(plan =>
+        {
+            plan.Process.EnvironmentVariables.TryGetValue(
+                "COPILOT_PROVIDER_BASE_URL", out baseUrlDuringLaunch);
+            return Task.FromResult(0);
+        });
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(
+            adapter, DefaultSettings(), runner: runner);
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("copilot", null, "https://api.example.com/v1/messages",
+                    "anthropic", "claude-sonnet-4", [], null));
+
+            LaunchCompleted completed = (LaunchCompleted)outcome;
+            await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+            await Assert.That(baseUrlDuringLaunch).IsEqualTo("https://api.example.com/v1");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_copilot_anthropic_expands_opencode_root_before_the_shape_guard()
+    {
+        CopilotCliAdapter adapter = new(
+            (_, _) => Task.FromResult(AvailabilityResult.Found));
+        string? baseUrlDuringLaunch = null;
+        CallbackLaunchRunner runner = new(plan =>
+        {
+            plan.Process.EnvironmentVariables.TryGetValue(
+                "COPILOT_PROVIDER_BASE_URL", out baseUrlDuringLaunch);
+            return Task.FromResult(0);
+        });
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(
+            adapter, DefaultSettings(), runner: runner);
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("copilot", null, "https://opencode.ai/inference/go/messages",
+                    "anthropic", "claude-sonnet-4", [], null));
+
+            LaunchCompleted completed = (LaunchCompleted)outcome;
+            await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+            await Assert.That(baseUrlDuringLaunch)
+                .IsEqualTo("https://opencode.ai/inference/go/anthropic");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_copilot_anthropic_still_refuses_an_unrecoverable_messages_path()
+    {
+        // Normalisation removes one occurrence; a base that still ends in
+        // /messages after that cannot be inferred.
+        CopilotCliAdapter adapter = new(
+            (_, _) => Task.FromResult(AvailabilityResult.Found));
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(adapter, DefaultSettings());
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("copilot", null, "https://api.example.com/messages/messages",
+                    "anthropic", "claude-sonnet-4", [], null));
+
+            LaunchRefused refused = (LaunchRefused)outcome;
+            await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.AnthropicEndpointShape);
+            await Assert.That(refused.Message).Contains("/messages");
         }
         finally
         {
@@ -1621,7 +1708,7 @@ new FakeTerminalProbe(),
             // reference never appears in any planned environment variable.
             foreach (KeyValuePair<string, string?> variable in env)
             {
-                await Assert.That(variable.Value?.Contains("hgkey:") ?? false).IsFalse();
+                await Assert.That(variable.Value?.Contains("harness-shifter-key:") ?? false).IsFalse();
             }
 
             List<CliArgumentAction> cliArgs =
@@ -1699,14 +1786,14 @@ new FakeTerminalProbe(),
                     Name = "test-backend",
                     BaseUri = new Uri("https://api.example.com/v1"),
                     DefaultProtocol = ProtocolKind.OpenAiChat,
-                    ApiKey = "hgkey:test-backend",
+                    ApiKey = "harness-shifter-key:test-backend",
                 },
             ],
             DefaultProvider = "test-backend",
         };
 
         FakeSecureKeyStore keyStore = new FakeSecureKeyStore();
-        keyStore.Seed("hgkey:test-backend", "sk-never-on-disk");
+        keyStore.Seed("harness-shifter-key:test-backend", "sk-never-on-disk");
 
         TestHarnessAdapter adapter = new("TestAgent");
         (LaunchFlow flow, string tempDir, string settingsDir, _) = CreateFlow(
@@ -1725,7 +1812,7 @@ new FakeTerminalProbe(),
                 Path.Combine(settingsDir, "HarnessShifter-launcher.json"));
             // A later Save rewrites the at-rest reference; the
             // resolved secret never lands on disk.
-            await Assert.That(fileBytes.Contains("hgkey:")).IsTrue();
+            await Assert.That(fileBytes.Contains("harness-shifter-key:")).IsTrue();
             await Assert.That(fileBytes.Contains("sk-never-on-disk")).IsFalse();
 
             // And the harness saw the secret, never the reference.
@@ -1789,14 +1876,14 @@ new FakeTerminalProbe(),
                     Name = "test-backend",
                     BaseUri = new Uri("https://api.example.com/v1"),
                     DefaultProtocol = ProtocolKind.OpenAiChat,
-                    ApiKey = "hgkey:test-backend",
+                    ApiKey = "harness-shifter-key:test-backend",
                 },
             ],
             DefaultProvider = "test-backend",
         };
 
         FakeSecureKeyStore keyStore = new FakeSecureKeyStore();
-        keyStore.Seed("hgkey:test-backend", "sk-stored");
+        keyStore.Seed("harness-shifter-key:test-backend", "sk-stored");
 
         TestHarnessAdapter adapter = new("TestAgent");
         (LaunchFlow flow, string tempDir, string settingsDir, _) = CreateFlow(
@@ -1817,9 +1904,9 @@ new FakeTerminalProbe(),
             // reference and the store keeps sk-stored under it.
             string fileBytes = await File.ReadAllTextAsync(
                 Path.Combine(settingsDir, "HarnessShifter-launcher.json"));
-            await Assert.That(fileBytes.Contains("hgkey:test-backend")).IsTrue();
+            await Assert.That(fileBytes.Contains("harness-shifter-key:test-backend")).IsTrue();
             await Assert.That(fileBytes.Contains("sk-explicit")).IsFalse();
-            await Assert.That(keyStore.Contains("hgkey:test-backend")).IsTrue();
+            await Assert.That(keyStore.Contains("harness-shifter-key:test-backend")).IsTrue();
         }
         finally
         {
@@ -1845,14 +1932,14 @@ new FakeTerminalProbe(),
                     Name = "secondary",
                     BaseUri = new Uri("https://secondary.example/v1"),
                     DefaultProtocol = ProtocolKind.OpenAiResponses,
-                    ApiKey = "hgkey:secondary",
+                    ApiKey = "harness-shifter-key:secondary",
                 },
             ],
             DefaultProvider = "primary",
         };
 
         FakeSecureKeyStore keyStore = new FakeSecureKeyStore();
-        keyStore.Seed("hgkey:secondary", "sk-secondary");
+        keyStore.Seed("harness-shifter-key:secondary", "sk-secondary");
 
         TestHarnessAdapter adapter = new("TestAgent");
         (LaunchFlow flow, string tempDir, _, _) = CreateFlow(
@@ -1901,14 +1988,14 @@ new FakeTerminalProbe(),
                     BaseUri = new Uri("https://secondary.example/v1"),
                     DefaultProtocol = ProtocolKind.OpenAiResponses,
                     DefaultModel = "gpt-4o",
-                    ApiKey = "hgkey:secondary",
+                    ApiKey = "harness-shifter-key:secondary",
                 },
             ],
             DefaultProvider = "primary",
         };
 
         FakeSecureKeyStore keyStore = new FakeSecureKeyStore();
-        keyStore.Seed("hgkey:secondary", "sk-secondary");
+        keyStore.Seed("harness-shifter-key:secondary", "sk-secondary");
 
         TestHarnessAdapter adapter = new("TestAgent");
         (LaunchFlow flow, string tempDir, _, _) = CreateFlow(
@@ -2085,12 +2172,12 @@ new FakeTerminalProbe(),
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
             await Assert.That(keyStore.StoreCallCount).IsEqualTo(1);
-            await Assert.That(keyStore.Contains("hgkey:default")).IsTrue();
+            await Assert.That(keyStore.Contains("harness-shifter-key:default")).IsTrue();
 
             string fileBytes = await File.ReadAllTextAsync(settingsPath);
             string expectedStamp = $"\"schemaVersion\": {LauncherSettings.CurrentSchemaVersion}";
             await Assert.That(fileBytes.Contains(expectedStamp)).IsTrue();
-            await Assert.That(fileBytes.Contains("hgkey:default")).IsTrue();
+            await Assert.That(fileBytes.Contains("harness-shifter-key:default")).IsTrue();
             await Assert.That(fileBytes.Contains("sk-legacy-plaintext")).IsFalse();
         }
         finally

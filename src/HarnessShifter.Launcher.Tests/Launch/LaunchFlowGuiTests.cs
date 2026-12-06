@@ -350,12 +350,12 @@ new FakeTerminalProbe(),
     public async Task ExecuteAsync_key_with_only_file_surfaces_refuses_as_gui_provider_unsupported()
     {
         FakeSecureKeyStore keyStore = new();
-        keyStore.Seed("hgkey:default", "sk-keyed");
+        keyStore.Seed("harness-shifter-key:default", "sk-keyed");
         TestGuiHarnessAdapter adapter = new(
             new HashSet<ConfigurationSurface> { ConfigurationSurface.Files });
         (LaunchFlow flow, string tempDir, string backupsDir) = CreateGuiFlow(
             adapter: adapter,
-            KeyedSettings("hgkey:default"),
+            KeyedSettings("harness-shifter-key:default"),
             keyStore: keyStore);
         try
         {
