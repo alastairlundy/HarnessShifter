@@ -257,6 +257,65 @@ public class SecureKeyStoreTests
     }
 
     [Test]
+    public async Task Dpapi_lock_failure_is_reported_as_a_store_failure()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string tempDir = CreateTempDir();
+        try
+        {
+            // A directory at the lock path makes opening the lock file fail
+            // with UnauthorizedAccessException at once, without the sharing
+            // violation retry loop.
+            Directory.CreateDirectory(Path.Combine(tempDir, "HarnessShifter-keys.json.lock"));
+            DpapiSecureKeyStore store = new(tempDir);
+
+            SecureKeyStoreException? storeFailure = await Capture(() =>
+                store.StoreAsync(KeyReference.ForProvider("default"), "sk-test"));
+            SecureKeyStoreException? loadFailure = await Capture(() =>
+                store.RetrieveAsync(KeyReference.ForProvider("default")));
+            SecureKeyStoreException? deleteFailure = await Capture(() =>
+                store.DeleteAsync(KeyReference.ForProvider("default")));
+
+            await Assert.That(storeFailure).IsNotNull();
+            await Assert.That(storeFailure!.Message).Contains("save to the platform credential store");
+            await Assert.That(storeFailure.Message).Contains("provider 'default'");
+            await Assert.That(storeFailure.Message).Contains("lock could not be acquired");
+            await Assert.That(storeFailure.InnerException is UnauthorizedAccessException).IsTrue();
+
+            await Assert.That(loadFailure).IsNotNull();
+            await Assert.That(loadFailure!.Message).Contains("load from the platform credential store");
+            await Assert.That(loadFailure.Message).Contains("provider 'default'");
+            await Assert.That(loadFailure.InnerException is UnauthorizedAccessException).IsTrue();
+
+            await Assert.That(deleteFailure).IsNotNull();
+            await Assert.That(deleteFailure!.Message).Contains("delete from the platform credential store");
+            await Assert.That(deleteFailure.Message).Contains("provider 'default'");
+            await Assert.That(deleteFailure.InnerException is UnauthorizedAccessException).IsTrue();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+
+        static async Task<SecureKeyStoreException?> Capture(Func<Task> action)
+        {
+            try
+            {
+                await action();
+                return null;
+            }
+            catch (SecureKeyStoreException ex)
+            {
+                return ex;
+            }
+        }
+    }
+
+    [Test]
     public async Task MacOsKeychainSecureKeyStore_constructs_only_on_macos()
     {
         Exception? caught = TryConstruct(() => new MacOsKeychainSecureKeyStore());

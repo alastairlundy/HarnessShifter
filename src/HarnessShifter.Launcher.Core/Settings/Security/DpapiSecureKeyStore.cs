@@ -43,19 +43,21 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
 
     public async Task StoreAsync(string reference, string secret, CancellationToken cancellationToken = default)
     {
+        // ReadEntries migrates stored legacy keys to the current prefix, so
+        // canonicalize the incoming reference the same way before inserting:
+        // otherwise a legacy spelling would add a duplicate that the next
+        // read silently drops. Resolve the provider before the lock so a lock
+        // failure can be reported against it.
+        reference = KeyReference.Migrate(reference)!;
+        string providerName = KeyReference.RequireProviderName(reference);
+
         // One transaction per process: the read (including any legacy-entry
         // migration), the in-memory edit and the file replacement all run
         // under the same cross-process lock, so a second process cannot base
         // its write on the snapshot this one is about to replace.
         using CrossProcessFileLock lockHandle =
-            await CrossProcessFileLock.AcquireAsync(_lockFilePath, cancellationToken).ConfigureAwait(false);
+            await AcquireLockAsync(providerName, StoreOperation, cancellationToken).ConfigureAwait(false);
 
-        // ReadEntries migrates stored legacy keys to the current prefix, so
-        // canonicalize the incoming reference the same way before inserting:
-        // otherwise a legacy spelling would add a duplicate that the next
-        // read silently drops.
-        reference = KeyReference.Migrate(reference)!;
-        string providerName = KeyReference.RequireProviderName(reference);
         Dictionary<string, string> entries = await ReadEntries(providerName).ConfigureAwait(false);
 
         try
@@ -77,13 +79,14 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
 
     public async Task<string> RetrieveAsync(string reference, CancellationToken cancellationToken = default)
     {
+        reference = KeyReference.Migrate(reference)!;
+        string providerName = KeyReference.RequireProviderName(reference);
+
         // ReadEntries can rewrite legacy entries, so a retrieval is a write
         // transaction too: hold the same lock as StoreAsync and DeleteAsync.
         using CrossProcessFileLock lockHandle =
-            await CrossProcessFileLock.AcquireAsync(_lockFilePath, cancellationToken).ConfigureAwait(false);
+            await AcquireLockAsync(providerName, LoadOperation, cancellationToken).ConfigureAwait(false);
 
-        reference = KeyReference.Migrate(reference)!;
-        string providerName = KeyReference.RequireProviderName(reference);
         Dictionary<string, string> entries = await ReadEntries(providerName).ConfigureAwait(false);
 
         if (!entries.TryGetValue(reference, out string? cipherText))
@@ -113,11 +116,11 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
 
     public async Task DeleteAsync(string reference, CancellationToken cancellationToken = default)
     {
-        using CrossProcessFileLock lockHandle =
-            await CrossProcessFileLock.AcquireAsync(_lockFilePath, cancellationToken).ConfigureAwait(false);
-
         reference = KeyReference.Migrate(reference)!;
         string providerName = KeyReference.RequireProviderName(reference);
+
+        using CrossProcessFileLock lockHandle =
+            await AcquireLockAsync(providerName, DeleteOperation, cancellationToken).ConfigureAwait(false);
 
         if (!File.Exists(_keysFilePath))
         {
@@ -131,6 +134,27 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
         }
 
         await WriteEntries(providerName, entries, DeleteOperation).ConfigureAwait(false);
+    }
+
+    private async Task<CrossProcessFileLock> AcquireLockAsync(
+        string providerName,
+        string operation,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await CrossProcessFileLock.AcquireAsync(_lockFilePath, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Cancellation propagates unchanged; an inability to open the lock
+            // is a store failure, reported with curated detail and the provider.
+            throw SecureKeyStoreException.OperationFailed(
+                providerName,
+                operation,
+                "the credential store lock could not be acquired.",
+                ex);
+        }
     }
 
     private async Task<Dictionary<string, string>> ReadEntries(string providerName)
