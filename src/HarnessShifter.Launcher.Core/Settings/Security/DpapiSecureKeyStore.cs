@@ -41,6 +41,11 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
 
     public async Task StoreAsync(string reference, string secret, CancellationToken cancellationToken = default)
     {
+        // ReadEntries migrates stored legacy keys to the current prefix, so
+        // canonicalize the incoming reference the same way before inserting:
+        // otherwise a legacy spelling would add a duplicate that the next
+        // read silently drops.
+        reference = KeyReference.Migrate(reference)!;
         string providerName = KeyReference.RequireProviderName(reference);
         Dictionary<string, string> entries = await ReadEntries(providerName).ConfigureAwait(false);
 
@@ -63,6 +68,7 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
 
     public async Task<string> RetrieveAsync(string reference, CancellationToken cancellationToken = default)
     {
+        reference = KeyReference.Migrate(reference)!;
         string providerName = KeyReference.RequireProviderName(reference);
         Dictionary<string, string> entries = await ReadEntries(providerName).ConfigureAwait(false);
 
@@ -93,6 +99,7 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
 
     public async Task DeleteAsync(string reference, CancellationToken cancellationToken = default)
     {
+        reference = KeyReference.Migrate(reference)!;
         string providerName = KeyReference.RequireProviderName(reference);
 
         if (!File.Exists(_keysFilePath))

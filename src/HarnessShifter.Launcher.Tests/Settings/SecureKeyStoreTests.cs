@@ -1,3 +1,4 @@
+using System.Text.Json;
 using HarnessShifter.Launcher.Core.Settings.Security;
 using HarnessShifter.Launcher.Tests.Fakes;
 
@@ -154,6 +155,100 @@ public class SecureKeyStoreTests
             await Assert.That(caught!.Message).Contains("migrate");
             await Assert.That(await File.ReadAllTextAsync(keysPath)).IsEqualTo(originalContent);
             await Assert.That(Directory.GetFiles(tempDir, "*.tmp")).IsEmpty();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Dpapi_legacy_reference_retrieves_the_migrated_entry()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string tempDir = CreateTempDir();
+        try
+        {
+            string keysPath = Path.Combine(tempDir, "HarnessShifter-keys.json");
+            // Deliberately not real ciphertext: finding the migrated entry
+            // makes this a decryption failure, not an absent-key miss.
+            await File.WriteAllTextAsync(keysPath, "{\"hgkey:default\":\"bm90LWEta2V5\"}");
+            DpapiSecureKeyStore store = new(tempDir);
+
+            SecureKeyStoreException? caught = null;
+            try
+            {
+                await store.RetrieveAsync("hgkey:default");
+            }
+            catch (SecureKeyStoreException ex)
+            {
+                caught = ex;
+            }
+
+            await Assert.That(caught).IsNotNull();
+            await Assert.That(caught!.IsAbsentKey).IsFalse();
+            await Assert.That(caught.Message).Contains("could not be decrypted");
+            await Assert.That((await File.ReadAllTextAsync(keysPath)).Contains("hgkey:default")).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Dpapi_legacy_reference_deletes_the_migrated_entry()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string tempDir = CreateTempDir();
+        try
+        {
+            string keysPath = Path.Combine(tempDir, "HarnessShifter-keys.json");
+            await File.WriteAllTextAsync(keysPath, "{\"hgkey:default\":\"bm90LWEta2V5\"}");
+            DpapiSecureKeyStore store = new(tempDir);
+
+            await store.DeleteAsync("hgkey:default");
+
+            string after = await File.ReadAllTextAsync(keysPath);
+            await Assert.That(after.Contains("hgkey:default")).IsFalse();
+            await Assert.That(after.Contains("harness-shifter-key:default")).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Dpapi_legacy_reference_store_replaces_the_migrated_entry_without_a_duplicate()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string tempDir = CreateTempDir();
+        try
+        {
+            DpapiSecureKeyStore store = new(tempDir);
+            await store.StoreAsync(KeyReference.ForProvider("default"), "sk-current");
+            await store.StoreAsync("hgkey:default", "sk-legacy");
+
+            string retrieved = await store.RetrieveAsync(KeyReference.ForProvider("default"));
+            await Assert.That(retrieved).IsEqualTo("sk-legacy");
+
+            string json = await File.ReadAllTextAsync(Path.Combine(tempDir, "HarnessShifter-keys.json"));
+            Dictionary<string, string>? entries = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+            await Assert.That(entries).IsNotNull();
+            await Assert.That(entries!).Count().IsEqualTo(1);
         }
         finally
         {
