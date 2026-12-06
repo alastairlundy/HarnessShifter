@@ -92,6 +92,28 @@ public class SettingsStoreTests
         }
         """;
 
+    private static string CurrentJsonWithPlaintextAndLegacyKey() =>
+        """
+        {
+          "providers": [
+            {
+              "name": "legacy",
+              "baseUri": "https://api.legacy.example/v1",
+              "protocol": 0,
+              "apiKey": "hgkey:legacy"
+            },
+            {
+              "name": "plaintext",
+              "baseUri": "https://api.plaintext.example/v1",
+              "protocol": 0,
+              "apiKey": "sk-current-plaintext"
+            }
+          ],
+          "defaultProvider": "legacy",
+          "schemaVersion": 3
+        }
+        """;
+
     [Test]
     public async Task Round_trip_persists_and_loads_settings()
     {
@@ -232,15 +254,71 @@ public class SettingsStoreTests
         string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
         try
         {
-            SettingsStore store = new(tempDir);
+            FakeSecureKeyStore keyStore = new();
+            SettingsStore store = new(tempDir, keyStore);
             await WriteRawSettings(store, CurrentJsonWithLegacyKey("default"));
 
             LauncherSettings loaded = await store.LoadAsync();
 
             await Assert.That(loaded.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:default");
+            await Assert.That(keyStore.StoreCallCount).IsEqualTo(0);
             string after = await File.ReadAllTextAsync(store.SettingsFilePath);
             await Assert.That(after.Contains("hgkey:default")).IsFalse();
             await Assert.That(after.Contains("harness-shifter-key:default")).IsTrue();
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task Load_current_schema_sanitizes_plaintext_keys_before_backing_up()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            FakeSecureKeyStore keyStore = new();
+            SettingsStore store = new(tempDir, keyStore);
+            await WriteRawSettings(store, CurrentJsonWithPlaintextAndLegacyKey());
+            string before = await File.ReadAllTextAsync(store.SettingsFilePath);
+
+            // Fail the rewrite after the backup was taken: the marker outlives
+            // the failure, so it is the copy that must not hold the secret.
+            Directory.CreateDirectory(store.SettingsFilePath + ".migrating");
+
+            Exception? caught = null;
+            try
+            {
+                await store.LoadAsync();
+            }
+            catch (Exception ex)
+            {
+                caught = ex;
+            }
+
+            await Assert.That(caught).IsNotNull();
+            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath)).IsEqualTo(before);
+
+            string stored = await keyStore.RetrieveAsync("harness-shifter-key:plaintext");
+            await Assert.That(stored).IsEqualTo("sk-current-plaintext");
+
+            string[] markers = Directory.GetFiles(Path.Combine(tempDir, "backups"), "*.json");
+            await Assert.That(markers).Count().IsEqualTo(1);
+            BackupRecord? record = JsonSerializer.Deserialize(
+                await File.ReadAllTextAsync(markers[0]),
+                BackupJsonContext.Default.BackupRecord);
+            await Assert.That(record).IsNotNull();
+            await Assert.That(record.OriginalBytes).IsNotNull();
+
+            string markerJson = System.Text.Encoding.UTF8.GetString(record.OriginalBytes);
+            await Assert.That(markerJson.Contains("sk-current-plaintext")).IsFalse();
+            await Assert.That(markerJson.Contains("harness-shifter-key:plaintext")).IsTrue();
+            await Assert.That(markerJson.Contains("hgkey:legacy")).IsTrue();
+            await Assert.That(markerJson.Contains($"\"schemaVersion\": {LauncherSettings.CurrentSchemaVersion}")).IsTrue();
         }
         finally
         {
