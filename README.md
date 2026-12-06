@@ -176,7 +176,7 @@ setting in the table below is passed only to the process it starts:
 |-------|---------------------|
 | `opencode` | `OPENAI_*` or `ANTHROPIC_*` env vars plus `OPENCODE_CONFIG_CONTENT`, an inline session config that pins the provider runtime (Chat Completions, Responses, or Anthropic) and registers the endpoint and model. The launcher never writes opencode's own config file |
 | `kilo`, `pi` | `OPENAI_*` or `ANTHROPIC_*` env vars |
-| `copilot` | `COPILOT_PROVIDER_BASE_URL`, `COPILOT_PROVIDER_API_KEY`, `COPILOT_PROVIDER_TYPE` |
+| `copilot` | `COPILOT_PROVIDER_BASE_URL`, `COPILOT_PROVIDER_API_KEY`, `COPILOT_PROVIDER_TYPE`, and `COPILOT_PROVIDER_WIRE_API` for the OpenAI protocols |
 | `claude-code` | `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL` |
 | `codex` | a `model_providers.harness-shifter` block written to `config.toml`, plus the `OPENAI_BASE_URL` process variable |
 | `opencode-desktop` | `OPENAI_*` or `ANTHROPIC_*` env vars plus `OPENCODE_CONFIG_CONTENT`, an inline session config the app's sidecar server reads. The launcher never writes the app's own config file |
@@ -572,7 +572,7 @@ credential store fails, the command exits with code 7 and writes nothing.
 `--key-env VAR` reads the API key from the named environment variable in the
 launcher's own environment at invocation time and stores it through the
 credential store, so the secret never appears in your shell history; the
-settings file still keeps only the opaque `hgkey:` reference. It is mutually
+settings file still keeps only the opaque `harness-shifter-key:` reference. It is mutually
 exclusive with `--key`: passing both flags, or naming a variable that is
 unset or empty, exits with code 2, writes nothing, and never falls back to
 the interactive prompt.
@@ -735,6 +735,18 @@ unrecognized model. Other mismatches still fail at request time with doubled
 or missing segments. The wizard's endpoint prompt prints the hint matching
 the protocol you pick, so this is guided at input time too.
 
+For `copilot`, the protocol also selects `COPILOT_PROVIDER_WIRE_API`:
+`completions` for `openai-chat` and `responses` for `openai-responses`.
+Anthropic has no wire-API setting. Copilot's adapter drops a trailing
+`/chat/completions`, `/responses`, or `/messages` segment, because Copilot
+joins that path onto the base itself. It also expands an opencode.ai service
+root (`/inference` or `/inference/go`) to the API prefix for the chosen
+protocol (`/openai/v1` or `/anthropic`). An OpenCode Go endpoint
+(`https://opencode.ai/inference/go/...`) also gets a per-launch
+`x-opencode-session` id through `COPILOT_PROVIDER_HEADERS`: Go requires that
+header, and Copilot CLI has no native one of its own.
+
+
 The wizard's model step appends `/models` to the configured path for its
 model-list request and keeps your path and query intact
 (`https://api.example.com/v1?key=...` fetches `/v1/models?key=...`); a base
@@ -753,7 +765,7 @@ with no path fetches `/v1/models`.
 global `defaultReasoningLevel`, `schemaVersion`, per-entry default models, and
 each provider's model catalog.
 An API key shows up in the file only as an opaque reference like
-`hgkey:<name>`. The secret itself lives under that identifier in an OS
+`harness-shifter-key:<name>`. The secret itself lives under that identifier in an OS
 credential store: on macOS the login keychain, on Linux the Secret Service
 keyring, and on Windows `HarnessShifter-keys.json` in this same directory,
 where it is stored as DPAPI-encrypted ciphertext bound to your Windows user

@@ -7,7 +7,7 @@ public class ConfigKeyResolverTests
 {
     private static LauncherSettings SettingsWith(
         string defaultProvider = "default",
-        string? apiKey = "hgkey:default",
+        string? apiKey = "harness-shifter-key:default",
         string? defaultModel = "gpt-4") =>
         new()
         {
@@ -63,7 +63,7 @@ public class ConfigKeyResolverTests
         await Assert.That(result.Value.Contains("https://")).IsFalse();
         await Assert.That(result.Value.Contains("openai")).IsFalse();
         await Assert.That(result.Value.Contains("anthropic")).IsFalse();
-        await Assert.That(result.Value.Contains("hgkey")).IsFalse();
+        await Assert.That(result.Value.Contains("harness-shifter-key")).IsFalse();
     }
 
     [Test]
@@ -254,7 +254,7 @@ public class ConfigKeyResolverTests
         await Assert.That(result.IsSuccess).IsFalse();
         await Assert.That(result.Failure).IsEqualTo(ConfigKeyFailure.UnknownKey);
         // The hard boundary: no config set key can write secret material.
-        await Assert.That(settings.Providers[0].ApiKey).IsEqualTo("hgkey:default");
+        await Assert.That(settings.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:default");
     }
 
     [Test]
@@ -317,7 +317,7 @@ public class ConfigKeyResolverTests
         await Assert.That(result.Settings.DefaultReasoningLevel).IsEqualTo(string.Empty);
         await Assert.That(result.Settings.DefaultProvider).IsEqualTo("default");
         await Assert.That(result.Settings.Providers[0].DefaultModel).IsEqualTo("gpt-4");
-        await Assert.That(result.Settings.Providers[0].ApiKey).IsEqualTo("hgkey:default");
+        await Assert.That(result.Settings.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:default");
     }
 
     [Test]
@@ -344,7 +344,7 @@ public class ConfigKeyResolverTests
         await Assert.That(result.Settings).IsNotNull();
         await Assert.That(result.Settings.Providers[0].DefaultModel).IsNull();
         await Assert.That(result.Settings.Providers[1].DefaultModel).IsEqualTo("sonnet");
-        await Assert.That(result.Settings.Providers[0].ApiKey).IsEqualTo("hgkey:default");
+        await Assert.That(result.Settings.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:default");
     }
 
     [Test]

@@ -64,7 +64,7 @@ public class ProviderResolutionTests
                 uri: "https://secondary.example/v1",
                 protocol: ProtocolKind.OpenAiResponses,
                 defaultModel: "gpt-4o",
-                apiKey: "hgkey:secondary"));
+                apiKey: "harness-shifter-key:secondary"));
 
         ProviderResolutionResult result = ProviderResolution.Resolve(
             settings,
@@ -80,7 +80,7 @@ public class ProviderResolutionTests
         // which is never overridable per launch.
         await Assert.That(providerCase.Provider.Name).IsEqualTo("secondary");
         await Assert.That(providerCase.Provider.DefaultModel).IsEqualTo("gpt-4o");
-        await Assert.That(providerCase.Provider.ApiKey).IsEqualTo("hgkey:secondary");
+        await Assert.That(providerCase.Provider.ApiKey).IsEqualTo("harness-shifter-key:secondary");
     }
 
     [Test]
@@ -275,7 +275,7 @@ public class ProviderResolutionTests
     {
         LauncherSettings settings = SettingsWith(
             "primary",
-            Entry("primary", uri: "https://primary.example/v1", apiKey: "hgkey:primary"));
+            Entry("primary", uri: "https://primary.example/v1", apiKey: "harness-shifter-key:primary"));
 
         ProviderResolutionResult result = ProviderResolution.Resolve(
             settings,
@@ -288,7 +288,7 @@ public class ProviderResolutionTests
         await Assert.That(providerCase.Provider.Name).IsEqualTo("primary");
         await Assert.That(providerCase.BaseUri).IsEqualTo(new Uri("https://raw.example/v1"));
         await Assert.That(providerCase.Protocol).IsEqualTo(ProtocolKind.OpenAiResponses);
-        await Assert.That(providerCase.Provider.ApiKey).IsEqualTo("hgkey:primary");
+        await Assert.That(providerCase.Provider.ApiKey).IsEqualTo("harness-shifter-key:primary");
     }
 
     [Test]

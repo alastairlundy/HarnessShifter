@@ -7,7 +7,7 @@ namespace HarnessShifter.Launcher.Core.Settings.Security;
 
 /// <summary>
 /// Windows implementation. Secrets are DPAPI-protected for the current user and
-/// the base64 ciphertext is persisted as <c>{ "hgkey:&lt;name&gt;": "&lt;base64&gt;" }</c>
+/// the base64 ciphertext is persisted as <c>{ "harness-shifter-key:&lt;name&gt;": "&lt;base64&gt;" }</c>
 /// in <c>HarnessShifter-keys.json</c>, a sibling of the settings file. A copy of
 /// that file on another machine fails decryption, which surfaces as a dangling
 /// reference (exit 7) - keys are bound to this machine.
@@ -20,6 +20,7 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
     private const string StoreOperation = "save to the platform credential store";
     private const string LoadOperation = "load from the platform credential store";
     private const string DeleteOperation = "delete from the platform credential store";
+    private const string MigrateOperation = "migrate the credential store references";
 
     // Constant entropy binds the ciphertext to this application's purpose without
     // introducing a second secret the user has to manage.
@@ -118,9 +119,20 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
         try
         {
             string json = await File.ReadAllTextAsync(_keysFilePath).ConfigureAwait(false);
-            
-            return JsonSerializer.Deserialize<Dictionary<string, string>>(json, SettingsJsonContext.Default.DictionaryStringString)
-                   ?? new Dictionary<string, string>(StringComparer.Ordinal);
+
+            Dictionary<string, string> entries =
+                JsonSerializer.Deserialize<Dictionary<string, string>>(json, SettingsJsonContext.Default.DictionaryStringString)
+                ?? new Dictionary<string, string>(StringComparer.Ordinal);
+
+            // The pre-rename prefix was the dictionary key itself. Move those
+            // entries forward on first use; a current-prefix entry wins if
+            // both spellings are present.
+            if (KeyReference.MigrateEntries(entries))
+            {
+                await WriteEntries(providerName, entries, MigrateOperation).ConfigureAwait(false);
+            }
+
+            return entries;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
