@@ -220,4 +220,17 @@ public class EndpointTextTests
         await Assert.That(EndpointText.HasAppendedAnthropicPath(
             new Uri("https://opencode.ai/inference/go/anthropic"))).IsFalse();
     }
+
+    [Test]
+    public async Task HasAppendedCopilotMessagesPath_checks_only_the_messages_tail()
+    {
+        // Copilot appends /messages, not /v1/messages: a trailing /v1 is a
+        // valid base for its Anthropic provider.
+        await Assert.That(EndpointText.HasAppendedCopilotMessagesPath(
+            new Uri("https://host/v1/messages"))).IsTrue();
+        await Assert.That(EndpointText.HasAppendedCopilotMessagesPath(
+            new Uri("https://host/messages?key=abc"))).IsTrue();
+        await Assert.That(EndpointText.HasAppendedCopilotMessagesPath(
+            new Uri("https://host/v1"))).IsFalse();
+    }
 }

@@ -96,6 +96,15 @@ public sealed class CopilotCliAdapter : IHarnessAdapter, INonInteractiveLaunchAd
     }
 
     /// <summary>
+    /// The base URL Copilot actually receives: trailing wire-path segments
+    /// removed and an opencode.ai service root expanded. Shared with the
+    /// launch flow's endpoint-shape guard so both decide from the same URL.
+    /// </summary>
+    public static string NormalizeBaseUrl(Uri baseUri, ProtocolKind protocol) =>
+        OpenCodeInference.NormalizeBaseUrl(
+            EndpointText.TrimTrailingWirePathSuffix(baseUri), protocol);
+
+    /// <summary>
     /// Maps the shared emission onto this harness's own provider variables.
     /// The planner's canonical OPENAI_*/ANTHROPIC_* spellings are deliberately
     /// discarded: only Copilot's names reach the child process.
@@ -110,9 +119,7 @@ public sealed class CopilotCliAdapter : IHarnessAdapter, INonInteractiveLaunchAd
         // saved opencode.ai service root is expanded to its API prefix for
         // the same reason: Copilot would otherwise request a path that does
         // not exist.
-        string baseUrl = OpenCodeInference.NormalizeBaseUrl(
-            EndpointText.TrimTrailingWirePathSuffix(new Uri(emission.BaseUrlValue)),
-            emission.Protocol);
+        string baseUrl = NormalizeBaseUrl(new Uri(emission.BaseUrlValue), emission.Protocol);
 
         Dictionary<string, string?> envVars = new(StringComparer.Ordinal)
         {

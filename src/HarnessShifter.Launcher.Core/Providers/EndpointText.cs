@@ -118,6 +118,17 @@ internal static class EndpointText
     }
 
     /// <summary>
+    /// True when a base URL's path still ends in <c>/messages</c>, the one
+    /// path Copilot appends for the Anthropic Messages API. A trailing
+    /// <c>/v1</c> is legitimate here, unlike <see cref="HasAppendedAnthropicPath"/>:
+    /// Copilot appends <c>/messages</c>, not <c>/v1/messages</c>. Query and
+    /// fragment are ignored. No network call.
+    /// </summary>
+    public static bool HasAppendedCopilotMessagesPath(Uri baseUri) =>
+        baseUri.AbsolutePath.TrimEnd('/')
+            .EndsWith("/messages", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Like <see cref="TrimTrailingPathSlash"/> but also drops a single
     /// trailing wire-path segment - <c>/chat/completions</c>,
     /// <c>/responses</c>, or <c>/messages</c> - so a harness that joins that

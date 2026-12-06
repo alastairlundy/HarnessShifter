@@ -852,6 +852,93 @@ new FakeTerminalProbe(),
     }
 
     [Test]
+    public async Task ExecuteAsync_copilot_anthropic_normalizes_before_the_shape_guard()
+    {
+        // Copilot's documented handling drops a trailing /messages itself;
+        // the flow's shape guard must not refuse that endpoint first.
+        CopilotCliAdapter adapter = new(
+            (_, _) => Task.FromResult(AvailabilityResult.Found));
+        string? baseUrlDuringLaunch = null;
+        CallbackLaunchRunner runner = new(plan =>
+        {
+            plan.Process.EnvironmentVariables.TryGetValue(
+                "COPILOT_PROVIDER_BASE_URL", out baseUrlDuringLaunch);
+            return Task.FromResult(0);
+        });
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(
+            adapter, DefaultSettings(), runner: runner);
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("copilot", null, "https://api.example.com/v1/messages",
+                    "anthropic", "claude-sonnet-4", [], null));
+
+            LaunchCompleted completed = (LaunchCompleted)outcome;
+            await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+            await Assert.That(baseUrlDuringLaunch).IsEqualTo("https://api.example.com/v1");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_copilot_anthropic_expands_opencode_root_before_the_shape_guard()
+    {
+        CopilotCliAdapter adapter = new(
+            (_, _) => Task.FromResult(AvailabilityResult.Found));
+        string? baseUrlDuringLaunch = null;
+        CallbackLaunchRunner runner = new(plan =>
+        {
+            plan.Process.EnvironmentVariables.TryGetValue(
+                "COPILOT_PROVIDER_BASE_URL", out baseUrlDuringLaunch);
+            return Task.FromResult(0);
+        });
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(
+            adapter, DefaultSettings(), runner: runner);
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("copilot", null, "https://opencode.ai/inference/go/messages",
+                    "anthropic", "claude-sonnet-4", [], null));
+
+            LaunchCompleted completed = (LaunchCompleted)outcome;
+            await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+            await Assert.That(baseUrlDuringLaunch)
+                .IsEqualTo("https://opencode.ai/inference/go/anthropic");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_copilot_anthropic_still_refuses_an_unrecoverable_messages_path()
+    {
+        // Normalisation removes one occurrence; a base that still ends in
+        // /messages after that cannot be inferred.
+        CopilotCliAdapter adapter = new(
+            (_, _) => Task.FromResult(AvailabilityResult.Found));
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(adapter, DefaultSettings());
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("copilot", null, "https://api.example.com/messages/messages",
+                    "anthropic", "claude-sonnet-4", [], null));
+
+            LaunchRefused refused = (LaunchRefused)outcome;
+            await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.AnthropicEndpointShape);
+            await Assert.That(refused.Message).Contains("/messages");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
     public async Task ExecuteAsync_chat_endpoint_with_v1_is_not_refused_by_the_shape_guard()
     {
         // /v1 belongs on OpenAI-style bases; the guard is anthropic-only.
