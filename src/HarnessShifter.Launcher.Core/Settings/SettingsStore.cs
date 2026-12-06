@@ -18,6 +18,7 @@ public sealed class SettingsStore
 
     private readonly string _settingsDirectory;
     private readonly string _settingsFilePath;
+    private readonly string _lockFilePath;
     private readonly BackupService _backupService;
     private ISecureKeyStore? _keyStore;
 
@@ -39,6 +40,7 @@ public sealed class SettingsStore
         string directory = settingsDirectory ?? GetPlatformConfigDirectory();
         _settingsDirectory = directory;
         _settingsFilePath = Path.Combine(directory, "HarnessShifter-launcher.json");
+        _lockFilePath = _settingsFilePath + ".lock";
         _keyStore = keyStore;
         _backupService = backupService ?? new BackupService(Path.Combine(directory, "backups"));
     }
@@ -49,6 +51,13 @@ public sealed class SettingsStore
 
     public async Task<LauncherSettings> LoadAsync(CancellationToken cancellationToken = default)
     {
+        // Hold the cross-process lock from SelfHeal and the snapshot read all
+        // the way through a migration's final move. A concurrent Save in
+        // another process then waits, so the converted settings can never
+        // overwrite a newer snapshot with stale content.
+        using CrossProcessFileLock lockHandle =
+            await CrossProcessFileLock.AcquireAsync(_lockFilePath, cancellationToken).ConfigureAwait(false);
+
         // Crash recovery runs before the file is read: replaying leftover
         // backup markers first means a legacy conversion below always
         // converts the bytes the user actually has after the replay.
@@ -102,6 +111,10 @@ public sealed class SettingsStore
     /// sanitized bytes instead of a second copy of the secret. Pre-rename
     /// reference prefixes are migrated as before, and a file holding only
     /// references keeps the original file-as-it-stands backup behavior.
+    /// A credential-store failure here propagates and blocks the load rather
+    /// than leaving the plaintext key in place: the v1 legacy sweep
+    /// (<see cref="SweepLegacyPlaintextKeys"/>) uses the same policy, so no
+    /// load path that sweeps plaintext keys can silently keep them.
     /// </summary>
     private async Task<LauncherSettings> LoadCurrentSchemaAsync(
         JsonElement root,
@@ -182,6 +195,11 @@ public sealed class SettingsStore
 
     public void Save(LauncherSettings settings)
     {
+        // The write side of the same cross-process transaction as LoadAsync:
+        // without it a save from another process could land between the
+        // migration's read and its commit and be silently overwritten.
+        using CrossProcessFileLock lockHandle = CrossProcessFileLock.Acquire(_lockFilePath);
+
         string? directory = Path.GetDirectoryName(_settingsFilePath);
         if (!string.IsNullOrEmpty(directory))
         {
@@ -342,7 +360,10 @@ public sealed class SettingsStore
     /// <summary>
     /// Moves a v1 file's plaintext API keys into the credential store,
     /// replacing each with its opaque <c>harness-shifter-key:&lt;name&gt;</c> reference in
-    /// place, before conversion maps the entries onto providers.
+    /// place, before conversion maps the entries onto providers. A store
+    /// failure aborts the load (the same policy as
+    /// <see cref="SweepPlaintextProviderKeys"/>): the file is left untouched,
+    /// never rewritten with a key that was not actually stored.
     /// </summary>
     private async Task SweepLegacyPlaintextKeys(LegacySettings legacy, CancellationToken cancellationToken)
     {

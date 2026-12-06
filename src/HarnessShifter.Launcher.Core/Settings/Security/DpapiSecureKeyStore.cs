@@ -27,6 +27,7 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
     private static readonly byte[] Entropy = [.. "HarnessShifter.SecureKeyStore.v1"u8];
 
     private readonly string _keysFilePath;
+    private readonly string _lockFilePath;
 
     public DpapiSecureKeyStore(string settingsDirectory)
     {
@@ -37,10 +38,18 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
         }
 
         _keysFilePath = Path.Combine(settingsDirectory, KeysFileName);
+        _lockFilePath = _keysFilePath + ".lock";
     }
 
     public async Task StoreAsync(string reference, string secret, CancellationToken cancellationToken = default)
     {
+        // One transaction per process: the read (including any legacy-entry
+        // migration), the in-memory edit and the file replacement all run
+        // under the same cross-process lock, so a second process cannot base
+        // its write on the snapshot this one is about to replace.
+        using CrossProcessFileLock lockHandle =
+            await CrossProcessFileLock.AcquireAsync(_lockFilePath, cancellationToken).ConfigureAwait(false);
+
         // ReadEntries migrates stored legacy keys to the current prefix, so
         // canonicalize the incoming reference the same way before inserting:
         // otherwise a legacy spelling would add a duplicate that the next
@@ -68,6 +77,11 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
 
     public async Task<string> RetrieveAsync(string reference, CancellationToken cancellationToken = default)
     {
+        // ReadEntries can rewrite legacy entries, so a retrieval is a write
+        // transaction too: hold the same lock as StoreAsync and DeleteAsync.
+        using CrossProcessFileLock lockHandle =
+            await CrossProcessFileLock.AcquireAsync(_lockFilePath, cancellationToken).ConfigureAwait(false);
+
         reference = KeyReference.Migrate(reference)!;
         string providerName = KeyReference.RequireProviderName(reference);
         Dictionary<string, string> entries = await ReadEntries(providerName).ConfigureAwait(false);
@@ -99,6 +113,9 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
 
     public async Task DeleteAsync(string reference, CancellationToken cancellationToken = default)
     {
+        using CrossProcessFileLock lockHandle =
+            await CrossProcessFileLock.AcquireAsync(_lockFilePath, cancellationToken).ConfigureAwait(false);
+
         reference = KeyReference.Migrate(reference)!;
         string providerName = KeyReference.RequireProviderName(reference);
 
