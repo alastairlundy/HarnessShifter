@@ -6,7 +6,7 @@ namespace HarnessShifter.Launcher.Core.Providers;
 /// One provider identity: a single endpoint, a single at-rest key reference,
 /// one default wire protocol, and an optional ordered model catalog where each
 /// entry may override that default. At rest <see cref="ApiKey"/> is a secure-store
-/// reference (<c>hgkey:&lt;name&gt;</c>) or, for keys predating the migration,
+/// reference (<c>harness-shifter-key:&lt;name&gt;</c>) or, for keys predating the migration,
 /// the legacy plaintext value; in memory it is a secret only after the
 /// provider key resolver has resolved it for a launch or for the wizard, so
 /// every save path writes a reference back.
@@ -26,7 +26,7 @@ public sealed record Provider
     public string? DefaultModel { get; init; }
 
     /// <summary>
-    /// Opaque credential pointer at rest (<c>hgkey:&lt;name&gt;</c>), never
+    /// Opaque credential pointer at rest (<c>harness-shifter-key:&lt;name&gt;</c>), never
     /// secret material; null until a key is stored.
     /// </summary>
     [JsonPropertyName("apiKey")]

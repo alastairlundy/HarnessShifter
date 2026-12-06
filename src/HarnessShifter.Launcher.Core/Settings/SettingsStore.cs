@@ -69,13 +69,20 @@ public sealed class SettingsStore
 
         if (declaredVersion == LauncherSettings.CurrentSchemaVersion)
         {
-            return ReadCurrentShape(root, declaredVersion);
+            LauncherSettings settings = ReadCurrentShape(root, declaredVersion);
+            (LauncherSettings migrated, bool changed) = MigrateKeyReferences(settings);
+            if (changed)
+            {
+                await RewriteThroughBackupFlowAsync(migrated, null, cancellationToken).ConfigureAwait(false);
+            }
+            return migrated;
         }
 
         if (declaredVersion is 1 or 2)
         {
-            (LauncherSettings migrated, byte[]? markerBytes) =
+            (LauncherSettings converted, byte[]? markerBytes) =
                 await ConvertLegacyShape(root, declaredVersion, cancellationToken).ConfigureAwait(false);
+            (LauncherSettings migrated, _) = MigrateKeyReferences(converted);
             await RewriteThroughBackupFlowAsync(migrated, markerBytes, cancellationToken).ConfigureAwait(false);
             return migrated;
         }
@@ -205,14 +212,43 @@ public sealed class SettingsStore
     }
 
     /// <summary>
+    /// Rewrites pre-rename <c>harness-shifter-key:</c> key references to the current
+    /// <c>harness-shifter-key:</c> spelling in memory. The caller persists the result through
+    /// the backup flow only when something actually changed, so a load of an
+    /// up-to-date file stays read-only.
+    /// </summary>
+    private static (LauncherSettings Settings, bool Changed) MigrateKeyReferences(LauncherSettings settings)
+    {
+        bool changed = false;
+        List<Provider> providers = [];
+
+        foreach (Provider provider in settings.Providers)
+        {
+            string? migrated = KeyReference.Migrate(provider.ApiKey);
+            if (!string.Equals(migrated, provider.ApiKey, StringComparison.Ordinal))
+            {
+                changed = true;
+                providers.Add(provider with { ApiKey = migrated });
+            }
+            else
+            {
+                providers.Add(provider);
+            }
+        }
+
+        return (settings with { Providers = providers }, changed);
+    }
+
+    /// <summary>
     /// Rewrites the settings file through the BackupService flow:
     /// backup the current state first (the explicit swept bytes for v1,
     /// otherwise the file as it stands), then write the converted shape
     /// through a temp file and an atomic move - a failed write leaves the old
     /// file intact and the error propagates to the caller - and finally
     /// commit the change so neither the launch-time restore nor the next
-    /// SelfHeal replay can undo the migration. Idempotent by construction:
-    /// only a legacy-shaped file ever reaches this path.
+    /// SelfHeal replay can undo the migration. Reached by both legacy-shape
+    /// conversion and the key-reference migration; both are idempotent, so a
+    /// rewrite is only triggered when the on-disk content actually changes.
     /// </summary>
     private async Task RewriteThroughBackupFlowAsync(
         LauncherSettings converted,
@@ -245,7 +281,7 @@ public sealed class SettingsStore
 #pragma warning disable CS0618 // sweeps the deliberately-obsolete read model (removed in the first release after v1)
     /// <summary>
     /// Moves a v1 file's plaintext API keys into the credential store,
-    /// replacing each with its opaque <c>hgkey:&lt;name&gt;</c> reference in
+    /// replacing each with its opaque <c>harness-shifter-key:&lt;name&gt;</c> reference in
     /// place, before conversion maps the entries onto providers.
     /// </summary>
     private async Task SweepLegacyPlaintextKeys(LegacySettings legacy, CancellationToken cancellationToken)

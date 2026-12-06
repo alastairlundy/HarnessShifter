@@ -77,7 +77,7 @@ public class ConfigCommandTests
                 Name = "work",
                 BaseUri = new Uri("https://api.work.example/v1"),
                 DefaultProtocol = ProtocolKind.OpenAiChat,
-                ApiKey = "hgkey:work",
+                ApiKey = "harness-shifter-key:work",
                 DefaultModel = "gpt-4",
             },
             new Provider
@@ -85,7 +85,7 @@ public class ConfigCommandTests
                 Name = "other",
                 BaseUri = new Uri("https://api.other.example/v1"),
                 DefaultProtocol = ProtocolKind.Anthropic,
-                ApiKey = "hgkey:other",
+                ApiKey = "harness-shifter-key:other",
                 DefaultModel = "claude-sonnet-5",
             },
         ],
@@ -295,7 +295,7 @@ public class ConfigCommandTests
                         Name = "default",
                         BaseUri = new Uri("https://api.example.com/v1"),
                         DefaultProtocol = ProtocolKind.OpenAiChat,
-                        ApiKey = "hgkey:default",
+                        ApiKey = "harness-shifter-key:default",
                         DefaultModel = "gpt-4"
                     }
                 ],
@@ -556,7 +556,7 @@ public class ConfigCommandTests
                         Name = "default",
                         BaseUri = new Uri("https://api.example.com/v1"),
                         DefaultProtocol = ProtocolKind.OpenAiChat,
-                        ApiKey = "hgkey:default"
+                        ApiKey = "harness-shifter-key:default"
                     },
                     new Provider
                     {
@@ -575,7 +575,7 @@ public class ConfigCommandTests
             await Assert.That(output).Contains("default");
             await Assert.That(output).Contains("work");
             await Assert.That(output.Contains("https://")).IsFalse();
-            await Assert.That(output.Contains("hgkey")).IsFalse();
+            await Assert.That(output.Contains("harness-shifter-key")).IsFalse();
             await Assert.That(output.Contains("anthropic")).IsFalse();
         }
         finally
@@ -858,7 +858,7 @@ public class ConfigCommandTests
                         Name = "work",
                         BaseUri = new Uri("https://old.example.com/v1"),
                         DefaultProtocol = ProtocolKind.OpenAiChat,
-                        ApiKey = "hgkey:work",
+                        ApiKey = "harness-shifter-key:work",
                         DefaultModel = "gpt-4"
                     }
                 ],
@@ -878,7 +878,7 @@ public class ConfigCommandTests
             // A field write never disturbs the sibling fields or the key reference.
             await Assert.That(saved.Providers[0].DefaultProtocol).IsEqualTo(ProtocolKind.OpenAiChat);
             await Assert.That(saved.Providers[0].DefaultModel).IsEqualTo("gpt-4");
-            await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("hgkey:work");
+            await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:work");
         }
         finally
         {
@@ -963,7 +963,7 @@ public class ConfigCommandTests
             SettingsStore store = CreateSettingsStore(tempDir);
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{"providers":[{"name":"default","baseUri":"https://api.example.com/v1","protocol":0,"apiKey":"hgkey:default"}],"defaultProvider":"default","schemaVersion":3}""");
+                """{"providers":[{"name":"default","baseUri":"https://api.example.com/v1","protocol":0,"apiKey":"harness-shifter-key:default"}],"defaultProvider":"default","schemaVersion":3}""");
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
@@ -1250,12 +1250,12 @@ public class ConfigCommandTests
             int exitCode = InvokeConfig(store, "config show");
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(keyStore.StoreCallCount).IsEqualTo(1);
-            await Assert.That(keyStore.Contains("hgkey:default")).IsTrue();
+            await Assert.That(keyStore.Contains("harness-shifter-key:default")).IsTrue();
 
             string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath);
             string expectedStamp = $"\"schemaVersion\": {LauncherSettings.CurrentSchemaVersion}";
             await Assert.That(fileBytes.Contains(expectedStamp)).IsTrue();
-            await Assert.That(fileBytes.Contains("hgkey:default")).IsTrue();
+            await Assert.That(fileBytes.Contains("harness-shifter-key:default")).IsTrue();
             await Assert.That(fileBytes.Contains("sk-legacy-plaintext")).IsFalse();
         }
         finally
@@ -1307,7 +1307,7 @@ public class ConfigCommandTests
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo(string.Empty);
             await Assert.That(saved.DefaultProvider).IsEqualTo("work");
             await Assert.That(saved.Providers[0].DefaultModel).IsEqualTo("gpt-4");
-            await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("hgkey:work");
+            await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:work");
         }
         finally
         {
@@ -1355,7 +1355,7 @@ public class ConfigCommandTests
             await Assert.That(output).Contains("all providers");
             LauncherSettings saved = await store.LoadAsync();
             await Assert.That(saved.Providers.All(provider => provider.DefaultModel is null)).IsTrue();
-            await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("hgkey:work");
+            await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:work");
             await Assert.That(saved.DefaultProvider).IsEqualTo("work");
         }
         finally
@@ -1395,8 +1395,8 @@ public class ConfigCommandTests
         {
             SettingsStore store = CreateSettingsStore(tempDir);
             FakeSecureKeyStore keyStore = new();
-            keyStore.Seed("hgkey:work", "secret-work");
-            keyStore.Seed("hgkey:other", "secret-other");
+            keyStore.Seed("harness-shifter-key:work", "secret-work");
+            keyStore.Seed("harness-shifter-key:other", "secret-other");
             store.Save(SettingsWithProviders("high"));
             string before = Fingerprint(store);
             TestConsole console = new();
@@ -1411,8 +1411,8 @@ public class ConfigCommandTests
             await Assert.That(console.Prompts[0].Choices.Select(choice => choice.Name)).IsEquivalentTo(["Yes", "No"]);
             await Assert.That(output).Contains("Reset cancelled");
             await Assert.That(Fingerprint(store)).IsEqualTo(before);
-            await Assert.That(keyStore.Contains("hgkey:work")).IsTrue();
-            await Assert.That(keyStore.Contains("hgkey:other")).IsTrue();
+            await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsTrue();
+            await Assert.That(keyStore.Contains("harness-shifter-key:other")).IsTrue();
             await Assert.That(keyStore.DeleteCallCount).IsEqualTo(0);
         }
         finally
@@ -1429,7 +1429,7 @@ public class ConfigCommandTests
         {
             SettingsStore store = CreateSettingsStore(tempDir);
             FakeSecureKeyStore keyStore = new();
-            keyStore.Seed("hgkey:work", "secret-work");
+            keyStore.Seed("harness-shifter-key:work", "secret-work");
             store.Save(SettingsWithProviders("high"));
             string before = Fingerprint(store);
             TestConsole console = new();
@@ -1442,7 +1442,7 @@ public class ConfigCommandTests
             await Assert.That(errorOutput).Contains("config reset --yes");
             await Assert.That(console.ChoiceCount).IsEqualTo(0);
             await Assert.That(Fingerprint(store)).IsEqualTo(before);
-            await Assert.That(keyStore.Contains("hgkey:work")).IsTrue();
+            await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsTrue();
             await Assert.That(keyStore.DeleteCallCount).IsEqualTo(0);
         }
         finally
@@ -1459,8 +1459,8 @@ public class ConfigCommandTests
         {
             SettingsStore store = CreateSettingsStore(tempDir);
             FakeSecureKeyStore keyStore = new();
-            keyStore.Seed("hgkey:work", "secret-work");
-            keyStore.Seed("hgkey:other", "secret-other");
+            keyStore.Seed("harness-shifter-key:work", "secret-work");
+            keyStore.Seed("harness-shifter-key:other", "secret-other");
             store.Save(SettingsWithProviders("high"));
             TestConsole console = new();
 
@@ -1475,8 +1475,8 @@ public class ConfigCommandTests
             await Assert.That(saved.Providers).IsEmpty();
             await Assert.That(saved.DefaultProvider).IsEqualTo(string.Empty);
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo(string.Empty);
-            await Assert.That(keyStore.Contains("hgkey:work")).IsFalse();
-            await Assert.That(keyStore.Contains("hgkey:other")).IsFalse();
+            await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsFalse();
+            await Assert.That(keyStore.Contains("harness-shifter-key:other")).IsFalse();
             await Assert.That(keyStore.DeleteCallCount).IsEqualTo(2);
         }
         finally
@@ -1493,8 +1493,8 @@ public class ConfigCommandTests
         {
             SettingsStore store = CreateSettingsStore(tempDir);
             FakeSecureKeyStore keyStore = new();
-            keyStore.Seed("hgkey:work", "secret-work");
-            keyStore.Seed("hgkey:other", "secret-other");
+            keyStore.Seed("harness-shifter-key:work", "secret-work");
+            keyStore.Seed("harness-shifter-key:other", "secret-other");
             store.Save(SettingsWithProviders("high"));
             TestConsole console = new();
             console.EnqueueChoice("Yes");
@@ -1524,7 +1524,7 @@ public class ConfigCommandTests
         try
         {
             FakeSecureKeyStore keyStore = new();
-            keyStore.Seed("hgkey:work", "secret-work");
+            keyStore.Seed("harness-shifter-key:work", "secret-work");
             store.Save(SettingsWithProviders());
             // A read-only file lets the load and key deletions through and
             // makes the final write throw UnauthorizedAccessException.
@@ -1542,7 +1542,7 @@ public class ConfigCommandTests
             await Assert.That(output).DoesNotContain("Saved configuration reset.");
             LauncherSettings saved = await store.LoadAsync();
             await Assert.That(saved.Providers).IsNotEmpty();
-            await Assert.That(keyStore.Contains("hgkey:work")).IsFalse();
+            await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsFalse();
         }
         finally
         {
@@ -1563,7 +1563,7 @@ public class ConfigCommandTests
         try
         {
             FakeSecureKeyStore keyStore = new() { FailDelete = true };
-            keyStore.Seed("hgkey:work", "secret-work");
+            keyStore.Seed("harness-shifter-key:work", "secret-work");
             store.Save(SettingsWithProviders());
             File.SetAttributes(settingsPath, FileAttributes.ReadOnly);
 
@@ -1573,8 +1573,8 @@ public class ConfigCommandTests
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.ConfigRestoreFailure);
             await Assert.That(errorOutput).Contains("Settings save failed");
-            await Assert.That(errorOutput).Contains("reference 'hgkey:work'");
-            await Assert.That(errorOutput).Contains("reference 'hgkey:other'");
+            await Assert.That(errorOutput).Contains("reference 'harness-shifter-key:work'");
+            await Assert.That(errorOutput).Contains("reference 'harness-shifter-key:other'");
         }
         finally
         {
@@ -1594,7 +1594,7 @@ public class ConfigCommandTests
         {
             SettingsStore store = CreateSettingsStore(tempDir);
             FakeSecureKeyStore keyStore = new() { FailDelete = true };
-            keyStore.Seed("hgkey:work", "secret-work");
+            keyStore.Seed("harness-shifter-key:work", "secret-work");
             store.Save(SettingsWithProviders());
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
@@ -1603,8 +1603,8 @@ public class ConfigCommandTests
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.ConfigRestoreFailure);
             await Assert.That(string.IsNullOrWhiteSpace(errorOutput)).IsFalse();
-            await Assert.That(errorOutput).Contains("reference 'hgkey:work'");
-            await Assert.That(errorOutput).Contains("reference 'hgkey:other'");
+            await Assert.That(errorOutput).Contains("reference 'harness-shifter-key:work'");
+            await Assert.That(errorOutput).Contains("reference 'harness-shifter-key:other'");
             LauncherSettings saved = await store.LoadAsync();
             await Assert.That(saved.Providers).IsEmpty();
             await Assert.That(saved.DefaultProvider).IsEqualTo(string.Empty);

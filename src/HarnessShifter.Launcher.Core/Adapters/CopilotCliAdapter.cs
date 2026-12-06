@@ -59,27 +59,7 @@ public sealed class CopilotCliAdapter : IHarnessAdapter, INonInteractiveLaunchAd
     private static LaunchPlan BuildPlan(ResolvedLaunch request, string? printPrompt)
     {
         (ProtocolEmission emission, string? model) = ResolveEmission(request);
-
-        // One shared mapping: the emission carries this protocol's
-        // base URL and protocol. This harness reads its own provider-block
-        // names (harness-owned, adapter-side), so the block below
-        // supplies the variable names and the emission supplies the values -
-        // the plan therefore carries exactly this harness's three variables
-        // and never the canonical OPENAI_*/ANTHROPIC_* spellings.
-        Dictionary<string, string?> envVars = new(StringComparer.Ordinal)
-        {
-            ["COPILOT_PROVIDER_BASE_URL"] = emission.BaseUrlValue,
-            ["COPILOT_PROVIDER_TYPE"] = emission.Protocol switch
-            {
-                ProtocolKind.Anthropic => "anthropic",
-                _ => "openai",
-            },
-        };
-
-        if (request.ApiKey is { Length: > 0 })
-        {
-            envVars["COPILOT_PROVIDER_API_KEY"] = request.ApiKey;
-        }
+        Dictionary<string, string?> envVars = BuildEnvironment(emission, request.ApiKey);
 
         List<string> args = [];
         if (model is { Length: > 0 })
@@ -113,6 +93,75 @@ public sealed class CopilotCliAdapter : IHarnessAdapter, INonInteractiveLaunchAd
         };
 
         return new LaunchPlan(config, []);
+    }
+
+    /// <summary>
+    /// Maps the shared emission onto this harness's own provider variables.
+    /// The planner's canonical OPENAI_*/ANTHROPIC_* spellings are deliberately
+    /// discarded: only Copilot's names reach the child process.
+    /// </summary>
+    private static Dictionary<string, string?> BuildEnvironment(ProtocolEmission emission, string? apiKey)
+    {
+        // COPILOT_PROVIDER_BASE_URL is a base, not a full request URL:
+        // Copilot joins its wire path onto it (/chat/completions for
+        // "completions", /responses for "responses", /messages for the
+        // Anthropic Messages API). A user endpoint that already ends in one
+        // of those would be doubled, so drop the trailing segment here. A
+        // saved opencode.ai service root is expanded to its API prefix for
+        // the same reason: Copilot would otherwise request a path that does
+        // not exist.
+        string baseUrl = OpenCodeInference.NormalizeBaseUrl(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri(emission.BaseUrlValue)),
+            emission.Protocol);
+
+        Dictionary<string, string?> envVars = new(StringComparer.Ordinal)
+        {
+            ["COPILOT_PROVIDER_BASE_URL"] = baseUrl,
+            ["COPILOT_PROVIDER_TYPE"] = emission.Protocol switch
+            {
+                ProtocolKind.Anthropic => "anthropic",
+                _ => "openai",
+            },
+        };
+
+        // The protocol flag selects the wire API Copilot uses; without this
+        // it always defaults to completions and an openai-responses launch
+        // silently talks to the wrong endpoint. Anthropic has no wire-API
+        // knob (it always uses the Messages API), so emit nothing for it.
+        if (emission.Protocol is ProtocolKind.OpenAiChat or ProtocolKind.OpenAiResponses)
+        {
+            envVars["COPILOT_PROVIDER_WIRE_API"] = emission.Protocol == ProtocolKind.OpenAiResponses
+                ? "responses"
+                : "completions";
+        }
+
+        if (apiKey is { Length: > 0 })
+        {
+            envVars["COPILOT_PROVIDER_API_KEY"] = apiKey;
+        }
+
+        // OpenCode's Go gateway requires a stable session header on every
+        // conversation request; clients without a native one get HTTP 400.
+        // Copilot CLI has no native session header, but its env-var provider
+        // accepts COPILOT_PROVIDER_HEADERS, so supply one per launch. Other
+        // harnesses (Codex, Claude Code, Pi, ... ) are recognised by the
+        // gateway natively and need no such header.
+        if (IsOpenCodeGoEndpoint(baseUrl))
+        {
+            envVars["COPILOT_PROVIDER_HEADERS"] = $"x-opencode-session: ses_{Guid.NewGuid():N}";
+        }
+
+        return envVars;
+    }
+
+    private static bool IsOpenCodeGoEndpoint(string baseUrl)
+    {
+        Uri uri = new(baseUrl);
+        string path = uri.AbsolutePath;
+
+        return uri.Host.Equals("opencode.ai", StringComparison.OrdinalIgnoreCase)
+            && (path.Equals("/inference/go", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith("/inference/go/", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

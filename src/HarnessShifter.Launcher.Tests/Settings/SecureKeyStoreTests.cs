@@ -149,8 +149,8 @@ public class SecureKeyStoreTests
     {
         FakeSecureKeyStore keyStore = new();
 
-        await keyStore.StoreAsync("hgkey:default", "sk-round-trip");
-        string retrieved = await keyStore.RetrieveAsync("hgkey:default");
+        await keyStore.StoreAsync("harness-shifter-key:default", "sk-round-trip");
+        string retrieved = await keyStore.RetrieveAsync("harness-shifter-key:default");
 
         await Assert.That(retrieved).IsEqualTo("sk-round-trip");
         await Assert.That(keyStore.StoreCallCount).IsEqualTo(1);
@@ -165,7 +165,7 @@ public class SecureKeyStoreTests
         Exception? caught = null;
         try
         {
-            await keyStore.RetrieveAsync("hgkey:absent");
+            await keyStore.RetrieveAsync("harness-shifter-key:absent");
         }
         catch (SecureKeyStoreException ex)
         {
@@ -174,22 +174,22 @@ public class SecureKeyStoreTests
 
         await Assert.That(caught).IsNotNull();
         await Assert.That(caught.Message)
-            .IsEqualTo(SecureKeyStoreException.AbsentKey("hgkey:absent").Message);
+            .IsEqualTo(SecureKeyStoreException.AbsentKey("harness-shifter-key:absent").Message);
     }
 
     [Test]
     public async Task Delete_is_idempotent()
     {
         FakeSecureKeyStore keyStore = new();
-        await keyStore.StoreAsync("hgkey:default", "sk-temp");
+        await keyStore.StoreAsync("harness-shifter-key:default", "sk-temp");
 
-        await keyStore.DeleteAsync("hgkey:default");
-        await keyStore.DeleteAsync("hgkey:default");
+        await keyStore.DeleteAsync("harness-shifter-key:default");
+        await keyStore.DeleteAsync("harness-shifter-key:default");
 
         Exception? caught = null;
         try
         {
-            await keyStore.RetrieveAsync("hgkey:default");
+            await keyStore.RetrieveAsync("harness-shifter-key:default");
         }
         catch (SecureKeyStoreException ex)
         {
@@ -198,7 +198,7 @@ public class SecureKeyStoreTests
 
         await Assert.That(caught).IsNotNull();
         await Assert.That(caught.Message)
-            .IsEqualTo(SecureKeyStoreException.AbsentKey("hgkey:default").Message);
+            .IsEqualTo(SecureKeyStoreException.AbsentKey("harness-shifter-key:default").Message);
         await Assert.That(keyStore.DeleteCallCount).IsEqualTo(2);
     }
 }

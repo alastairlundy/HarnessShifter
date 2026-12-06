@@ -29,7 +29,7 @@ public class ProviderRecordTests
             BaseUri = new Uri("https://api.work.example/v1"),
             DefaultProtocol = ProtocolKind.OpenAiChat,
             DefaultModel = "gpt-4o",
-            ApiKey = "hgkey:work",
+            ApiKey = "harness-shifter-key:work",
             Models =
             [
                 new ModelEntry { Name = "gpt-4o" },
@@ -54,7 +54,7 @@ public class ProviderRecordTests
             BaseUri = new Uri("https://api.work.example/v1"),
             DefaultProtocol = ProtocolKind.OpenAiChat,
             DefaultModel = "gpt-4o",
-            ApiKey = "hgkey:work",
+            ApiKey = "harness-shifter-key:work",
             Models =
             [
                 new ModelEntry { Name = "gpt-4o" },
@@ -69,7 +69,7 @@ public class ProviderRecordTests
         await Assert.That(roundTripped.BaseUri).IsEqualTo(new Uri("https://api.work.example/v1"));
         await Assert.That(roundTripped.DefaultProtocol).IsEqualTo(ProtocolKind.OpenAiChat);
         await Assert.That(roundTripped.DefaultModel).IsEqualTo("gpt-4o");
-        await Assert.That(roundTripped.ApiKey).IsEqualTo("hgkey:work");
+        await Assert.That(roundTripped.ApiKey).IsEqualTo("harness-shifter-key:work");
         await Assert.That(roundTripped.Models.Count).IsEqualTo(2);
         await Assert.That(roundTripped.Models[0].Name).IsEqualTo("gpt-4o");
         await Assert.That(roundTripped.Models[0].Protocol).IsNull();

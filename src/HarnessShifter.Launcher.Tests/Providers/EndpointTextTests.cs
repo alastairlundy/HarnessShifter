@@ -99,6 +99,61 @@ public class EndpointTextTests
     }
 
     [Test]
+    public async Task TrimTrailingWirePathSuffix_drops_each_copilot_wire_path()
+    {
+        // Copilot joins its own wire path onto the base URL; an endpoint that
+        // already names one must not produce a doubled request path.
+        await Assert.That(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri("https://host/v1/responses")))
+            .IsEqualTo("https://host/v1");
+        await Assert.That(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri("https://host/v1/chat/completions")))
+            .IsEqualTo("https://host/v1");
+        await Assert.That(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri("https://host/v1/messages")))
+            .IsEqualTo("https://host/v1");
+        await Assert.That(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri("https://host/v1/responses/")))
+            .IsEqualTo("https://host/v1");
+    }
+
+    [Test]
+    public async Task TrimTrailingWirePathSuffix_is_segment_exact_case_insensitive_and_single()
+    {
+        await Assert.That(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri("https://host/v1/responsesfoo")))
+            .IsEqualTo("https://host/v1/responsesfoo");
+        await Assert.That(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri("https://host/v1/Chat/Completions")))
+            .IsEqualTo("https://host/v1");
+        await Assert.That(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri("https://host/v1/responses/responses")))
+            .IsEqualTo("https://host/v1/responses");
+    }
+
+    [Test]
+    public async Task TrimTrailingWirePathSuffix_keeps_the_query_and_fragment()
+    {
+        await Assert.That(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri("https://host/v1/chat/completions?key=abc")))
+            .IsEqualTo("https://host/v1?key=abc");
+        await Assert.That(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri("https://host/v1/messages#top")))
+            .IsEqualTo("https://host/v1#top");
+    }
+
+    [Test]
+    public async Task TrimTrailingWirePathSuffix_leaves_other_paths_unchanged()
+    {
+        await Assert.That(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri("https://host/v1")))
+            .IsEqualTo("https://host/v1");
+        await Assert.That(
+            EndpointText.TrimTrailingWirePathSuffix(new Uri("https://host")))
+            .IsEqualTo("https://host");
+    }
+
+    [Test]
     public async Task TrimTrailingResponsesSegment_drops_a_single_trailing_segment()
     {
         // The path-only variant (model-catalogue requests): the caller hands

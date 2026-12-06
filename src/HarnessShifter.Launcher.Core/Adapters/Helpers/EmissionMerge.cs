@@ -20,10 +20,10 @@ public static class EmissionMerge
     /// that already ends in the segment would be doubled, so the single
     /// trailing occurrence is dropped from the emission's base URL here -
     /// adapter-owned because it encodes those harnesses' URL behaviour, and
-    /// never in the shared planner. Adapters whose harness has no Responses
-    /// route (Copilot's provider type collapses both OpenAI protocols to
-    /// "openai") do not call this and keep the endpoint exactly as
-    /// configured.
+    /// never in the shared planner. Copilot also joins a wire path onto its
+    /// base URL, but has to trim the full set of wire paths, so it uses
+    /// <c>EndpointText.TrimTrailingWirePathSuffix</c> instead of this
+    /// Responses-only helper.
     /// </summary>
     public static ProtocolEmission DropResponsesSegment(ProtocolEmission emission)
     {

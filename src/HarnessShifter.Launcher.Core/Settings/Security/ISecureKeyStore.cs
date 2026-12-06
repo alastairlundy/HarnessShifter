@@ -3,7 +3,7 @@ namespace HarnessShifter.Launcher.Core.Settings.Security;
 /// <summary>
 /// The single surface through which saved API keys reach a platform-native
 /// credential store. Implementations key their entries by an opaque
-/// <c>hgkey:&lt;backend-name&gt;</c> reference (see <see cref="KeyReference"/>);
+/// <c>harness-shifter-key:&lt;backend-name&gt;</c> reference (see <see cref="KeyReference"/>);
 /// neither this interface nor its implementations ever persist secret material
 /// in launcher-owned files.
 /// </summary>
