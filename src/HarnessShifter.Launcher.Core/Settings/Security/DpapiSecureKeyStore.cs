@@ -143,20 +143,48 @@ public sealed class DpapiSecureKeyStore : ISecureKeyStore
 
     private async Task WriteEntries(string providerName, Dictionary<string, string> entries, string operation)
     {
+        string? directory = Path.GetDirectoryName(_keysFilePath);
+        string tempFilePath = Path.Combine(
+            directory ?? string.Empty,
+            $"{KeysFileName}.{Guid.NewGuid():N}.tmp");
+
         try
         {
-            string? directory = Path.GetDirectoryName(_keysFilePath);
             if (!string.IsNullOrEmpty(directory))
             {
                 Directory.CreateDirectory(directory);
             }
 
-            await File.WriteAllTextAsync(_keysFilePath, JsonSerializer.Serialize(entries, SettingsJsonContext.Default.DictionaryStringString)).ConfigureAwait(false);
+            // Write the complete ciphertext file beside the original first, then
+            // swap it in. A failed write or move leaves the original key file
+            // intact - critical for the load-time migration, which rewrites the
+            // file before any caller can inspect the migrated entries.
+            await File.WriteAllTextAsync(
+                tempFilePath,
+                JsonSerializer.Serialize(entries, SettingsJsonContext.Default.DictionaryStringString)).ConfigureAwait(false);
+
+            File.Move(tempFilePath, _keysFilePath, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             throw SecureKeyStoreException.OperationFailed(
                 providerName, operation, $"the key file '{KeysFileName}' could not be written.", ex);
+        }
+        finally
+        {
+            // Best effort only: a leftover temp file must never mask the real
+            // write or replace failure, and it holds DPAPI-protected material.
+            try
+            {
+                if (File.Exists(tempFilePath))
+                {
+                    File.Delete(tempFilePath);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                // Swallowed deliberately.
+            }
         }
     }
 }

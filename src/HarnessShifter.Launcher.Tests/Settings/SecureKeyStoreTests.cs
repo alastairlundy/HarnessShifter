@@ -115,6 +115,53 @@ public class SecureKeyStoreTests
     }
 
     [Test]
+    public async Task Dpapi_migration_preserves_the_key_file_when_replacement_fails()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string tempDir = CreateTempDir();
+        try
+        {
+            string keysPath = Path.Combine(tempDir, "HarnessShifter-keys.json");
+            const string originalContent = "{\"hgkey:default\":\"Y2lwaGVydGV4dA==\"}";
+            await File.WriteAllTextAsync(keysPath, originalContent);
+
+            DpapiSecureKeyStore store = new(tempDir);
+
+            // Permit reads so the migration can see the legacy entry, but deny
+            // the delete an overwriting move needs: the temp write succeeds and
+            // the replacement fails, which must leave the original untouched.
+            using FileStream lockHandle = new(
+                keysPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite);
+
+            SecureKeyStoreException? caught = null;
+            try
+            {
+                await store.RetrieveAsync(KeyReference.ForProvider("default"));
+            }
+            catch (SecureKeyStoreException ex)
+            {
+                caught = ex;
+            }
+
+            await Assert.That(caught).IsNotNull();
+            await Assert.That(caught!.Message).Contains("migrate");
+            await Assert.That(await File.ReadAllTextAsync(keysPath)).IsEqualTo(originalContent);
+            await Assert.That(Directory.GetFiles(tempDir, "*.tmp")).IsEmpty();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
     public async Task MacOsKeychainSecureKeyStore_constructs_only_on_macos()
     {
         Exception? caught = TryConstruct(() => new MacOsKeychainSecureKeyStore());
