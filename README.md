@@ -488,6 +488,11 @@ store lives.
 | `providers.<name>.protocol` | read/write | `openai-chat`, `openai-responses`, or `anthropic` |
 | `providers.<name>.defaultModel` | read/write | Per-entry default model |
 
+The settings file stores protocol names in lowercase. Protocol input is case
+insensitive on the CLI, in `config set`, in the wizard, and in hand-edited
+files; the launcher writes the canonical spelling back on the next save. Files
+written by earlier builds used numeric ordinals and still load.
+
 Using any other key exits with code 2. That includes an unknown key, a key
 that matches no saved entry, and a write to a read-only key (`schemaVersion`
 or `providers`). Keys can't create or delete providers; the `provider add` and

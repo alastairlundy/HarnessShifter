@@ -227,11 +227,6 @@ public sealed class ModelStep
             Protocol: null);
     }
 
-    private static ProtocolKind? ParseProtocol(string value) => value switch
-    {
-        "openai-chat" => ProtocolKind.OpenAiChat,
-        "openai-responses" => ProtocolKind.OpenAiResponses,
-        "anthropic" => ProtocolKind.Anthropic,
-        _ => null,
-    };
+    private static ProtocolKind? ParseProtocol(string value) =>
+        ProviderResolution.TryParseProtocol(value);
 }

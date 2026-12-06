@@ -679,4 +679,22 @@ public class ProviderResolutionTests
         await Assert.That(providerCase.BaseUri).IsEqualTo(new Uri("https://override.example/v1"));
         await Assert.That(providerCase.Provider.BaseUri).IsEqualTo(new Uri("https://override.example/v1"));
     }
+
+    [Test]
+    [Arguments("OPENAI-CHAT", ProtocolKind.OpenAiChat)]
+    [Arguments("OpenAi-Responses", ProtocolKind.OpenAiResponses)]
+    [Arguments("ANTHROPIC", ProtocolKind.Anthropic)]
+    public async Task TryParseProtocol_accepts_any_casing(string input, ProtocolKind expected)
+    {
+        await Assert.That(ProviderResolution.TryParseProtocol(input)).IsEqualTo(expected);
+        await Assert.That(ProviderResolution.IsValidProtocol(input)).IsTrue();
+    }
+
+    [Test]
+    public async Task ProtocolName_stays_canonical_for_mixed_case_input()
+    {
+        ProtocolKind parsed = ProviderResolution.TryParseProtocol("OpenAI-RESPONSES")!.Value;
+
+        await Assert.That(ProviderResolution.ProtocolName(parsed)).IsEqualTo("openai-responses");
+    }
 }

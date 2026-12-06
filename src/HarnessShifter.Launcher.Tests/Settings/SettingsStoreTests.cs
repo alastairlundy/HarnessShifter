@@ -493,6 +493,84 @@ public class SettingsStoreTests
     }
 
     [Test]
+    public async Task Save_writes_protocol_as_a_canonical_string()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            SettingsStore store = new SettingsStore(tempDir);
+            LauncherSettings settings = new()
+            {
+                Providers =
+                [
+                    new Provider
+                    {
+                        Name = "work",
+                        BaseUri = new Uri("https://api.example.com/v1"),
+                        DefaultProtocol = ProtocolKind.OpenAiResponses,
+                        Models = [new ModelEntry { Name = "gpt-5", Protocol = ProtocolKind.Anthropic }],
+                    },
+                ],
+                DefaultProvider = "work",
+            };
+
+            store.Save(settings);
+
+            using JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(store.SettingsFilePath));
+            JsonElement provider = document.RootElement.GetProperty("providers")[0];
+            await Assert.That(provider.GetProperty("protocol").GetString()).IsEqualTo("openai-responses");
+            await Assert.That(provider.GetProperty("models")[0].GetProperty("protocol").GetString())
+                .IsEqualTo("anthropic");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task Load_accepts_mixed_case_strings_and_legacy_numbers_and_canonicalizes_on_save()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            SettingsStore store = new SettingsStore(tempDir);
+            await WriteRawSettings(store, """
+                {
+                  "providers": [
+                    {"name":"upper","baseUri":"https://api.example.com/v1","protocol":"OPENAI-RESPONSES"},
+                    {"name":"legacy","baseUri":"https://legacy.example/v1","protocol":2}
+                  ],
+                  "defaultProvider":"upper",
+                  "schemaVersion":3
+                }
+                """);
+
+            LauncherSettings loaded = await store.LoadAsync();
+
+            await Assert.That(loaded.Providers[0].DefaultProtocol).IsEqualTo(ProtocolKind.OpenAiResponses);
+            await Assert.That(loaded.Providers[1].DefaultProtocol).IsEqualTo(ProtocolKind.Anthropic);
+
+            store.Save(loaded);
+
+            using JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(store.SettingsFilePath));
+            JsonElement providers = document.RootElement.GetProperty("providers");
+            await Assert.That(providers[0].GetProperty("protocol").GetString()).IsEqualTo("openai-responses");
+            await Assert.That(providers[1].GetProperty("protocol").GetString()).IsEqualTo("anthropic");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
     public async Task Load_converts_a_v2_file_to_providers_and_rewrites_through_the_backup_flow()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");

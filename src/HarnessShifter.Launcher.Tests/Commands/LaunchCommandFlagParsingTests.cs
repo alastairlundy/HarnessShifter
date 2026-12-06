@@ -513,6 +513,8 @@ public class LaunchCommandFlagParsingTests
         await Assert.That(LaunchCommand.ParseProtocol("openai-chat")).IsEqualTo(ProtocolKind.OpenAiChat);
         await Assert.That(LaunchCommand.ParseProtocol("openai-responses")).IsEqualTo(ProtocolKind.OpenAiResponses);
         await Assert.That(LaunchCommand.ParseProtocol("anthropic")).IsEqualTo(ProtocolKind.Anthropic);
+        await Assert.That(LaunchCommand.ParseProtocol("OpenAI-CHAT")).IsEqualTo(ProtocolKind.OpenAiChat);
+        await Assert.That(LaunchCommand.ParseProtocol("ANTHROPIC")).IsEqualTo(ProtocolKind.Anthropic);
     }
 
     [Test]

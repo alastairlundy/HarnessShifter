@@ -205,13 +205,22 @@ public static class ProviderResolution
     public static bool IsValidProtocol(string? value) =>
         value is not null && TryParseProtocol(value) is not null;
 
-    public static ProtocolKind? TryParseProtocol(string value) => value switch
+    public static ProtocolKind? TryParseProtocol(string value)
     {
-        "openai-chat" => ProtocolKind.OpenAiChat,
-        "openai-responses" => ProtocolKind.OpenAiResponses,
-        "anthropic" => ProtocolKind.Anthropic,
-        _ => null,
-    };
+        if (string.Equals(value, ProtocolNames[0], StringComparison.OrdinalIgnoreCase))
+        {
+            return ProtocolKind.OpenAiChat;
+        }
+
+        if (string.Equals(value, ProtocolNames[1], StringComparison.OrdinalIgnoreCase))
+        {
+            return ProtocolKind.OpenAiResponses;
+        }
+
+        return string.Equals(value, ProtocolNames[2], StringComparison.OrdinalIgnoreCase)
+            ? ProtocolKind.Anthropic
+            : null;
+    }
 
     public static string ProtocolName(ProtocolKind protocol) => protocol switch
     {
