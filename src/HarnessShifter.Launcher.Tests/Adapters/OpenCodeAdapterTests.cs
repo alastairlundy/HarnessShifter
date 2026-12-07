@@ -219,6 +219,68 @@ public class OpenCodeAdapterTests
     }
 
     [Test]
+    [Arguments("https://opencode.ai/inference/go/")]
+    [Arguments("https://opencode.ai/inference/go")]
+    public async Task PlanLaunch_anthropic_expands_the_opencode_go_service_root(string endpoint)
+    {
+        // OpenCode's anthropic runtime appends /messages to baseURL, so the
+        // Go service root has to become /anthropic/v1 or every request 404s.
+        OpenCodeAdapter adapter = new OpenCodeAdapter();
+        ResolvedLaunch request = CreateRequest(ProtocolKind.Anthropic, baseUriText: endpoint);
+
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+
+        const string expected = "https://opencode.ai/inference/go/anthropic/v1";
+        await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_BASE_URL"])
+            .IsEqualTo(expected);
+        string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
+        await Assert.That(config).Contains("\"baseURL\":\"" + expected + "\"");
+    }
+
+    [Test]
+    [Arguments(ProtocolKind.OpenAiChat)]
+    [Arguments(ProtocolKind.OpenAiResponses)]
+    public async Task PlanLaunch_expands_the_opencode_go_service_root_for_openai_protocols(
+        ProtocolKind protocol)
+    {
+        OpenCodeAdapter adapter = new OpenCodeAdapter();
+        ResolvedLaunch request = CreateRequest(protocol, baseUriText: "https://opencode.ai/inference/go/");
+
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+
+        await Assert.That(plan.Process.EnvironmentVariables["OPENAI_BASE_URL"])
+            .IsEqualTo("https://opencode.ai/inference/go/openai/v1");
+    }
+
+    [Test]
+    public async Task PlanLaunch_anthropic_drops_a_trailing_messages_segment()
+    {
+        // The runtime appends /messages itself; a supplied tail would double.
+        OpenCodeAdapter adapter = new OpenCodeAdapter();
+        ResolvedLaunch request = CreateRequest(
+            ProtocolKind.Anthropic, baseUriText: "https://api.example.com/v1/messages");
+
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+
+        await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_BASE_URL"])
+            .IsEqualTo("https://api.example.com/v1");
+    }
+
+    [Test]
+    public async Task PlanLaunch_anthropic_leaves_a_versioned_gateway_base_untouched()
+    {
+        // A trailing /v1 is valid here, unlike Claude Code's base convention.
+        OpenCodeAdapter adapter = new OpenCodeAdapter();
+        ResolvedLaunch request = CreateRequest(
+            ProtocolKind.Anthropic, baseUriText: "https://api.anthropic.com/v1");
+
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+
+        await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_BASE_URL"])
+            .IsEqualTo("https://api.anthropic.com/v1");
+    }
+
+    [Test]
     public async Task PlanLaunch_inline_config_is_valid_json()
     {
         OpenCodeAdapter adapter = new OpenCodeAdapter();

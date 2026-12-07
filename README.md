@@ -721,19 +721,29 @@ by protocol:
 - **OpenAI-style** (`openai-chat`, `openai-responses`; `codex`, `copilot`,
   `opencode`): include `/v1`, as in `https://api.example.com/v1`. These harnesses
   append request paths such as `/chat/completions` to the base themselves.
-- **Anthropic** (`anthropic`; `claude-code`): omit `/v1`,
-  as in `https://api.example.com`. Claude Code appends `/v1/messages` to
-  `ANTHROPIC_BASE_URL` itself, so a base that already ends in `/v1` requests
-  `.../v1/v1/messages`.
+- **Anthropic** (`anthropic`): the base depends on the harness. `claude-code`
+  appends `/v1/messages` to `ANTHROPIC_BASE_URL`, so give it a base without
+  `/v1`, as in `https://api.example.com`. `opencode` and `copilot` append only
+  `/messages`, so give them a base that already ends in `/v1`, as in
+  `https://api.anthropic.com/v1`. Giving Claude Code a `/v1` base requests
+  `.../v1/v1/messages`; giving OpenCode a base without it requests `.../messages`.
 
 The launcher never probes an endpoint. For Claude Code it removes a trailing
 `/v1/messages` or `/v1` from the base before setting `ANTHROPIC_BASE_URL`,
-because Claude Code appends `/v1/messages` itself. A path that still ends in
-`/messages` after that removal cannot be inferred from the supplied URL; the
-launcher refuses it with exit 2 instead of letting a 404 be reported as an
-unrecognized model. Other mismatches still fail at request time with doubled
-or missing segments. The wizard's endpoint prompt prints the hint matching
-the protocol you pick, so this is guided at input time too.
+because Claude Code appends `/v1/messages` itself. OpenCode and Copilot drop a
+trailing `/messages` instead, since their runtimes append that one segment.
+A path that still ends in `/messages` after that normalisation cannot be
+inferred from the supplied URL; the launcher refuses it with exit 2 instead
+of letting a 404 be reported as an unrecognized model. Other mismatches still
+fail at request time with doubled or missing segments. The wizard's endpoint
+prompt prints the hint matching the protocol you pick, so this is guided at
+input time too.
+
+For `opencode`, an opencode.ai service root (`https://opencode.ai/inference`
+or `https://opencode.ai/inference/go`) is expanded to `/openai/v1` for the
+OpenAI protocols and to `/anthropic/v1` for Anthropic. A launch with
+`--protocol anthropic --endpoint https://opencode.ai/inference/go` therefore
+requests `https://opencode.ai/inference/go/anthropic/v1/messages`.
 
 For `copilot`, the protocol also selects `COPILOT_PROVIDER_WIRE_API`:
 `completions` for `openai-chat` and `responses` for `openai-responses`.

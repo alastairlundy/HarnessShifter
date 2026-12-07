@@ -233,4 +233,34 @@ public class EndpointTextTests
         await Assert.That(EndpointText.HasAppendedCopilotMessagesPath(
             new Uri("https://host/v1"))).IsFalse();
     }
+
+    [Test]
+    public async Task TrimTrailingMessagesSegment_drops_a_single_messages_tail()
+    {
+        await Assert.That(EndpointText.TrimTrailingMessagesSegment(
+            new Uri("https://api.example.com/v1/messages")))
+            .IsEqualTo("https://api.example.com/v1");
+        await Assert.That(EndpointText.TrimTrailingMessagesSegment(
+            new Uri("https://api.example.com/v1/messages/")))
+            .IsEqualTo("https://api.example.com/v1");
+        await Assert.That(EndpointText.TrimTrailingMessagesSegment(
+            new Uri("https://api.example.com/v1/messages?key=abc")))
+            .IsEqualTo("https://api.example.com/v1?key=abc");
+        await Assert.That(EndpointText.TrimTrailingMessagesSegment(
+            new Uri("https://api.example.com/v1")))
+            .IsEqualTo("https://api.example.com/v1");
+        // The authority is not a path suffix and stays intact.
+        await Assert.That(EndpointText.TrimTrailingMessagesSegment(
+            new Uri("http://messages/v1")))
+            .IsEqualTo("http://messages/v1");
+    }
+
+    [Test]
+    public async Task HasAppendedMessagesPath_checks_only_the_messages_tail()
+    {
+        await Assert.That(EndpointText.HasAppendedMessagesPath(
+            new Uri("https://host/v1/messages"))).IsTrue();
+        await Assert.That(EndpointText.HasAppendedMessagesPath(
+            new Uri("https://host/v1"))).IsFalse();
+    }
 }

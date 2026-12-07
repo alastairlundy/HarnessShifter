@@ -278,31 +278,37 @@ public sealed class LaunchFlow
 
             // Anthropic-style harnesses append a request path to the base URL.
             // Claude Code de-duplicates a trailing /v1/messages or /v1; Copilot
-            // drops its own wire path (including /messages) and expands an
-            // opencode.ai service root. Apply each harness's normalisation
-            // before this check, so a base the adapter can fix is never
-            // refused. What remains is unrecoverable: launching it would
-            // produce a 404 reported as an unrecognized model, sending the
-            // user to --model instead of the endpoint. Refuse before any
-            // spawn. This is static URL inspection: nothing is probed.
+            // and OpenCode append only /messages (so a trailing /v1 is a valid
+            // base for them) and both expand an opencode.ai service root.
+            // Apply each harness's normalisation before this check, so a base
+            // the adapter can fix is never refused. What remains is
+            // unrecoverable: launching it would produce a 404 reported as an
+            // unrecognized model, sending the user to --model instead of the
+            // endpoint. Refuse before any spawn. This is static URL
+            // inspection: nothing is probed.
             if (launch.Protocol == ProtocolKind.Anthropic)
             {
                 bool isClaudeCode = string.Equals(
                     adapter.Metadata.CommandName, "claude-code", StringComparison.Ordinal);
                 bool isCopilot = string.Equals(
                     adapter.Metadata.CommandName, "copilot", StringComparison.Ordinal);
+                bool isOpenCode = string.Equals(
+                    adapter.Metadata.CommandName, "opencode", StringComparison.Ordinal);
                 string baseUrl = isClaudeCode
                     ? EndpointText.TrimAnthropicAppendedPath(EndpointText.TrimTrailingPathSlash(launch.BaseUri))
                     : isCopilot
                         ? CopilotCliAdapter.NormalizeBaseUrl(launch.BaseUri, launch.Protocol)
-                        : EndpointText.TrimTrailingPathSlash(launch.BaseUri);
+                        : isOpenCode
+                            ? OpenCodeAdapter.NormalizeBaseUrl(launch.BaseUri, launch.Protocol)
+                            : EndpointText.TrimTrailingPathSlash(launch.BaseUri);
                 Uri normalizedUri = new(baseUrl, UriKind.Absolute);
-                bool appendedPath = isCopilot
-                    ? EndpointText.HasAppendedCopilotMessagesPath(normalizedUri)
+                bool appendsMessagesOnly = isCopilot || isOpenCode;
+                bool appendedPath = appendsMessagesOnly
+                    ? EndpointText.HasAppendedMessagesPath(normalizedUri)
                     : EndpointText.HasAppendedAnthropicPath(normalizedUri);
                 if (appendedPath)
                 {
-                    string appended = isCopilot ? "/messages" : "/v1/messages";
+                    string appended = appendsMessagesOnly ? "/messages" : "/v1/messages";
                     return new LaunchRefused(
                         LaunchRefusalKind.AnthropicEndpointShape,
                         $"Refusing to launch {request.Harness}: the anthropic endpoint '{baseUrl}' " +

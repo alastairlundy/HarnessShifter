@@ -56,6 +56,15 @@ public sealed class OpenCodeAdapter : IHarnessAdapter, INonInteractiveLaunchAdap
         CancellationToken cancellationToken = default) =>
         Task.FromResult(BuildPlan(request, prompt));
 
+    /// <summary>
+    /// The base URL OpenCode actually receives: trailing wire paths and an
+    /// opencode.ai service root resolved to the API prefix its runtime
+    /// expects. Shared with the launch flow's endpoint-shape guard so both
+    /// decide from the same URL.
+    /// </summary>
+    public static string NormalizeBaseUrl(Uri baseUri, ProtocolKind protocol) =>
+        OpenCodeInference.NormalizeForOpenCode(baseUri.ToString(), protocol);
+
     private static LaunchPlan BuildPlan(ResolvedLaunch request, string? printPrompt)
     {
         (ProtocolEmission emission, string? model) = ResolveEmission(request);
@@ -65,6 +74,14 @@ public sealed class OpenCodeAdapter : IHarnessAdapter, INonInteractiveLaunchAdap
         // Chat Completions and Anthropic runtimes keep the endpoint exactly
         // as configured.
         emission = EmissionMerge.DropResponsesSegment(emission);
+
+        // OpenCode's Anthropic runtime appends /messages to baseURL, so its
+        // base must carry /v1; the Go service root needs the API prefix too.
+        // This is the same normalisation the flow's shape guard applies.
+        emission = emission with
+        {
+            BaseUrlValue = NormalizeBaseUrl(new Uri(emission.BaseUrlValue), emission.Protocol),
+        };
 
         // One shared mapping: the emission carries this protocol's
         // env-var names and values, merged by the one consumption rule.

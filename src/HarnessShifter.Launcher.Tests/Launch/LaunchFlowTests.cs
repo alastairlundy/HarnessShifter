@@ -939,6 +939,94 @@ new FakeTerminalProbe(),
     }
 
     [Test]
+    public async Task ExecuteAsync_opencode_anthropic_expands_opencode_root_before_the_shape_guard()
+    {
+        // The service root is not a request path. The flow must apply the
+        // adapter's expansion before deciding whether a path was appended.
+        OpenCodeAdapter adapter = new(
+            (_, _) => Task.FromResult(AvailabilityResult.Found));
+        string? baseUrlDuringLaunch = null;
+        CallbackLaunchRunner runner = new(plan =>
+        {
+            plan.Process.EnvironmentVariables.TryGetValue(
+                "ANTHROPIC_BASE_URL", out baseUrlDuringLaunch);
+            return Task.FromResult(0);
+        });
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(
+            adapter, DefaultSettings(), runner: runner);
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("opencode", null, "https://opencode.ai/inference/go/",
+                    "anthropic", "mimo-v2.6-flash", [], null));
+
+            LaunchCompleted completed = (LaunchCompleted)outcome;
+            await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+            await Assert.That(baseUrlDuringLaunch)
+                .IsEqualTo("https://opencode.ai/inference/go/anthropic/v1");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_opencode_anthropic_accepts_a_versioned_base()
+    {
+        // OpenCode appends only /messages, so a trailing /v1 is a valid base
+        // and must not be refused as a Claude Code duplicate.
+        OpenCodeAdapter adapter = new(
+            (_, _) => Task.FromResult(AvailabilityResult.Found));
+        string? baseUrlDuringLaunch = null;
+        CallbackLaunchRunner runner = new(plan =>
+        {
+            plan.Process.EnvironmentVariables.TryGetValue(
+                "ANTHROPIC_BASE_URL", out baseUrlDuringLaunch);
+            return Task.FromResult(0);
+        });
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(
+            adapter, DefaultSettings(), runner: runner);
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("opencode", null, "https://api.anthropic.com/v1",
+                    "anthropic", "claude-sonnet-4", [], null));
+
+            LaunchCompleted completed = (LaunchCompleted)outcome;
+            await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+            await Assert.That(baseUrlDuringLaunch).IsEqualTo("https://api.anthropic.com/v1");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_opencode_anthropic_still_refuses_an_unrecoverable_messages_path()
+    {
+        // One trailing /messages is dropped; a second one cannot be inferred.
+        OpenCodeAdapter adapter = new(
+            (_, _) => Task.FromResult(AvailabilityResult.Found));
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(adapter, DefaultSettings());
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("opencode", null, "https://api.example.com/messages/messages",
+                    "anthropic", "claude-sonnet-4", [], null));
+
+            LaunchRefused refused = (LaunchRefused)outcome;
+            await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.AnthropicEndpointShape);
+            await Assert.That(refused.Message).Contains("/messages");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
     public async Task ExecuteAsync_chat_endpoint_with_v1_is_not_refused_by_the_shape_guard()
     {
         // /v1 belongs on OpenAI-style bases; the guard is anthropic-only.

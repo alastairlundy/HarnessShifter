@@ -125,6 +125,15 @@ internal static class EndpointText
     /// fragment are ignored. No network call.
     /// </summary>
     public static bool HasAppendedCopilotMessagesPath(Uri baseUri) =>
+        HasAppendedMessagesPath(baseUri);
+
+    /// <summary>
+    /// True when a base URL's path ends in <c>/messages</c>, the path
+    /// Anthropic runtimes append for harnesses that do not add <c>/v1</c>
+    /// themselves (Copilot CLI and OpenCode CLI). Query and fragment are
+    /// ignored. No network call.
+    /// </summary>
+    public static bool HasAppendedMessagesPath(Uri baseUri) =>
         baseUri.AbsolutePath.TrimEnd('/')
             .EndsWith("/messages", StringComparison.OrdinalIgnoreCase);
 
@@ -179,5 +188,30 @@ internal static class EndpointText
         }
 
         return trimmed;
+    }
+
+    /// <summary>
+    /// Drops a single trailing <c>/messages</c> segment from a base URL's path,
+    /// leaving query and fragment intact. OpenCode CLI's Anthropic runtime
+    /// appends <c>/messages</c> to <c>settings.baseURL</c> itself (unlike
+    /// Claude Code, which appends <c>/v1/messages</c>), so a supplied tail
+    /// would be doubled. The match is case-insensitive and made on the URI's
+    /// path alone, so an authority such as <c>http://messages</c> is untouched.
+    /// </summary>
+    public static string TrimTrailingMessagesSegment(Uri baseUri)
+    {
+        string text = TrimTrailingPathSlash(baseUri);
+
+        int suffixStart = text.IndexOfAny(['?', '#']);
+        string pathPart = suffixStart < 0 ? text : text[..suffixStart];
+        string tail = suffixStart < 0 ? string.Empty : text[suffixStart..];
+
+        const string segment = "/messages";
+        if (baseUri.AbsolutePath.TrimEnd('/').EndsWith(segment, StringComparison.OrdinalIgnoreCase))
+        {
+            return pathPart[..^segment.Length] + tail;
+        }
+
+        return text;
     }
 }
