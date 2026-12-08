@@ -149,7 +149,7 @@ new FakeTerminalProbe(),
         CodexAdapter adapter = new(
             (_, _) => Task.FromResult(
                 codexAvailable ? AvailabilityResult.Found : AvailabilityResult.Absent),
-            name => name == "CODEX_HOME" ? codexHome : null);
+            name => string.Equals(name, "CODEX_HOME", StringComparison.Ordinal) ? codexHome : null);
 
         LaunchFlow flow = new(
             settingsStore,
@@ -2162,9 +2162,9 @@ new FakeTerminalProbe(),
             // model.
             LauncherSettings saved = (await new SettingsStore(settingsDir).LoadAsync().ConfigureAwait(true));
             await Assert.That(saved.DefaultProvider).IsEqualTo("primary");
-            await Assert.That(saved.Providers.Single(b => b.Name == "secondary").DefaultModel)
+            await Assert.That(saved.Providers.Single(b => string.Equals(b.Name, "secondary", StringComparison.Ordinal)).DefaultModel)
                 .IsEqualTo("gpt-5");
-            await Assert.That(saved.Providers.Single(b => b.Name == "primary").DefaultModel)
+            await Assert.That(saved.Providers.Single(b => string.Equals(b.Name, "primary", StringComparison.Ordinal)).DefaultModel)
                 .IsNull();
         }
         finally
@@ -2297,37 +2297,10 @@ new FakeTerminalProbe(),
             FakeSecureKeyStore keyStore = new FakeSecureKeyStore();
             BackupService backupService = new BackupService(backupsDir);
             SettingsStore settingsStore = new SettingsStore(settingsDir, keyStore, backupService);
-            await File.WriteAllTextAsync(
-                settingsStore.SettingsFilePath,
-                """
-                {
-                  "backends": [
-                    {
-                      "name": "work",
-                      "baseUri": "https://api.work.example/v1",
-                      "protocol": 0
-                    }
-                  ],
-                  "defaultBackend": "work",
-                  "schemaVersion": 2
-                }
-                """).ConfigureAwait(true);
+            await WriteLegacySettingsAsync(settingsStore).ConfigureAwait(true);
 
-            LaunchFlow flow = new(
-                settingsStore,
-                backupService,
-                new TestLaunchRunner(),
-                [new ConfigWritingAdapter(configPath)],
-                keyStore,
-                new FakeGuiInstallDiscovery(),
-                new FakeRunningInstanceDetector(),
-                new FakeConfirmationPrompt(),
-                new ProtocolEmissionPlanner(),
-new FakeTerminalProbe(),
-                QualificationDeps.Cache(tempDir),
-                QualificationDeps.Qualifier,
-                QualificationDeps.Lookup(tempDir), QualificationDeps.Validator,
-                new ScriptedModelChoicePrompt(), new ApiKeyScrubList());
+            LaunchFlow flow = CreateFlowWithSharedBackupService(
+                tempDir, settingsStore, backupService, keyStore, configPath);
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest("ConfigWriter", null, null, null, null, [], null)).ConfigureAwait(true);
 
@@ -2353,6 +2326,49 @@ new FakeTerminalProbe(),
             Directory.Delete(tempDir, true);
         }
     }
+
+    private static async Task WriteLegacySettingsAsync(SettingsStore settingsStore)
+    {
+        await File.WriteAllTextAsync(
+            settingsStore.SettingsFilePath,
+            """
+            {
+              "backends": [
+                {
+                  "name": "work",
+                  "baseUri": "https://api.work.example/v1",
+                  "protocol": 0
+                }
+              ],
+              "defaultBackend": "work",
+              "schemaVersion": 2
+            }
+            """).ConfigureAwait(true);
+    }
+
+    private static LaunchFlow CreateFlowWithSharedBackupService(
+        string tempDir,
+        SettingsStore settingsStore,
+        BackupService backupService,
+        FakeSecureKeyStore keyStore,
+        string configPath) =>
+        new(
+            settingsStore,
+            backupService,
+            new TestLaunchRunner(),
+            [new ConfigWritingAdapter(configPath)],
+            keyStore,
+            new FakeGuiInstallDiscovery(),
+            new FakeRunningInstanceDetector(),
+            new FakeConfirmationPrompt(),
+            new ProtocolEmissionPlanner(),
+            new FakeTerminalProbe(),
+            QualificationDeps.Cache(tempDir),
+            QualificationDeps.Qualifier,
+            QualificationDeps.Lookup(tempDir),
+            QualificationDeps.Validator,
+            new ScriptedModelChoicePrompt(),
+            new ApiKeyScrubList());
 
     // --- Launch mode: the terminal gate, -p/--print, and dispatch ---
 

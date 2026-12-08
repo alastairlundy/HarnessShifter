@@ -115,8 +115,8 @@ public class ProviderCommandsTests
                 }
             }
 
-            Command modelCommand = provider.Subcommands.Single(c => c.Name == "model");
-            List<string> modelVerbs = modelCommand.Subcommands.Select(c => c.Name).ToList();
+            Command modelCommand = provider.Subcommands.Single(c => string.Equals(c.Name, "model", StringComparison.OrdinalIgnoreCase));
+            List<string> modelVerbs = [.. modelCommand.Subcommands.Select(c => c.Name)];
 
             await Assert.That(modelVerbs.Count).IsEqualTo(3);
             await Assert.That(modelVerbs).Contains("add");
@@ -128,13 +128,13 @@ public class ProviderCommandsTests
                 await Assert.That(sub.Aliases).IsEmpty();
             }
 
-            Command addVerb = provider.Subcommands.Single(c => c.Name == "add");
+            Command addVerb = provider.Subcommands.Single(c => string.Equals(c.Name, "add", StringComparison.OrdinalIgnoreCase));
             await Assert.That(addVerb.Options.Count).IsEqualTo(4);
 
-            Command setKeyVerb = provider.Subcommands.Single(c => c.Name == "set-key");
+            Command setKeyVerb = provider.Subcommands.Single(c => string.Equals(c.Name, "set-key", StringComparison.OrdinalIgnoreCase));
             await Assert.That(setKeyVerb.Options.Count).IsEqualTo(2);
 
-            Command clearKeyVerb = provider.Subcommands.Single(c => c.Name == "clear-key");
+            Command clearKeyVerb = provider.Subcommands.Single(c => string.Equals(c.Name, "clear-key", StringComparison.OrdinalIgnoreCase));
             await Assert.That(clearKeyVerb.Options).IsEmpty();
         }
         finally
@@ -351,7 +351,7 @@ public class ProviderCommandsTests
         {
             FakeSecureKeyStore keyStore = new FakeSecureKeyStore();
             SettingsStore store = CreateSettingsStore(tempDir, keyStore);
-            ApiKeySource apiKeySource = new(name => name == "HG_WORK_KEY" ? "env-secret-key" : null);
+            ApiKeySource apiKeySource = new(name => string.Equals(name, "HG_WORK_KEY", StringComparison.Ordinal) ? "env-secret-key" : null);
             ScriptedKeyPrompt prompt = new ScriptedKeyPrompt("prompt-should-not-run");
 
             int exitCode = InvokeProvider(
@@ -701,7 +701,7 @@ public class ProviderCommandsTests
                 ],
                 DefaultProvider = "work"
             });
-            ApiKeySource apiKeySource = new(name => name == "HG_WORK_KEY" ? "rotated-secret" : null);
+            ApiKeySource apiKeySource = new(name => string.Equals(name, "HG_WORK_KEY", StringComparison.Ordinal) ? "rotated-secret" : null);
             ScriptedKeyPrompt prompt = new ScriptedKeyPrompt("prompt-should-not-run");
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
@@ -1379,7 +1379,7 @@ public class ProviderCommandsTests
             await Assert.That(output).Contains("GPT-5");
 
             LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
-            ModelEntry entry = saved.Providers[0].Models.Single(m => m.Name == "GPT-5");
+            ModelEntry entry = saved.Providers[0].Models.Single(m => string.Equals(m.Name, "GPT-5", StringComparison.Ordinal));
             await Assert.That(entry.Protocol).IsEqualTo(ProtocolKind.Anthropic);
         }
         finally
@@ -1406,7 +1406,7 @@ public class ProviderCommandsTests
             await Assert.That(exitCode).IsEqualTo(0);
 
             LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
-            ModelEntry entry = saved.Providers[0].Models.Single(m => m.Name == "GPT-5");
+            ModelEntry entry = saved.Providers[0].Models.Single(m => string.Equals(m.Name, "GPT-5", StringComparison.OrdinalIgnoreCase));
             await Assert.That(entry.Protocol).IsNull();
             await Assert.That(entry.Endpoint).IsNull();
         }
@@ -1438,7 +1438,7 @@ public class ProviderCommandsTests
             await Assert.That(output).Contains("GPT-5");
 
             LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
-            ModelEntry entry = saved.Providers[0].Models.Single(m => m.Name == "GPT-5");
+            ModelEntry entry = saved.Providers[0].Models.Single(m => string.Equals(m.Name, "GPT-5", StringComparison.OrdinalIgnoreCase));
             await Assert.That(entry.Endpoint).IsEqualTo(new Uri("https://per-model.example/v1"));
             // The endpoint flag is independent of the protocol override: no
             // --protocol means the provider default protocol still applies.

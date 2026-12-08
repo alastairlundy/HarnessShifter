@@ -204,6 +204,10 @@ public class LaunchFlowReasoningValidationTests
     }
 
     [Test]
+    // Same global-stderr capture as the catalog-contradiction test above:
+    // an unrelated test writing to Console.Error in parallel would land in
+    // this test's capture and break the empty-stderr assertion.
+    [NotInParallel]
     public async Task An_empty_level_refuses_even_without_a_launch_time_mechanism()
     {
         // Kilo interactive has no mechanism, so the validator never runs for

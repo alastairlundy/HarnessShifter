@@ -145,8 +145,12 @@ public class ProtocolEmissionPlannerTests
 
         foreach (Type type in plannerTypes)
         {
-            // One inward arrow into Core/Providers.
-            await Assert.That(type.Namespace).IsEqualTo("HarnessShifter.Core.Providers");
+            // One inward arrow into Core/Providers, including the
+            // Abstractions sub-namespace where the interface lives.
+            await Assert.That(
+                    (type.Namespace ?? string.Empty).StartsWith(
+                        "HarnessShifter.Core.Providers",
+                        StringComparison.Ordinal)).IsTrue();
 
             foreach (Type referenced in ReferencedTypes(type))
             {

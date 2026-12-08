@@ -117,8 +117,8 @@ public class WizardReasoningLevelTests
 
             List<PromptLogEntry> prompts = [.. console.Prompts];
             int modelIndex = prompts.FindIndex(
-                p => p.Title == "Enter model name (required):");
-            int levelIndex = prompts.FindIndex(p => p.Title == LevelPrompt);
+                p => string.Equals(p.Title, "Enter model name (required):", StringComparison.Ordinal));
+            int levelIndex = prompts.FindIndex(p => string.Equals(p.Title, LevelPrompt, StringComparison.Ordinal));
             await Assert.That(modelIndex).IsGreaterThan(-1);
             await Assert.That(levelIndex).IsEqualTo(modelIndex + 1);
 
@@ -170,7 +170,7 @@ public class WizardReasoningLevelTests
             await Assert.That(result).IsNotNull();
             await Assert.That(result.AgentCommandName).IsEqualTo(commandName);
             await Assert.That(
-                console.Prompts.Count(p => p.Title == LevelPrompt)).IsEqualTo(1);
+                console.Prompts.Count(p => string.Equals(p.Title, LevelPrompt, StringComparison.Ordinal))).IsEqualTo(1);
         }
         finally
         {
@@ -205,8 +205,7 @@ public class WizardReasoningLevelTests
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsNull();
-            await Assert.That(console.Prompts.Any(p =>
-                p.Title == LevelPrompt || p.Title == FreeTextPrompt)).IsFalse();
+            await Assert.That(console.Prompts.Any(p => string.Equals(p.Title, LevelPrompt, StringComparison.Ordinal) || string.Equals(p.Title, FreeTextPrompt, StringComparison.Ordinal))).IsFalse();
         }
         finally
         {
@@ -282,12 +281,12 @@ public class WizardReasoningLevelTests
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("low");
             List<PromptLogEntry> prompts = [.. console.Prompts];
-            int levelIndex = prompts.FindIndex(p => p.Title == LevelPrompt);
+            int levelIndex = prompts.FindIndex(p => string.Equals(p.Title, LevelPrompt, StringComparison.Ordinal));
             await Assert.That(levelIndex).IsGreaterThan(-1);
             await Assert.That(console.Prompts[levelIndex].Choices.Select(c => c.Name))
                 .IsEquivalentTo([NoLevel, "low", "ultracode", ManualLevel]);
             await Assert.That(
-                console.Prompts.Any(p => p.Title == FreeTextPrompt)).IsFalse();
+                console.Prompts.Any(p => string.Equals(p.Title, FreeTextPrompt, StringComparison.Ordinal))).IsFalse();
             await Assert.That(
                 File.Exists(Path.Combine(cacheDir, "models-dev-catalog.json"))).IsTrue();
         }
@@ -324,9 +323,9 @@ public class WizardReasoningLevelTests
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("verbatim-level");
             await Assert.That(
-                console.Prompts.Count(p => p.Title == FreeTextPrompt)).IsEqualTo(1);
+                console.Prompts.Count(p => string.Equals(p.Title, FreeTextPrompt, StringComparison.Ordinal))).IsEqualTo(1);
             await Assert.That(
-                console.Prompts.Any(p => p.Title == LevelPrompt)).IsFalse();
+                console.Prompts.Any(p => string.Equals(p.Title, LevelPrompt, StringComparison.Ordinal))).IsFalse();
         }
         finally
         {
@@ -368,11 +367,11 @@ public class WizardReasoningLevelTests
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("ultracode");
             List<PromptLogEntry> prompts = [.. console.Prompts];
-            int levelIndex = prompts.FindIndex(p => p.Title == LevelPrompt);
+            int levelIndex = prompts.FindIndex(p => string.Equals(p.Title, LevelPrompt, StringComparison.Ordinal));
             await Assert.That(levelIndex).IsGreaterThan(-1);
             await Assert.That(prompts[levelIndex + 1].Title).IsEqualTo(FreeTextPrompt);
             await Assert.That(
-                prompts.Count(p => p.Title == FreeTextPrompt)).IsEqualTo(1);
+                prompts.Count(p => string.Equals(p.Title, FreeTextPrompt, StringComparison.Ordinal))).IsEqualTo(1);
         }
         finally
         {
@@ -415,7 +414,7 @@ public class WizardReasoningLevelTests
             await Assert.That(
                 console.ErrorMessages.Any(m => m.Contains(CatalogCache.DegradedWarning))).IsTrue();
             await Assert.That(
-                console.Prompts.Any(p => p.Title == FreeTextPrompt)).IsTrue();
+                console.Prompts.Any(p => string.Equals(p.Title, FreeTextPrompt, StringComparison.Ordinal))).IsTrue();
         }
         finally
         {
@@ -454,7 +453,7 @@ public class WizardReasoningLevelTests
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("ultracode");
             List<PromptLogEntry> prompts = [.. console.Prompts];
-            int levelIndex = prompts.FindIndex(p => p.Title == LevelPrompt);
+            int levelIndex = prompts.FindIndex(p => string.Equals(p.Title, LevelPrompt, StringComparison.Ordinal));
             await Assert.That(levelIndex).IsGreaterThan(-1);
             await Assert.That(prompts[levelIndex].Choices.Select(c => c.Name))
                 .IsEquivalentTo([NoLevel, "low", "high", "ultracode", ManualLevel]);
@@ -495,7 +494,7 @@ public class WizardReasoningLevelTests
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("high");
             List<PromptLogEntry> prompts = [.. console.Prompts];
-            int levelIndex = prompts.FindIndex(p => p.Title == LevelPrompt);
+            int levelIndex = prompts.FindIndex(p => string.Equals(p.Title, LevelPrompt, StringComparison.Ordinal));
             await Assert.That(levelIndex).IsGreaterThan(-1);
             await Assert.That(prompts[levelIndex].Choices.Select(c => c.Name))
                 .IsEquivalentTo([NoLevel, "low", "high", ManualLevel]);
@@ -538,7 +537,7 @@ public class WizardReasoningLevelTests
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("max");
             List<PromptLogEntry> prompts = [.. console.Prompts];
-            int levelIndex = prompts.FindIndex(p => p.Title == LevelPrompt);
+            int levelIndex = prompts.FindIndex(p => string.Equals(p.Title, LevelPrompt, StringComparison.Ordinal));
             await Assert.That(levelIndex).IsGreaterThan(-1);
             await Assert.That(prompts[levelIndex].Choices.Select(c => c.Name))
                 .IsEquivalentTo([NoLevel, "high", "max", ManualLevel]);
@@ -581,7 +580,7 @@ public class WizardReasoningLevelTests
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("low");
             List<PromptLogEntry> prompts = [.. console.Prompts];
-            int levelIndex = prompts.FindIndex(p => p.Title == LevelPrompt);
+            int levelIndex = prompts.FindIndex(p => string.Equals(p.Title, LevelPrompt, StringComparison.Ordinal));
             await Assert.That(levelIndex).IsGreaterThan(-1);
             await Assert.That(prompts[levelIndex].Choices.Select(c => c.Name))
                 .IsEquivalentTo([NoLevel, "low", ManualLevel]);

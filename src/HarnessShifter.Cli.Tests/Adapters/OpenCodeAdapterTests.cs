@@ -292,7 +292,7 @@ public class OpenCodeAdapterTests
         await Assert.That(document.RootElement.GetProperty("model").GetString())
             .IsEqualTo("openai-compatible/gpt-4");
         await Assert.That(document.RootElement.GetProperty("providers")
-            .GetProperty("openai-compatible").GetProperty("package").GetString())
+                .GetProperty("openai-compatible").GetProperty("package").GetString())
             .IsEqualTo("@opencode/ai/providers/openai-compatible");
     }
 

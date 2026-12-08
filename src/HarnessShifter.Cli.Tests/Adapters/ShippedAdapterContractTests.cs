@@ -27,7 +27,7 @@ public class ShippedAdapterContractTests
     {
         IHarnessAdapter[] shipped = ShippedAdapters();
 
-        Dictionary<string, bool> expected = new()
+        Dictionary<string, bool> expected = new(StringComparer.Ordinal)
         {
             ["OpenCode"] = true,
             ["OpenCode Desktop"] = true,
@@ -66,7 +66,7 @@ public class ShippedAdapterContractTests
         // kilo run, codex exec, copilot -p, pi -p), and the one that has
         // none - the GUI app has no CLI one-shot mode, so it must refuse
         // rather than guess at argv.
-        Dictionary<string, bool> expected = new()
+        Dictionary<string, bool> expected = new(StringComparer.Ordinal)
         {
             ["OpenCode"] = true,
             ["OpenCode Desktop"] = false,

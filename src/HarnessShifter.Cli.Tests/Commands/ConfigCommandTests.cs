@@ -158,8 +158,8 @@ public class ConfigCommandTests
         await Assert.That(cmd.Options).IsEmpty();
         foreach (Command verb in cmd.Subcommands)
         {
-            bool hasYes = verb.Options.Any(option => option.Name == "--yes");
-            await Assert.That(hasYes).IsEqualTo(verb.Name == "reset");
+            bool hasYes = verb.Options.Any(option => string.Equals(option.Name, "--yes", StringComparison.OrdinalIgnoreCase));
+            await Assert.That(hasYes).IsEqualTo(string.Equals(verb.Name, "reset", StringComparison.OrdinalIgnoreCase));
         }
     }
 
@@ -408,7 +408,7 @@ public class ConfigCommandTests
             // this verb) fails here.
             string[] lines = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
             await Assert.That(lines).Contains(store.SettingsFilePath);
-            await Assert.That(lines.Count(line => line == store.SettingsFilePath)).IsEqualTo(1);
+            await Assert.That(lines.Count(line => string.Equals(line, store.SettingsFilePath, StringComparison.Ordinal))).IsEqualTo(1);
             await Assert.That(output.Contains("HarnessShifter-keys.json")).IsFalse();
         }
         finally
@@ -477,7 +477,7 @@ public class ConfigCommandTests
             // parallel-test line, but the path itself must appear once.
             string[] lines = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
             await Assert.That(lines).Contains(store.SettingsFilePath);
-            await Assert.That(lines.Count(line => line == store.SettingsFilePath)).IsEqualTo(1);
+            await Assert.That(lines.Count(line => string.Equals(line, store.SettingsFilePath, StringComparison.Ordinal))).IsEqualTo(1);
             await Assert.That(Fingerprint(store)).IsEqualTo(before);
         }
         finally

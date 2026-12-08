@@ -207,7 +207,7 @@ public class UpdateCommandTests
         (RootCommand root, string tempDir) = CreateProductionRoot();
         try
         {
-            Command? update = root.Subcommands.FirstOrDefault(c => c.Name == "update");
+            Command? update = root.Subcommands.FirstOrDefault(c => string.Equals(c.Name, "update", StringComparison.Ordinal));
             await Assert.That(update).IsNotNull();
 
             // The surface itself: update on top, check beneath it,

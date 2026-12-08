@@ -88,7 +88,7 @@ new FakeTerminalProbe(),
             string[] lines = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(lines).Contains(expected);
-            await Assert.That(lines.Count(line => line == expected)).IsEqualTo(1);
+            await Assert.That(lines.Count(line => string.Equals(line, expected, StringComparison.Ordinal))).IsEqualTo(1);
             await Assert.That(wizardCalled()).IsFalse();
         }
         finally

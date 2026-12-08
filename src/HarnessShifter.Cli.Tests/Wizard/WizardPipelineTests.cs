@@ -90,7 +90,7 @@ public class WizardPipelineTests
             await Assert.That(result).IsNotNull();
             await Assert.That(result.AgentCommandName).IsEqualTo("AvailableAgent");
             await Assert.That(
-                console.Prompts.Count(p => p.Title == "Select a harness:")).IsEqualTo(2);
+                console.Prompts.Count(p => string.Equals(p.Title, "Select a harness:", StringComparison.Ordinal))).IsEqualTo(2);
             // The refusal comes first and names the install hint; no endpoint
             // prompt may happen before the re-prompted harness selection.
             await Assert.That(console.ErrorMessages).IsNotEmpty();
@@ -98,7 +98,7 @@ public class WizardPipelineTests
             await Assert.That(console.ErrorMessages[0]).Contains("not installed");
             await Assert.That(console.ErrorMessages[0]).Contains("<install hint for UnavailableAgent>");
             await Assert.That(
-                console.Prompts.TakeWhile(p => p.Title == "Select a harness:").Count()).IsEqualTo(2);
+                console.Prompts.TakeWhile(p => string.Equals(p.Title, "Select a harness:", StringComparison.Ordinal)).Count()).IsEqualTo(2);
         }
         finally
         {
@@ -281,13 +281,13 @@ public class WizardPipelineTests
             // The list labels a harness the probe never got an answer about
             // as unverified, not as missing - and still refuses to offer it.
             await Assert.That(
-                    console.Prompts[0].Choices.Single(c => c.Name == "UncheckedAgent").Annotation)
+                    console.Prompts[0].Choices.Single(c => string.Equals(c.Name, "UncheckedAgent", StringComparison.Ordinal)).Annotation)
                 .IsEqualTo("check failed");
             await Assert.That(
-                    console.Prompts[0].Choices.Single(c => c.Name == "UncheckedAgent").Unavailable)
+                    console.Prompts[0].Choices.Single(c => string.Equals(c.Name, "UncheckedAgent", StringComparison.Ordinal)).Unavailable)
                 .IsTrue();
             await Assert.That(
-                    console.Prompts[0].Choices.Single(c => c.Name == "UncheckedAgent").Annotation)
+                    console.Prompts[0].Choices.Single(c => string.Equals(c.Name, "UncheckedAgent", StringComparison.Ordinal)).Annotation)
                 .DoesNotContain("not installed");
         }
         finally
@@ -489,7 +489,7 @@ public class WizardPipelineTests
             await Assert.That(result.Protocol).IsEqualTo(ProtocolKind.Anthropic);
 
             List<PromptLogEntry> prompts = [.. console.Prompts];
-            int protocolIndex = prompts.FindIndex(p => p.Title == "Protocol:");
+            int protocolIndex = prompts.FindIndex(p => string.Equals(p.Title, "Protocol:", StringComparison.Ordinal));
             int endpointIndex = prompts.FindIndex(
                 p => p.Title.StartsWith("Endpoint URL", StringComparison.Ordinal));
             await Assert.That(protocolIndex).IsGreaterThan(-1);
@@ -637,7 +637,7 @@ public class WizardPipelineTests
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Endpoint).IsEqualTo("https://new.example.com/v1");
-            await Assert.That(console.Prompts.Count(p => p.Title == "Select a provider:")).IsEqualTo(2);
+            await Assert.That(console.Prompts.Count(p => string.Equals(p.Title, "Select a provider:", StringComparison.Ordinal))).IsEqualTo(2);
             await Assert.That(console.ErrorMessages).IsNotEmpty();
             await Assert.That(console.ErrorMessages[0]).Contains("Invalid endpoint 'api.example.com/v1'");
             await Assert.That(console.ErrorMessages[0]).Contains("saved provider 'default'");
@@ -831,7 +831,7 @@ public class WizardPipelineTests
             await Assert.That(result.Model).IsEqualTo("saved-model");
             await Assert.That(console.WrittenMessages.Any(m => m.Contains("saved-model"))).IsTrue();
             await Assert.That(
-                console.Prompts.Any(p => p.Title == "Model catalog unavailable:")).IsFalse();
+                console.Prompts.Any(p => string.Equals(p.Title, "Model catalog unavailable:", StringComparison.Ordinal))).IsFalse();
         }
         finally
         {
@@ -898,25 +898,8 @@ public class WizardPipelineTests
         try
         {
             TestConsole console = new TestConsole();
-            IHarnessAdapter openAiOnly = WizardTestHelper.CreateTestAdapter(
-                "OpenAiOnly",
-                availability: AvailabilityResult.Found,
-                supportedProtocols: new HashSet<ProtocolKind>
-                {
-                    ProtocolKind.OpenAiChat,
-                    ProtocolKind.OpenAiResponses
-                });
-            // Unavailable AND incompatible: its annotation must carry both
-            // parts once the incompatible re-prompt turns annotations on.
-            IHarnessAdapter unavailableOpenAi = WizardTestHelper.CreateTestAdapter(
-                "UnavailableOpenAi",
-                availability: AvailabilityResult.Absent,
-                supportedProtocols: new HashSet<ProtocolKind>
-                {
-                    ProtocolKind.OpenAiChat,
-                    ProtocolKind.OpenAiResponses
-                });
-            IHarnessAdapter anthropicCapable = WizardTestHelper.CreateTestAdapter("AnthropicCapable");
+            (IHarnessAdapter openAiOnly, IHarnessAdapter unavailableOpenAi, IHarnessAdapter anthropicCapable) =
+                CreateIncompatibleAdapters();
             WizardPipeline pipeline = new WizardPipeline(
                 console, [openAiOnly, unavailableOpenAi, anthropicCapable], store, keyStore);
 
@@ -931,48 +914,8 @@ public class WizardPipelineTests
             await Assert.That(result.Endpoint).IsEqualTo("https://api.anthropic.example.com/v1");
             await Assert.That(result.ApiKey).IsEqualTo("anthropic-key");
 
-            await Assert.That(
-                console.Prompts.Count(p => p.Title == "Select a harness:")).IsEqualTo(2);
-            await Assert.That(
-                    console.Prompts[0].Choices.Single(c => c.Name == "OpenAiOnly").Annotation)
-                .IsNull();
-            await Assert.That(
-                    console.Prompts[0].Choices.Single(c => c.Name == "UnavailableOpenAi").Annotation)
-                .IsEqualTo("not installed");
-            await Assert.That(
-                    console.Prompts[1].Choices.Single(c => c.Name == "OpenAiOnly").Annotation)
-                .IsEqualTo("incompatible: anthropic");
-            await Assert.That(
-                    console.Prompts[1].Choices.Single(c => c.Name == "UnavailableOpenAi").Annotation)
-                .IsEqualTo("not installed; incompatible: anthropic");
-            await Assert.That(
-                    console.Prompts[1].Choices.Single(c => c.Name == "AnthropicCapable").Annotation)
-                .IsNull();
-
-            // Structured state the presenter consumes: the whole-line red
-            // flag follows probe availability from the first prompt, and the
-            // orange-segment state appears once the incompatible re-prompt
-            // turns annotations on.
-            await Assert.That(
-                console.Prompts[0].Choices.Single(c => c.Name == "OpenAiOnly").Unavailable).IsFalse();
-            await Assert.That(
-                console.Prompts[0].Choices.Single(c => c.Name == "OpenAiOnly").IncompatibleProtocols)
-                .IsNull();
-            await Assert.That(
-                console.Prompts[0].Choices.Single(c => c.Name == "UnavailableOpenAi").Unavailable)
-                .IsTrue();
-            await Assert.That(
-                console.Prompts[0].Choices.Single(c => c.Name == "UnavailableOpenAi").IncompatibleProtocols)
-                .IsNull();
-            await Assert.That(
-                console.Prompts[1].Choices.Single(c => c.Name == "OpenAiOnly").IncompatibleProtocols)
-                .IsEqualTo("anthropic");
-            await Assert.That(
-                console.Prompts[1].Choices.Single(c => c.Name == "UnavailableOpenAi").IncompatibleProtocols)
-                .IsEqualTo("anthropic");
-            await Assert.That(
-                console.Prompts[1].Choices.Single(c => c.Name == "AnthropicCapable").IncompatibleProtocols)
-                .IsNull();
+            await AssertIncompatibleHarnessPassAnnotations(console).ConfigureAwait(true);
+            await AssertIncompatibleHarnessPassStates(console).ConfigureAwait(true);
 
             await Assert.That(console.ErrorMessages).IsNotEmpty();
             await Assert.That(console.ErrorMessages[0]).Contains("Refusing to launch OpenAiOnly");
@@ -1003,7 +946,7 @@ public class WizardPipelineTests
 
             await Assert.That(result).IsNotNull();
             await Assert.That(
-                console.Prompts.Count(p => p.Title == "Select a harness:")).IsEqualTo(1);
+                console.Prompts.Count(p => string.Equals(p.Title, "Select a harness:", StringComparison.Ordinal))).IsEqualTo(1);
             await Assert.That(console.ErrorMessages).IsEmpty();
         }
         finally
@@ -1060,7 +1003,7 @@ public class WizardPipelineTests
             await Assert.That(console.Prompts[5].Title).IsEqualTo("API key (will not be saved):");
             await Assert.That(console.Prompts[6].Title).IsEqualTo("Model catalog unavailable:");
             await Assert.That(
-                    console.Prompts[4].Choices.Single(c => c.Name == "OpenAiOnly").Annotation)
+                    console.Prompts[4].Choices.Single(c => string.Equals(c.Name, "OpenAiOnly", StringComparison.Ordinal)).Annotation)
                 .IsEqualTo("incompatible: anthropic");
             await Assert.That(console.ErrorMessages.Count).IsEqualTo(1);
             await Assert.That(console.ErrorMessages[0]).Contains("Refusing to launch OpenAiOnly");
@@ -1111,7 +1054,7 @@ public class WizardPipelineTests
             await Assert.That(console.ErrorMessages).IsNotEmpty();
             await Assert.That(console.ErrorMessages[0]).Contains("anthropic");
             await Assert.That(
-                    console.Prompts[3].Choices.Single(c => c.Name == "OpenAiOnly").Annotation)
+                    console.Prompts[3].Choices.Single(c => string.Equals(c.Name, "OpenAiOnly", StringComparison.Ordinal)).Annotation)
                 .IsEqualTo("incompatible: anthropic");
         }
         finally
@@ -1213,7 +1156,7 @@ public class WizardPipelineTests
 
             await Assert.That(result).IsNotNull();
             await Assert.That(
-                console.Prompts.Count(p => p.Title == "Select a harness:")).IsEqualTo(2);
+                console.Prompts.Count(p => string.Equals(p.Title, "Select a harness:", StringComparison.Ordinal))).IsEqualTo(2);
             await Assert.That(after.Providers.Count).IsEqualTo(before.Providers.Count);
             await Assert.That(after.Providers[0].Name).IsEqualTo(before.Providers[0].Name);
             await Assert.That(after.DefaultProvider).IsEqualTo(before.DefaultProvider);
@@ -1244,10 +1187,10 @@ public class WizardPipelineTests
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Model).IsEqualTo("required-model");
             await Assert.That(
-                console.Prompts.Count(p => p.Title == "Enter model name (required):")).IsEqualTo(1);
+                console.Prompts.Count(p => string.Equals(p.Title, "Enter model name (required):", StringComparison.Ordinal))).IsEqualTo(1);
             // Skip is never offered when the harness requires a model.
             await Assert.That(
-                console.Prompts.Any(p => p.Title == "Model catalog unavailable:")).IsFalse();
+                console.Prompts.Any(p => string.Equals(p.Title, "Model catalog unavailable:", StringComparison.Ordinal))).IsFalse();
         }
         finally
         {
@@ -1276,7 +1219,7 @@ public class WizardPipelineTests
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Model).IsNull();
             await Assert.That(
-                console.Prompts.Count(p => p.Title == "Model catalog unavailable:")).IsEqualTo(1);
+                console.Prompts.Count(p => string.Equals(p.Title, "Model catalog unavailable:", StringComparison.Ordinal))).IsEqualTo(1);
         }
         finally
         {
@@ -1310,7 +1253,7 @@ public class WizardPipelineTests
             await Assert.That(result.Protocol).IsEqualTo(ProtocolKind.OpenAiChat);
             await Assert.That(result.Endpoint).IsEqualTo("https://api.example.com/v1");
             await Assert.That(console.Prompts.Any(
-                p => p.Title == $"Endpoint URL ({hint}):")).IsTrue();
+                p => string.Equals(p.Title, $"Endpoint URL ({hint}):", StringComparison.Ordinal))).IsTrue();
             await Assert.That(console.ErrorMessages).IsNotEmpty();
             await Assert.That(console.ErrorMessages[0]).Contains($"Endpoint URL is required ({hint})");
         }
@@ -1346,7 +1289,7 @@ public class WizardPipelineTests
             await Assert.That(result.Protocol).IsEqualTo(ProtocolKind.Anthropic);
             await Assert.That(result.Endpoint).IsEqualTo("https://api.example.com");
             await Assert.That(console.Prompts.Any(
-                p => p.Title == $"Endpoint URL ({hint}):")).IsTrue();
+                p => string.Equals(p.Title, $"Endpoint URL ({hint}):", StringComparison.Ordinal))).IsTrue();
             await Assert.That(console.ErrorMessages).IsNotEmpty();
             await Assert.That(console.ErrorMessages[0]).Contains("Invalid endpoint 'api.example.com/v1'");
             await Assert.That(console.ErrorMessages[0]).Contains($"({hint})");
@@ -1403,35 +1346,10 @@ public class WizardPipelineTests
         keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
-            StubHttpMessageHandler handler = new("""{"data":[{"id":"gpt-4"}]}""");
-            HttpClient http = new HttpClient(handler);
-            ModelCatalogClient catalogClient = new ModelCatalogClient(http);
-
             TestConsole console = new TestConsole();
-            IHarnessAdapter openAiOnly = WizardTestHelper.CreateTestAdapter(
-                "OpenAiOnly",
-                supportedProtocols: new HashSet<ProtocolKind> { ProtocolKind.OpenAiChat });
-            IHarnessAdapter responsesCapable = WizardTestHelper.CreateTestAdapter(
-                "ResponsesCapable",
-                supportedProtocols: new HashSet<ProtocolKind>
-                {
-                    ProtocolKind.OpenAiChat,
-                    ProtocolKind.OpenAiResponses
-                });
-            WizardPipeline pipeline = new WizardPipeline(
-                console, [openAiOnly, responsesCapable], store, keyStore, catalogClient);
+            WizardPipeline pipeline = CreateProtocolMismatchPipeline(console, store, keyStore);
 
-            console.EnqueueChoice("OpenAiOnly");
-            console.EnqueueChoice("default");
-            console.EnqueueChoice("gpt-4");
-            console.EnqueueChoice("openai-responses");
-            // Loop-back: the harness list is re-presented with annotations,
-            // and a harness that can speak the effective protocol is picked.
-            console.EnqueueChoice("ResponsesCapable");
-            // The model selection was discarded on loop-back and is collected
-            // again from scratch.
-            console.EnqueueChoice("gpt-4");
-            console.EnqueueChoice("openai-responses");
+            EnqueueProtocolMismatchScript(console);
 
             WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
@@ -1447,7 +1365,7 @@ public class WizardPipelineTests
             await Assert.That(console.Prompts[0].Title).IsEqualTo("Select a harness:");
             await Assert.That(console.Prompts[4].Title).IsEqualTo("Select a harness:");
             await Assert.That(
-                console.Prompts.Count(p => p.Title == "Select a model (or skip):")).IsEqualTo(2);
+                console.Prompts.Count(p => string.Equals(p.Title, "Select a model (or skip):", StringComparison.Ordinal))).IsEqualTo(2);
 
             // The incompatible message names the harness and the model's
             // effective protocol, and nothing else failed along the way.
@@ -1456,12 +1374,7 @@ public class WizardPipelineTests
             await Assert.That(console.ErrorMessages[0]).Contains("openai-responses");
 
             // The re-presented harness list keeps the annotations visible.
-            await Assert.That(
-                    console.Prompts[4].Choices.Single(c => c.Name == "OpenAiOnly").IncompatibleProtocols)
-                .IsEqualTo("openai-responses");
-            await Assert.That(
-                    console.Prompts[4].Choices.Single(c => c.Name == "ResponsesCapable").IncompatibleProtocols)
-                .IsNull();
+            await AssertProtocolMismatchAnnotations(console).ConfigureAwait(true);
         }
         finally
         {
@@ -1509,7 +1422,7 @@ public class WizardPipelineTests
             // refusal; the guard fires before a second harness prompt, so
             // the wizard cannot loop.
             await Assert.That(
-                console.Prompts.Count(p => p.Title == "Select a harness:")).IsEqualTo(1);
+                console.Prompts.Count(p => string.Equals(p.Title, "Select a harness:", StringComparison.Ordinal))).IsEqualTo(1);
             await Assert.That(console.ErrorMessages.Count).IsEqualTo(2);
             await Assert.That(console.ErrorMessages[0]).Contains("Refusing to launch OpenAiOnly");
             await Assert.That(console.ErrorMessages[1]).Contains("No agent harness supports");
@@ -1528,28 +1441,7 @@ public class WizardPipelineTests
         // session endpoint the wizard returns - the launch request's flag
         // pair - and a line names it, so the swap is visible. The wizard
         // stays write-free: the override is only ever read.
-        LauncherSettings settings = new LauncherSettings
-        {
-            Providers =
-            [
-                new Provider
-                {
-                    Name = "default",
-                    BaseUri = new Uri("https://provider.example/v1"),
-                    DefaultProtocol = ProtocolKind.OpenAiChat,
-                    ApiKey = "harness-shifter-key:default",
-                    Models =
-                    [
-                        new ModelEntry
-                        {
-                            Name = "gpt-4o",
-                            Endpoint = new Uri("https://per-model.example/v1"),
-                        }
-                    ],
-                }
-            ],
-            DefaultProvider = "default",
-        };
+        LauncherSettings settings = CreateModelEndpointOverrideSettings();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(settings);
         keyStore.Seed("harness-shifter-key:default", "saved-key");
@@ -1779,65 +1671,16 @@ public class WizardPipelineTests
         // texts and two harness picks; pre-fix: one model text, the [skip]
         // choice, and three harness picks - and each finishes on its own last
         // input, leaving the wrong result for the assertions to catch.
-        LauncherSettings settings = new LauncherSettings
-        {
-            Providers =
-            [
-                new Provider
-                {
-                    Name = "default",
-                    BaseUri = new Uri("https://provider.example/v1"),
-                    DefaultProtocol = ProtocolKind.OpenAiChat,
-                    ApiKey = "harness-shifter-key:default",
-                    Models =
-                    [
-                        new ModelEntry
-                        {
-                            Name = "claude-x",
-                            Protocol = ProtocolKind.Anthropic,
-                            Endpoint = new Uri("https://anthropic-gw.example/v1"),
-                        },
-                        new ModelEntry
-                        {
-                            Name = "claude-y",
-                            Protocol = ProtocolKind.Anthropic,
-                            Endpoint = new Uri("https://anthropic-gw.example/v1"),
-                        },
-                    ],
-                }
-            ],
-            DefaultProvider = "default",
-        };
+        LauncherSettings settings = CreateModelProtocolRetrySettings();
         (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
             WizardTestHelper.CreateTestEnvironment(settings);
         keyStore.Seed("harness-shifter-key:default", "saved-key");
         try
         {
             TestConsole console = new TestConsole();
-            IHarnessAdapter openAiOnly = WizardTestHelper.CreateTestAdapter(
-                "OpenAiOnly",
-                requiresModel: false,
-                supportedProtocols: new HashSet<ProtocolKind> { ProtocolKind.OpenAiChat });
-            IHarnessAdapter anthropicCapable = WizardTestHelper.CreateTestAdapter(
-                "AnthropicCapable",
-                requiresModel: true,
-                supportedProtocols: new HashSet<ProtocolKind> { ProtocolKind.Anthropic });
-            WizardPipeline pipeline = new WizardPipeline(
-                console, [openAiOnly, anthropicCapable], store, keyStore);
+            WizardPipeline pipeline = CreateModelProtocolRetryPipeline(console, store, keyStore);
 
-            console.EnqueueChoice("OpenAiOnly");
-            console.EnqueueChoice("default");
-            // Pass 1: the openai harness's model step is a choice prompt, so
-            // [manual] opens the text prompt that names the stored override.
-            console.EnqueueChoice("[manual]");
-            console.EnqueueText("claude-x");
-            // Retry, forced onto the anthropic harness by the loop-back.
-            console.EnqueueChoice("AnthropicCapable");
-            console.EnqueueText("claude-y");
-            // Pre-fix path only: the gate bounced the retry back to openai,
-            // where [skip] ends the session without a stored override.
-            console.EnqueueChoice("OpenAiOnly");
-            console.EnqueueChoice("[skip]");
+            EnqueueModelProtocolRetryScript(console);
 
             WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
@@ -1850,11 +1693,204 @@ public class WizardPipelineTests
             // The retry went straight to the model step: two harness picks,
             // not three.
             await Assert.That(
-                console.Prompts.Count(p => p.Title == "Select a harness:")).IsEqualTo(2);
+                console.Prompts.Count(p => string.Equals(p.Title, "Select a harness:", StringComparison.Ordinal))).IsEqualTo(2);
         }
         finally
         {
             Directory.Delete(tempDir, true);
         }
+    }
+
+    // --- Helpers for the loop-back and model-override scenarios ---
+
+    private static (IHarnessAdapter OpenAiOnly, IHarnessAdapter UnavailableOpenAi, IHarnessAdapter AnthropicCapable) CreateIncompatibleAdapters()
+    {
+        IHarnessAdapter openAiOnly = WizardTestHelper.CreateTestAdapter(
+            "OpenAiOnly",
+            availability: AvailabilityResult.Found,
+            supportedProtocols: new HashSet<ProtocolKind> { ProtocolKind.OpenAiChat, ProtocolKind.OpenAiResponses });
+        // Unavailable AND incompatible: its annotation must carry both parts
+        // once the incompatible re-prompt turns annotations on.
+        IHarnessAdapter unavailableOpenAi = WizardTestHelper.CreateTestAdapter(
+            "UnavailableOpenAi",
+            availability: AvailabilityResult.Absent,
+            supportedProtocols: new HashSet<ProtocolKind> { ProtocolKind.OpenAiChat, ProtocolKind.OpenAiResponses });
+        IHarnessAdapter anthropicCapable = WizardTestHelper.CreateTestAdapter("AnthropicCapable");
+        return (openAiOnly, unavailableOpenAi, anthropicCapable);
+    }
+
+    private static async Task AssertIncompatibleHarnessPassAnnotations(TestConsole console)
+    {
+        await Assert.That(
+            console.Prompts.Count(p => string.Equals(p.Title, "Select a harness:", StringComparison.Ordinal))).IsEqualTo(2);
+        await Assert.That(
+                console.Prompts[0].Choices.Single(c => string.Equals(c.Name, "OpenAiOnly", StringComparison.Ordinal)).Annotation)
+            .IsNull();
+        await Assert.That(
+                console.Prompts[0].Choices.Single(c => string.Equals(c.Name, "UnavailableOpenAi", StringComparison.Ordinal)).Annotation)
+            .IsEqualTo("not installed");
+        await Assert.That(
+                console.Prompts[1].Choices.Single(c => string.Equals(c.Name, "OpenAiOnly", StringComparison.Ordinal)).Annotation)
+            .IsEqualTo("incompatible: anthropic");
+        await Assert.That(
+                console.Prompts[1].Choices.Single(c => string.Equals(c.Name, "UnavailableOpenAi", StringComparison.Ordinal)).Annotation)
+            .IsEqualTo("not installed; incompatible: anthropic");
+        await Assert.That(
+                console.Prompts[1].Choices.Single(c => string.Equals(c.Name, "AnthropicCapable", StringComparison.Ordinal)).Annotation)
+            .IsNull();
+    }
+
+    private static async Task AssertIncompatibleHarnessPassStates(TestConsole console)
+    {
+        // The whole-line red flag follows probe availability from the first
+        // prompt, and the orange-segment state appears once the incompatible
+        // re-prompt turns annotations on.
+        await Assert.That(
+            console.Prompts[0].Choices.Single(c => string.Equals(c.Name, "OpenAiOnly", StringComparison.Ordinal)).Unavailable).IsFalse();
+        await Assert.That(
+            console.Prompts[0].Choices.Single(c => string.Equals(c.Name, "OpenAiOnly", StringComparison.Ordinal)).IncompatibleProtocols)
+            .IsNull();
+        await Assert.That(
+            console.Prompts[0].Choices.Single(c => string.Equals(c.Name, "UnavailableOpenAi", StringComparison.Ordinal)).Unavailable)
+            .IsTrue();
+        await Assert.That(
+            console.Prompts[0].Choices.Single(c => string.Equals(c.Name, "UnavailableOpenAi", StringComparison.Ordinal)).IncompatibleProtocols)
+            .IsNull();
+        await Assert.That(
+            console.Prompts[1].Choices.Single(c => string.Equals(c.Name, "OpenAiOnly", StringComparison.Ordinal)).IncompatibleProtocols)
+            .IsEqualTo("anthropic");
+        await Assert.That(
+            console.Prompts[1].Choices.Single(c => string.Equals(c.Name, "UnavailableOpenAi", StringComparison.Ordinal)).IncompatibleProtocols)
+            .IsEqualTo("anthropic");
+        await Assert.That(
+            console.Prompts[1].Choices.Single(c => string.Equals(c.Name, "AnthropicCapable", StringComparison.Ordinal)).IncompatibleProtocols)
+            .IsNull();
+    }
+
+    private static WizardPipeline CreateProtocolMismatchPipeline(
+        TestConsole console,
+        SettingsStore store,
+        FakeSecureKeyStore keyStore)
+    {
+        StubHttpMessageHandler handler = new("""{"data":[{"id":"gpt-4"}]}""");
+        HttpClient http = new HttpClient(handler);
+        ModelCatalogClient catalogClient = new ModelCatalogClient(http);
+        IHarnessAdapter openAiOnly = WizardTestHelper.CreateTestAdapter(
+            "OpenAiOnly",
+            supportedProtocols: new HashSet<ProtocolKind> { ProtocolKind.OpenAiChat });
+        IHarnessAdapter responsesCapable = WizardTestHelper.CreateTestAdapter(
+            "ResponsesCapable",
+            supportedProtocols: new HashSet<ProtocolKind> { ProtocolKind.OpenAiChat, ProtocolKind.OpenAiResponses });
+        return new WizardPipeline(console, [openAiOnly, responsesCapable], store, keyStore, catalogClient);
+    }
+
+    private static void EnqueueProtocolMismatchScript(TestConsole console)
+    {
+        console.EnqueueChoice("OpenAiOnly");
+        console.EnqueueChoice("default");
+        console.EnqueueChoice("gpt-4");
+        console.EnqueueChoice("openai-responses");
+        // Loop-back: the harness list is re-presented with annotations, and a
+        // harness that can speak the effective protocol is picked. The model
+        // selection was discarded and is collected again from scratch.
+        console.EnqueueChoice("ResponsesCapable");
+        console.EnqueueChoice("gpt-4");
+        console.EnqueueChoice("openai-responses");
+    }
+
+    private static async Task AssertProtocolMismatchAnnotations(TestConsole console)
+    {
+        await Assert.That(
+                console.Prompts[4].Choices.Single(c => string.Equals(c.Name, "OpenAiOnly", StringComparison.Ordinal)).IncompatibleProtocols)
+            .IsEqualTo("openai-responses");
+        await Assert.That(
+                console.Prompts[4].Choices.Single(c => string.Equals(c.Name, "ResponsesCapable", StringComparison.Ordinal)).IncompatibleProtocols)
+            .IsNull();
+    }
+
+    private static LauncherSettings CreateModelEndpointOverrideSettings() => new()
+    {
+        Providers =
+        [
+            new Provider
+            {
+                Name = "default",
+                BaseUri = new Uri("https://provider.example/v1"),
+                DefaultProtocol = ProtocolKind.OpenAiChat,
+                ApiKey = "harness-shifter-key:default",
+                Models =
+                [
+                    new ModelEntry
+                    {
+                        Name = "gpt-4o",
+                        Endpoint = new Uri("https://per-model.example/v1"),
+                    }
+                ],
+            }
+        ],
+        DefaultProvider = "default",
+    };
+
+    private static LauncherSettings CreateModelProtocolRetrySettings() => new()
+    {
+        Providers =
+        [
+            new Provider
+            {
+                Name = "default",
+                BaseUri = new Uri("https://provider.example/v1"),
+                DefaultProtocol = ProtocolKind.OpenAiChat,
+                ApiKey = "harness-shifter-key:default",
+                Models =
+                [
+                    new ModelEntry
+                    {
+                        Name = "claude-x",
+                        Protocol = ProtocolKind.Anthropic,
+                        Endpoint = new Uri("https://anthropic-gw.example/v1"),
+                    },
+                    new ModelEntry
+                    {
+                        Name = "claude-y",
+                        Protocol = ProtocolKind.Anthropic,
+                        Endpoint = new Uri("https://anthropic-gw.example/v1"),
+                    },
+                ],
+            }
+        ],
+        DefaultProvider = "default",
+    };
+
+    private static WizardPipeline CreateModelProtocolRetryPipeline(
+        TestConsole console,
+        SettingsStore store,
+        FakeSecureKeyStore keyStore)
+    {
+        IHarnessAdapter openAiOnly = WizardTestHelper.CreateTestAdapter(
+            "OpenAiOnly",
+            requiresModel: false,
+            supportedProtocols: new HashSet<ProtocolKind> { ProtocolKind.OpenAiChat });
+        IHarnessAdapter anthropicCapable = WizardTestHelper.CreateTestAdapter(
+            "AnthropicCapable",
+            requiresModel: true,
+            supportedProtocols: new HashSet<ProtocolKind> { ProtocolKind.Anthropic });
+        return new WizardPipeline(console, [openAiOnly, anthropicCapable], store, keyStore);
+    }
+
+    private static void EnqueueModelProtocolRetryScript(TestConsole console)
+    {
+        console.EnqueueChoice("OpenAiOnly");
+        console.EnqueueChoice("default");
+        // Pass 1: the openai harness's model step is a choice prompt, so
+        // [manual] opens the text prompt that names the stored override.
+        console.EnqueueChoice("[manual]");
+        console.EnqueueText("claude-x");
+        // Retry, forced onto the anthropic harness by the loop-back.
+        console.EnqueueChoice("AnthropicCapable");
+        console.EnqueueText("claude-y");
+        // Pre-fix path only: the gate bounced the retry back to openai, where
+        // [skip] ends the session without a stored override.
+        console.EnqueueChoice("OpenAiOnly");
+        console.EnqueueChoice("[skip]");
     }
 }

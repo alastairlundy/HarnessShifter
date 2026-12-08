@@ -221,9 +221,9 @@ public class ModelStepTests
         PromptLogEntry prompt = console.Prompts[0];
 
         await Assert.That(prompt.Choices.Count).IsEqualTo(3);
-        await Assert.That(prompt.Choices.Any(c => c.Name == "[skip]")).IsTrue();
+        await Assert.That(prompt.Choices.Any(c => string.Equals(c.Name, "[skip]", StringComparison.Ordinal))).IsTrue();
 
-        foreach (ConsoleChoice model in prompt.Choices.Where(c => c.Name != "[skip]"))
+        foreach (ConsoleChoice model in prompt.Choices.Where(c => !string.Equals(c.Name, "[skip]", StringComparison.Ordinal)))
         {
             await Assert.That(model.Annotation)
                 .IsEqualTo("openai-chat, openai-responses; incompatible: openai-chat, openai-responses");
@@ -232,7 +232,7 @@ public class ModelStepTests
         }
 
         await Assert.That(
-            prompt.Choices.Single(c => c.Name == "[skip]").IncompatibleProtocols).IsNull();
+            prompt.Choices.Single(c => string.Equals(c.Name, "[skip]", StringComparison.Ordinal)).IncompatibleProtocols).IsNull();
     }
 
     [Test]
@@ -260,7 +260,7 @@ public class ModelStepTests
         PromptLogEntry prompt = console.Prompts[0];
 
         await Assert.That(prompt.Choices.Count).IsEqualTo(3);
-        ConsoleChoice model = prompt.Choices.Single(c => c.Name == "gpt-4");
+        ConsoleChoice model = prompt.Choices.Single(c => string.Equals(c.Name, "gpt-4", StringComparison.Ordinal));
         await Assert.That(model.Annotation).IsEqualTo("openai-chat, openai-responses");
         await Assert.That(model.IncompatibleProtocols).IsNull();
     }

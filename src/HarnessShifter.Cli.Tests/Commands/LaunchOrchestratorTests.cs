@@ -288,15 +288,36 @@ public class LaunchOrchestratorTests
         Directory.CreateDirectory(backupsDir);
 
         FakeSecureKeyStore keyStore = new FakeSecureKeyStore();
-
-        // The same composition shape the executable uses: one service
-        // collection, the fakes injected at the production seams, and one
-        // flow instance out of the provider - mirroring Program.cs's
-        // registration (DECISIONS-HarnessShifter-model-provider-
-        // disambiguation #I001) so the wiring under test is the wiring
-        // that ships.
         ServiceCollection services = new();
         services.AddSingleton<ISecureKeyStore>(keyStore);
+        RegisterServices(services, tempDir, settingsDir, backupsDir, adapter, runner);
+
+        ServiceProvider provider = services.BuildServiceProvider();
+
+        SettingsStore settingsStore = provider.GetRequiredService<SettingsStore>();
+        if (settings is not null)
+        {
+            settingsStore.Save(settings);
+        }
+
+        return (provider.GetRequiredService<LaunchOrchestrator>(), tempDir);
+    }
+
+    /// <summary>
+    /// The same composition shape the executable uses: one service collection,
+    /// the fakes injected at the production seams, and one flow instance out of
+    /// the provider - mirroring Program.cs's registration (DECISIONS-
+    /// HarnessShifter-model-provider-disambiguation #I001) so the wiring under
+    /// test is the wiring that ships.
+    /// </summary>
+    private static void RegisterServices(
+        IServiceCollection services,
+        string tempDir,
+        string settingsDir,
+        string backupsDir,
+        IHarnessAdapter? adapter,
+        ILaunchRunner? runner)
+    {
         services.AddSingleton(_ => new BackupService(backupsDir));
         services.AddSingleton(serviceProvider => new SettingsStore(
             settingsDir,
@@ -340,16 +361,6 @@ public class LaunchOrchestratorTests
             serviceProvider.GetRequiredService<IApiKeyScrubList>()));
         services.AddSingleton(serviceProvider =>
             new LaunchOrchestrator(serviceProvider.GetRequiredService<LaunchFlow>()));
-
-        ServiceProvider provider = services.BuildServiceProvider();
-
-        SettingsStore settingsStore = provider.GetRequiredService<SettingsStore>();
-        if (settings is not null)
-        {
-            settingsStore.Save(settings);
-        }
-
-        return (provider.GetRequiredService<LaunchOrchestrator>(), tempDir);
     }
 
     // --- Minimal fakes: wiring tests need only planning and running ---

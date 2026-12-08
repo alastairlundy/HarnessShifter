@@ -189,7 +189,7 @@ public class ConfigKeyResolverTests
 
         await Assert.That(result.IsSuccess).IsTrue();
         await Assert.That(result.Settings).IsNotNull();
-        Provider updated = result.Settings.Providers.Single(b => b.Name == "work");
+        Provider updated = result.Settings.Providers.Single(b => string.Equals(b.Name, "work", StringComparison.Ordinal));
         await Assert.That(updated.BaseUri).IsEqualTo(new Uri("https://new.example.com/v1"));
         await Assert.That(updated.DefaultProtocol).IsEqualTo(ProtocolKind.Anthropic);
         await Assert.That(updated.DefaultModel).IsNull();

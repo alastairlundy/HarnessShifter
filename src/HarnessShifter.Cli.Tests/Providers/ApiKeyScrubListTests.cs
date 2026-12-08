@@ -42,6 +42,6 @@ public class ApiKeyScrubListTests
         string otherCase = listedName.ToLowerInvariant();
 
         await Assert.That(List.Contains(otherCase)).IsEqualTo(
-            OperatingSystem.IsWindows() || listedName == otherCase);
+            OperatingSystem.IsWindows() || string.Equals(listedName, otherCase, StringComparison.Ordinal));
     }
 }
