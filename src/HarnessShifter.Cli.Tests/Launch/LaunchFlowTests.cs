@@ -2533,8 +2533,9 @@ new FakeTerminalProbe(),
         await Assert.That(
             properties.Any(p => typeof(Provider).IsAssignableFrom(p.PropertyType))).IsFalse();
 
-        PropertyInfo sessionKey = typeof(LaunchRequest).GetProperty("SessionKey");
-        await Assert.That(sessionKey?.PropertyType).IsEqualTo(typeof(string));
+        PropertyInfo? sessionKey = typeof(LaunchRequest).GetProperty("SessionKey");
+        await Assert.That(sessionKey).IsNotNull();
+        await Assert.That(sessionKey.PropertyType).IsEqualTo(typeof(string));
     }
 
     // --- Constructor fakes ---

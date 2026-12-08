@@ -15,16 +15,17 @@ namespace HarnessShifter.Cli.Tests.Fakes;
 public sealed class FakeProtocolEmissionPlanner : IProtocolEmissionPlanner
 {
     private readonly ProtocolEmissionPlanner _real = new();
+    private readonly List<(ProtocolKind Protocol, Uri BaseUri)> _plannedCalls = [];
 
     /// <summary>The emission to return verbatim; <c>null</c> runs the real mapping.</summary>
     public ProtocolEmission? CannedEmission { get; set; }
 
     /// <summary>Every <c>(protocol, baseUri)</c> pair an adapter planned with.</summary>
-    public List<(ProtocolKind Protocol, Uri BaseUri)> PlannedCalls { get; } = [];
+    public IReadOnlyList<(ProtocolKind Protocol, Uri BaseUri)> PlannedCalls => _plannedCalls;
 
     public ProtocolEmission Plan(ProtocolKind protocol, Uri baseUri)
     {
-        PlannedCalls.Add((protocol, baseUri));
+        _plannedCalls.Add((protocol, baseUri));
         return CannedEmission ?? _real.Plan(protocol, baseUri);
     }
 }

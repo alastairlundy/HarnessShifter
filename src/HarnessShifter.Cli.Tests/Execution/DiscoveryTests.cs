@@ -29,7 +29,7 @@ public class DiscoveryTests
         try
         {
             string resolvedPath = Path.Combine(root, "resolver-preferred");
-            FakeFilePathResolver resolver = new(new Dictionary<string, string>
+            FakeFilePathResolver resolver = new(new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["gui-app"] = resolvedPath,
             });
@@ -206,7 +206,7 @@ public class DiscoveryTests
 
         public FakeFilePathResolver(IReadOnlyDictionary<string, string>? resolutions = null)
         {
-            _resolutions = resolutions ?? new Dictionary<string, string>();
+            _resolutions = resolutions ?? new Dictionary<string, string>(StringComparer.Ordinal);
         }
 
         public List<string> RequestedNames { get; } = [];

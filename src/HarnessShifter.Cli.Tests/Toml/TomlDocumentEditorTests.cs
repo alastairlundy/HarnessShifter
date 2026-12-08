@@ -181,7 +181,7 @@ public class TomlDocumentEditorTests
 
         TomlDocumentEditor editor = TomlDocumentEditor.Parse(noTrailingNewline);
 
-        editor.UpsertBlock("provider", new Dictionary<string, object?> { ["name"] = "Mine" });
+        editor.UpsertBlock("provider", new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = "Mine" });
 
         await Assert.That(editor.ToToml()).IsEqualTo(noTrailingNewline + "\n\n[provider]\nname = \"Mine\"\n");
     }
@@ -192,7 +192,7 @@ public class TomlDocumentEditorTests
         TomlDocumentEditor editor = TomlDocumentEditor.Parse(ConfigWithoutProviderBlock);
 
         editor.UpsertBlock("model_providers.harness-shifter", ProviderBlockValues());
-        editor.UpsertBlock("providers.other", new Dictionary<string, object?> { ["name"] = "Other" });
+        editor.UpsertBlock("providers.other", new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = "Other" });
 
         string output = editor.ToToml();
         await Assert.That(output).IsEqualTo(
@@ -214,7 +214,7 @@ public class TomlDocumentEditorTests
     {
         TomlDocumentEditor editor = TomlDocumentEditor.Parse(string.Empty);
 
-        editor.UpsertBlock("a", new Dictionary<string, object?> { ["b"] = "c" });
+        editor.UpsertBlock("a", new Dictionary<string, object?>(StringComparer.Ordinal) { ["b"] = "c" });
 
         await Assert.That(editor.ToToml()).IsEqualTo("[a]\nb = \"c\"\n");
     }
@@ -336,7 +336,7 @@ public class TomlDocumentEditorTests
 
     private static Dictionary<string, object?> ProviderBlockValues()
     {
-        return new Dictionary<string, object?>
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["name"] = "HarnessShifter",
             ["base_url"] = "http://localhost:9999/v1",

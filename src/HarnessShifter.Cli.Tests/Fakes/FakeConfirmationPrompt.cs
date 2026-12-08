@@ -9,6 +9,7 @@ namespace HarnessShifter.Cli.Tests.Fakes;
 public sealed class FakeConfirmationPrompt : IConfirmationPrompt
 {
     private readonly bool _confirmed;
+    private readonly List<string> _promptedMessages = [];
 
     /// <param name="confirmed">The answer to give every question.</param>
     public FakeConfirmationPrompt(bool confirmed = false)
@@ -17,12 +18,12 @@ public sealed class FakeConfirmationPrompt : IConfirmationPrompt
     }
 
     /// <summary>Every question presented, in order.</summary>
-    public List<string> PromptedMessages { get; } = [];
+    public IReadOnlyList<string> PromptedMessages => _promptedMessages;
 
     /// <inheritdoc />
     public Task<bool> ConfirmAsync(string message, CancellationToken cancellationToken = default)
     {
-        PromptedMessages.Add(message);
+        _promptedMessages.Add(message);
         return Task.FromResult(_confirmed);
     }
 }
