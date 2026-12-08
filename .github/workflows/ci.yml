@@ -54,22 +54,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Keys are RULE|path: keep paths in sync with the project directories
+          # (the Launcher -> Cli/Core rename made the old keys look like new warnings).
           cat > meziantou-baseline.txt <<'EOF'
-          MA0011|src/HarnessShifter.Launcher.Core/Settings/SettingsStore.cs
-          MA0015|src/HarnessShifter.Launcher/Commands/LaunchCommand.cs
-          MA0048|src/HarnessShifter.Launcher.Core/Providers/Models/ModelCatalog.cs
-          MA0048|src/HarnessShifter.Launcher.Core/Configuration/ConfigurationAction.cs
-          MA0048|src/HarnessShifter.Launcher.Core/Settings/ConfigKeyResolver.cs
-          MA0048|src/HarnessShifter.Launcher.Core/Settings/Security/ISecureKeyStore.cs
-          MA0048|src/HarnessShifter.Launcher.Core/Settings/SettingsStore.cs
-          MA0048|src/HarnessShifter.Launcher/Wizard/ModelStep.cs
-          MA0051|src/HarnessShifter.Launcher.Core/Providers/ProviderResolution.cs
-          MA0051|src/HarnessShifter.Launcher.Core/Launch/LaunchFlow.cs
-          MA0051|src/HarnessShifter.Launcher/Commands/ProviderCommands.cs
-          MA0051|src/HarnessShifter.Launcher/Commands/LaunchCommand.cs
-          MA0051|src/HarnessShifter.Launcher/Commands/LaunchOrchestrator.cs
-          MA0051|src/HarnessShifter.Launcher/Wizard/ModelStep.cs
-          MA0051|src/HarnessShifter.Launcher/Wizard/WizardPipeline.cs
+          MA0051|src/HarnessShifter.Cli/Commands/LaunchCommand.cs
+          MA0051|src/HarnessShifter.Cli/Commands/ProviderCommands.cs
+          MA0051|src/HarnessShifter.Cli/Wizard/ModelStep.cs
+          MA0051|src/HarnessShifter.Cli/Wizard/WizardPipeline.cs
           EOF
           LC_ALL=C sort -o meziantou-baseline.txt meziantou-baseline.txt
 

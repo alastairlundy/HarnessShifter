@@ -102,553 +102,11 @@ public sealed class LaunchFlow
     public async Task<LaunchOutcome> ExecuteAsync(LaunchRequest request, CancellationToken ct = default)
     {
         string workingDirectory = Environment.CurrentDirectory;
+        LaunchSession session = new(request, workingDirectory);
 
         try
         {
-            LauncherSettings settings = await _settingsStore.LoadAsync(ct).ConfigureAwait(false);
-
-            // One level per launch: an explicit per-run value wins even when
-            // it is empty (the validator, not this precedence rule, refuses
-            // that), then the saved default, then no level - which leaves
-            // the harness's own default alone. Nothing here mutates settings.
-            string? requestedLevel = request.ReasoningLevel
-                ?? (ConfigKeyResolver.Get(settings, "defaultReasoningLevel").Value is { Length: > 0 } saved
-                    ? saved
-                    : null);
-
-            // Claude Code accepts arbitrary gateway model IDs that are never
-            // part of a provider's curated list, so the unlisted-model guard
-            // is waived for it: an unfamiliar model must still launch.
-            ProviderResolutionResult resolution = ProviderResolution.Resolve(
-                settings,
-                request.ProviderName,
-                request.Endpoint,
-                request.Protocol,
-                request.Model);
-
-            if (resolution is ProviderResolutionResult.Failed firstFailure
-                && firstFailure.Failure == ProviderResolutionFailure.UnlistedModel)
-            {
-                Result<IHarnessAdapter> guardAdapter = HarnessLookup.TryResolve(_adapters, request.Harness);
-                if (guardAdapter.Success && guardAdapter.Value is ClaudeCodeAdapter)
-                {
-                    resolution = ProviderResolution.Resolve(
-                        settings,
-                        request.ProviderName,
-                        request.Endpoint,
-                        request.Protocol,
-                        request.Model,
-                        applyUnlistedModelGuard: false);
-                }
-            }
-
-            if (resolution is ProviderResolutionResult.Failed failed)
-            {
-                return new LaunchRefused(RefusalKindFor(failed.Failure), failed.Message);
-            }
-
-            // Resolved carries its launch case non-null; EmptySettings is the
-            // success-without-a-provider variant and falls through to the
-            // usage-error guard below. The family itself travels on to the
-            // adapter payload - the transitional bridge that synthesized a
-            // stored-looking provider for the ad-hoc case is gone, so a
-            // raw-URL launch reaches the adapter as the keyless case it is.
-            LaunchResolution? launch = resolution switch
-            {
-                ProviderResolutionResult.Resolved resolved => resolved.Launch,
-                ProviderResolutionResult.EmptySettings => null,
-                _ => throw new InvalidOperationException(
-                    $"unexpected resolution variant '{resolution.GetType().Name}'"),
-            };
-
-            await _backupService.SelfHealAsync(ct).ConfigureAwait(false);
-
-            Result<IHarnessAdapter> adapterResult = HarnessLookup.TryResolve(_adapters, request.Harness);
-            if (!adapterResult.Success)
-            {
-                return new LaunchRefused(
-                    LaunchRefusalKind.UnknownHarness,
-                    HarnessLookup.UnknownAgentMessage(_adapters, request.Harness));
-            }
-
-            IHarnessAdapter adapter = adapterResult.Value;
-
-            // Availability takes the Kind's own mechanism: Kind=Cli keeps
-            // the detection-command probe, Kind=Gui asks the operating
-            // system through discovery. An exhausted search is a
-            // HarnessUnavailable refusal, never a crash - and which of the
-            // two non-found states it is decides the message: a probe that
-            // ran and found nothing carries the install guidance, while a
-            // probe that could not run carries what went wrong, because it
-            // never established that the harness is missing.
-            AvailabilityResult availability;
-            if (adapter.Metadata.Kind == HarnessKind.Gui)
-            {
-                bool discovered = _installDiscovery.Discover(adapter.Metadata.InstanceProcessNames).Found;
-                availability = discovered ? AvailabilityResult.Found : AvailabilityResult.Absent;
-            }
-            else
-            {
-                availability = await adapter.IsAvailableAsync(ct).ConfigureAwait(false);
-            }
-
-            if (availability.Status == AvailabilityStatus.Absent)
-            {
-                return new LaunchRefused(
-                    LaunchRefusalKind.HarnessUnavailable,
-                    AvailabilityMessages.NotInstalled(adapter.Metadata));
-            }
-
-            if (availability.Status == AvailabilityStatus.Unknown)
-            {
-                return new LaunchRefused(
-                    LaunchRefusalKind.HarnessUnavailable,
-                    AvailabilityMessages.CheckFailed(adapter.Metadata, availability.Cause));
-            }
-
-            // Misuse check, before anything is resolved for it:
-            // --confirm-running asserts the answer to a live-instance
-            // confirmation only a GUI harness has.
-            if (request.ConfirmRunning && adapter.Metadata.Kind == HarnessKind.Cli)
-            {
-                return new LaunchRefused(
-                    LaunchRefusalKind.ConfirmUnsupportedForHarness,
-                    $"Refusing to launch {request.Harness}: --confirm-running confirms an "
-                    + "already-running GUI application instance, and this harness runs as a "
-                    + "CLI. Re-run without --confirm-running.");
-            }
-
-            // How this launch runs is decided before anything else is resolved
-            // for it. Two modes: -p/--print is a one-shot non-interactive
-            // run and needs a harness that has one plus a prompt to run
-            // with; without it a CLI harness runs as an interactive
-            // terminal session, which is only possible while this process is
-            // attached to a terminal. A piped/CI context would hand the
-            // child handles nobody can read - a TUI would render into them
-            // invisibly, and a harness that detects the difference (Claude
-            // Code reads a non-TTY stdout as print mode) would refuse with a
-            // confusing error of its own.
-            INonInteractiveLaunchAdapter? nonInteractiveAdapter =
-                adapter as INonInteractiveLaunchAdapter;
-
-            LaunchRefused? modeRefusal = ModeRefusal(adapter, nonInteractiveAdapter, request);
-            if (modeRefusal is not null)
-            {
-                return modeRefusal;
-            }
-
-            // A successful resolution can still carry no launch at all: empty
-            // settings with no --endpoint/--protocol override. Adapters plan
-            // from a resolved case, so refuse here with a readable message
-            // instead of NRE-ing inside PlanLaunchAsync. This is a usage
-            // error, not an internal fault: nothing is corrupt and nothing
-            // threw.
-            if (launch is null)
-            {
-                return new LaunchRefused(LaunchRefusalKind.NoProvider, NoProviderMessage);
-            }
-
-            // Fail before any configuration action when the resolved
-            // protocol is not supported by the chosen harness.
-            if (!adapter.Metadata.SupportedProtocols.Contains(launch.Protocol))
-            {
-                // The refusal prose quotes a provider name: the stored
-                // entry's name for the provider case, and the "override"
-                // spelling today's synthesised bridge printed for a
-                // raw-URL launch for the ad-hoc case.
-                string providerName = launch switch
-                {
-                    LaunchResolution.ProviderCase stored => stored.Provider.Name,
-                    LaunchResolution.AdHocCase => "override",
-                    _ => throw new InvalidOperationException(
-                        $"unexpected launch resolution case '{launch.GetType().Name}'"),
-                };
-
-                string supported = string.Join(
-                    ", ",
-                    adapter.Metadata.SupportedProtocols.Select(ProviderResolution.ProtocolName));
-                return new LaunchRefused(
-                    LaunchRefusalKind.ProtocolNotSupported,
-                    $"Refusing to launch {request.Harness}: the selected provider's protocol " +
-                    $"({ProviderResolution.ProtocolName(launch.Protocol)}) is not supported by " +
-                    $"{adapter.Metadata.Name}, which supports: {supported}. " +
-                    "Override the launch with --endpoint <provider-url> --protocol <supported-protocol>, " +
-                    $"or re-point the default provider with '{ExecutableName.Value} provider add " +
-                    $"{providerName} --endpoint <url> --protocol <supported-protocol>'.");
-            }
-
-            // Anthropic-style harnesses append a request path to the base URL.
-            // Claude Code de-duplicates a trailing /v1/messages or /v1; Copilot
-            // and OpenCode append only /messages (so a trailing /v1 is a valid
-            // base for them) and both expand an opencode.ai service root.
-            // Apply each harness's normalisation before this check, so a base
-            // the adapter can fix is never refused. What remains is
-            // unrecoverable: launching it would produce a 404 reported as an
-            // unrecognized model, sending the user to --model instead of the
-            // endpoint. Refuse before any spawn. This is static URL
-            // inspection: nothing is probed.
-            if (launch.Protocol == ProtocolKind.Anthropic)
-            {
-                bool isClaudeCode = string.Equals(
-                    adapter.Metadata.CommandName, "claude-code", StringComparison.Ordinal);
-                bool isCopilot = string.Equals(
-                    adapter.Metadata.CommandName, "copilot", StringComparison.Ordinal);
-                bool isOpenCode = string.Equals(
-                    adapter.Metadata.CommandName, "opencode", StringComparison.Ordinal);
-                string baseUrl = isClaudeCode
-                    ? EndpointText.TrimAnthropicAppendedPath(EndpointText.TrimTrailingPathSlash(launch.BaseUri))
-                    : isCopilot
-                        ? CopilotCliAdapter.NormalizeBaseUrl(launch.BaseUri, launch.Protocol)
-                        : isOpenCode
-                            ? OpenCodeAdapter.NormalizeBaseUrl(launch.BaseUri, launch.Protocol)
-                            : EndpointText.TrimTrailingPathSlash(launch.BaseUri);
-                Uri normalizedUri = new(baseUrl, UriKind.Absolute);
-                bool appendsMessagesOnly = isCopilot || isOpenCode;
-                bool appendedPath = appendsMessagesOnly
-                    ? EndpointText.HasAppendedMessagesPath(normalizedUri)
-                    : EndpointText.HasAppendedAnthropicPath(normalizedUri);
-                if (appendedPath)
-                {
-                    string appended = appendsMessagesOnly ? "/messages" : "/v1/messages";
-                    return new LaunchRefused(
-                        LaunchRefusalKind.AnthropicEndpointShape,
-                        $"Refusing to launch {request.Harness}: the anthropic endpoint '{baseUrl}' " +
-                        $"still ends in '{appended}' after removing the path the harness appends. " +
-                        $"{adapter.Metadata.Name} appends that path itself, so requests would go to " +
-                        $"'{baseUrl}{appended}' and a 404 can be reported as an unrecognized model. " +
-                        "Give the base URL without that path, in the provider entry or with " +
-                        "--endpoint <base-url> --protocol anthropic.");
-                }
-            }
-
-            string? resolvedModel = ResolveModel(launch, adapter);
-
-            // Qualification belongs between model resolution and the plan
-            // build, and only for harnesses that resolve model references in
-            // their own multi-provider catalog (today: pi). Adapters that
-            // synthesize their own `providerId/model` reference (OpenCode,
-            // Kilo) stay out, or their reference would be qualified twice.
-            // `resolvedModel` deliberately stays the pre-qualification name:
-            // --persist model saves what the user typed, and the bare name is
-            // what both the saved model list and the catalog layer match on
-            // next launch.
-            // The lookup runs for slash-bearing references too: the qualifier
-            // passes a provider-scoped one through, but only the catalog can
-            // tell that apart from a slashed model ID that needs the match
-            // count - so no reference skips the lookup.
-            bool qualificationNeeded = resolvedModel is not null
-                                       && adapter.Metadata.ResolvesModelsInOwnCatalog;
-
-            // An explicitly empty level is refused for every harness,
-            // including ones with no launch-time mechanism: the validator's
-            // empty check sits behind the gate below, so without this it
-            // would warn and launch instead of refusing.
-            if (requestedLevel is { Length: 0 })
-            {
-                return new LaunchRefused(
-                    LaunchRefusalKind.InvalidReasoningLevel,
-                    ReasoningLevelValidator.EmptyLevelMessage(adapter.Metadata.CommandName));
-            }
-
-            // A level a harness cannot apply is dropped before any catalog
-            // read. Validating it could only warn or refuse on a value the
-            // launcher discards anyway, so the fetch would buy nothing.
-            bool validationNeeded = requestedLevel is not null
-                                    && HasReasoningLevelMechanism(adapter, request.Print);
-
-            if (requestedLevel is not null && !validationNeeded)
-            {
-                Console.Error.WriteLine(
-                    $"Warning: Reasoning level '{requestedLevel}' is not applied: " +
-                    $"{adapter.Metadata.Name} has no launch-time mechanism for it in " +
-                    "this mode. Launching without it.");
-            }
-
-            // Qualification and reasoning-level validation share this one
-            // read: a catalog needed for either is fetched once and the same
-            // snapshot serves both consumers below.
-            AICatalog? catalog = null;
-            if (qualificationNeeded || validationNeeded)
-            {
-                CatalogCacheResult catalogResult = await _catalogCache
-                    .GetCatalogAsync(ct).ConfigureAwait(false);
-                catalog = catalogResult.Catalog;
-
-                // ModelQualifier prints DegradedWarning itself when it runs on
-                // a null catalog. When validation is the only reader, nothing
-                // else reports a failed fetch, so print it here.
-                if (!qualificationNeeded
-                    && catalogResult.Catalog is null
-                    && catalogResult.DegradedWarning is not null)
-                {
-                    Console.Error.WriteLine($"Warning: {catalogResult.DegradedWarning}");
-                }
-            }
-
-            if (qualificationNeeded && resolvedModel is not null)
-            {
-                ModelQualification qualification = _modelQualifier
-                    .Qualify(resolvedModel, catalog);
-
-                switch (qualification)
-                {
-                    case ModelQualification.Qualified qualified:
-                        launch = WithModel(launch, qualified.Reference);
-                        break;
-
-                    case ModelQualification.Unqualified unqualified:
-                        Console.Error.WriteLine($"Warning: {unqualified.Warning}");
-                        break;
-
-                    case ModelQualification.Ambiguous ambiguous:
-                        if (request.NonInteractive || !_terminalProbe.IsInteractiveTerminal)
-                        {
-                            return new LaunchRefused(
-                                LaunchRefusalKind.AmbiguousModel,
-                                AmbiguousModelMessage(request.Harness, resolvedModel,
-                                    ambiguous.Candidates));
-                        }
-
-                        string chosen = await _modelChoicePrompt.PickAsync(
-                            $"Model '{resolvedModel}' matches several harness-side providers. Select one:",
-                            ambiguous.Candidates, ct).ConfigureAwait(false);
-                        launch = WithModel(launch, chosen);
-                        break;
-
-                    default:
-                        throw new InvalidOperationException(
-                            $"unexpected qualification variant '{qualification.GetType().Name}'");
-                }
-            }
-
-            // Validation belongs after resolution and before any plan or
-            // spawn, in both launch modes. It reads the qualified model from
-            // the launch the adapter will plan from, and only resolved data:
-            // the catalog attribution and effort values came from the read
-            // above, with the latter parsed by the shared lookup. The mechanism
-            // gate already ran, so reaching here means the harness can apply
-            // the level.
-            string? validatedLevel = null;
-            if (validationNeeded)
-            {
-                string modelId = ModelOf(launch) ?? string.Empty;
-                ModelEffortValues effortValues = _reasoningOptionsLookup.Get(modelId, catalog);
-                (bool attributionDetermined, bool attributedToOpenAI, bool attributedToAnthropic) =
-                    ModelAttribution.Resolve(modelId, catalog);
-                ReasoningValidationInput validationInput = new(
-                    adapter.Metadata.CommandName,
-                    modelId,
-                    attributedToOpenAI,
-                    attributedToAnthropic,
-                    effortValues.Values,
-                    requestedLevel!,
-                    attributionDetermined);
-
-                ReasoningValidationOutcome validation = _reasoningValidator.Validate(validationInput);
-                switch (validation)
-                {
-                    case ReasoningValidationOutcome.Refused refused:
-                        return new LaunchRefused(LaunchRefusalKind.InvalidReasoningLevel, refused.Message);
-
-                    case ReasoningValidationOutcome.Warned warned:
-                        Console.Error.WriteLine($"Warning: {warned.Message}");
-                        break;
-
-                    case ReasoningValidationOutcome.Accepted:
-                        break;
-
-                    default:
-                        throw new InvalidOperationException(
-                            $"unexpected validation outcome '{validation.GetType().Name}'");
-                }
-
-                validatedLevel = requestedLevel;
-            }
-
-            // The launch-scoped secret: the provider case's stored reference
-            // resolved into the secret on this local copy only - `settings`
-            // keeps carrying the reference, so a later Save
-            // (PersistDefaultModel) can never write a secret back out - and
-            // the ad-hoc case keyless by design, since a raw-URL launch has
-            // no stored reference of any kind.
-            string? apiKey;
-            switch (launch)
-            {
-                case LaunchResolution.ProviderCase providerCase:
-                    Provider resolvedProvider = await ProviderKeyResolver
-                        .ResolveAsync(providerCase.Provider, _keyStore, ct)
-                        .ConfigureAwait(false);
-                    apiKey = resolvedProvider.ApiKey;
-                    break;
-                case LaunchResolution.AdHocCase:
-                    apiKey = null;
-                    break;
-                default:
-                    throw new InvalidOperationException(
-                        $"unexpected launch resolution case '{launch.GetType().Name}'");
-            }
-
-            // The wizard's collected key (and only that carry-over) overrides
-            // on this launch copy, never on the stored entry. The wizard
-            // supplies a key only when the resolved entry had none or the user
-            // typed one, so this layering can only fill a gap; it never masks
-            // a stored key with a stale copy. It is also what makes a
-            // first-run ad-hoc launch credentialled at all.
-            if (!string.IsNullOrEmpty(request.SessionKey))
-            {
-                apiKey = request.SessionKey;
-            }
-
-            if (adapter.Metadata.Kind == HarnessKind.Gui)
-            {
-                // The live-instance confirmation: a detected instance asks,
-                // the scripted override skips the prompt in every context,
-                // and a decline or an unanswerable prompt stops the launch
-                // before anything is written.
-                LaunchRefused? unconfirmed = await ConfirmRunningInstanceAsync(
-                    adapter, request, ct).ConfigureAwait(false);
-                if (unconfirmed is not null)
-                {
-                    return unconfirmed;
-                }
-
-                // Capability check, still before planning: what this launch
-                // asks to deliver must go on a surface the harness declares.
-                LaunchRefused? surfaceRefusal = DeclaredSurfaceRefusal(adapter, request, apiKey);
-                if (surfaceRefusal is not null)
-                {
-                    return surfaceRefusal;
-                }
-            }
-
-            ResolvedLaunch payload = new(
-                launch, apiKey, workingDirectory, _emissionPlanner, validatedLevel);
-
-            LaunchPlan plan;
-            try
-            {
-                // Print planning goes through the capability the gate above
-                // already proved present: the adapter puts the prompt where
-                // the harness's own one-shot mode expects it.
-                plan = request.Print
-                    ? await nonInteractiveAdapter!.PlanNonInteractiveAsync(
-                        payload, request.PrintPrompt!, ct).ConfigureAwait(false)
-                    : await adapter.PlanLaunchAsync(payload, ct).ConfigureAwait(false);
-            }
-            catch (LaunchRefusalException ex)
-            {
-                // The adapter refused before any write: a user-owned config
-                // collision. Folded here so the exe never sees the exception.
-                return new LaunchRefused(LaunchRefusalKind.ProviderBlockConflict, ex.Message);
-            }
-
-            // The validated level went to the adapter on the ResolvedLaunch
-            // payload above. The plan carries no level of its own, and that
-            // value never goes on the launcher's environment or on a
-            // configuration action.
-            if (adapter.Metadata.Kind == HarnessKind.Gui)
-            {
-                // Configuration goes only on the surfaces the harness declares:
-                // a file write needs Files and a flag action needs Flags.
-                // (Key material is already gated above - it only ever goes
-                // on environment variables, and only when Environment is
-                // declared - and the launcher never writes keys to disk.)
-                plan = FilterToDeclaredSurfaces(plan, adapter.Metadata.SupportedSurfaces);
-            }
-
-            // The Environment Variable Scrub belongs at plan finalization:
-            // the plan is complete and about to be handed to the runner, so
-            // this is the last place the child's environment can still be
-            // changed. A null value is CliInvoke's variable-removal signal -
-            // omitting the key would leave the ambient value inherited - and
-            // only the plan copy is touched, never this process's environment.
-            if (request.CleanEnv)
-            {
-                plan = ScrubEnvironment(plan, _apiKeyScrubList);
-            }
-
-            bool persistConfig = request.Persist.Contains("config", StringComparer.OrdinalIgnoreCase);
-
-            // Mode dispatch: a Kind=Gui launch that persists its config
-            // applies the writes and returns at process handoff
-            // (fire-and-forget); every other launch blocks on the harness,
-            // and the finally below restores after the child exits exactly
-            // as a CLI launch does.
-            bool detached = adapter.Metadata.Kind == HarnessKind.Gui && persistConfig;
-
-            // The restore guarantee, structural: whatever happens inside this
-            // try - a config-write fault, a runner fault, a cancellation - the
-            // finally attempts the restore. Nothing registered means the
-            // restore is a no-op; --persist config opts out via the unchanged
-            // parameter (the write is then durable by design).
-            CompletedPayload completed;
-            try
-            {
-                foreach (ConfigurationAction action in plan.ConfigurationActions)
-                {
-                    await ExecuteConfigurationActionAsync(action, ct).ConfigureAwait(false);
-                }
-
-                if (detached)
-                {
-                    completed = new CompletedPayload.HandedOff(_runner.Handoff(plan));
-                }
-                else
-                {
-                    // The blocking wait is where the three modes diverge: a
-                    // GUI launch waits on a human closing the application, so
-                    // its run carries no timeout - the process library's
-                    // default 2-minute bound would kill the app mid-session.
-                    // A -p/--print launch runs without that bound too (a
-                    // one-shot agent run legitimately outlives two minutes)
-                    // and stays buffered; its output is captured and
-                    // echoed when it exits. An interactive CLI launch hands
-                    // the terminal over instead: no redirection, no clock -
-                    // the gate above already proved there is a terminal to
-                    // hand over.
-                    Task<int> blockingRun = adapter.Metadata.Kind == HarnessKind.Gui
-                                            || request.Print
-                        ? _runner.RunWithoutTimeoutAsync(plan, ct)
-                        : _runner.RunInteractiveAsync(plan, ct);
-
-                    completed = new CompletedPayload.ExitStatus(
-                        await blockingRun.ConfigureAwait(false));
-                }
-            }
-            finally
-            {
-                await _backupService.RestoreOnExitAsync(persistConfig, ct).ConfigureAwait(false);
-            }
-
-            // Persist after run and restore, outside the try block: a restore
-            // fault in the finally propagates and lands in the terminal fold,
-            // so the model is never saved onto a launch whose configuration
-            // could not be restored (today's ordering where restore throwing
-            // meant no persist). Only the provider case has a stored entry to
-            // persist onto; an ad-hoc launch never writes settings (it can
-            // only arise when no entries exist at all).
-            if (request.Persist.Contains("model", StringComparer.OrdinalIgnoreCase)
-                && resolvedModel is not null
-                && launch is LaunchResolution.ProviderCase selected)
-            {
-                await PersistDefaultModel(selected.Provider.Name, resolvedModel, ct)
-                    .ConfigureAwait(true);
-            }
-
-            // --persist reasoning saves the level this invocation carried as a
-            // launcher-settings value. It shares the post-restore ordering (and
-            // the no-backup-marker rule) with the model save, but needs neither
-            // a provider entry nor a config file: a launch with no level writes
-            // nothing. The per-run-over-default-over-harness-default precedence
-            // is applied by the caller, not here.
-            if (request.Persist.Contains("reasoning", StringComparer.OrdinalIgnoreCase)
-                && request.ReasoningLevel is { Length: > 0 })
-            {
-                await PersistDefaultReasoningLevel(request.ReasoningLevel, ct)
-                    .ConfigureAwait(true);
-            }
-
-            return new LaunchCompleted(completed);
+            return await ExecuteCoreAsync(session, ct).ConfigureAwait(false);
         }
         catch (UnsupportedSettingsSchemaException ex)
         {
@@ -675,6 +133,618 @@ public sealed class LaunchFlow
         }
     }
 
+    /// <summary>
+    /// Runs the pipeline phases in order, stopping at the first refusal.
+    /// </summary>
+    private async Task<LaunchOutcome> ExecuteCoreAsync(LaunchSession session, CancellationToken ct)
+    {
+        LaunchOutcome? refusal = await ResolveAndValidateAsync(session, ct).ConfigureAwait(false);
+        return refusal ?? await PrepareRunAndPersistAsync(session, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Resolution, harness gate, and the pre-catalog launch checks.
+    /// </summary>
+    private async Task<LaunchOutcome?> ResolveAndValidateAsync(
+        LaunchSession session, CancellationToken ct)
+    {
+        LaunchOutcome? refusal = await ResolveSettingsAsync(session, ct).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        refusal = await ResolveAdapterAsync(session, ct).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        return ValidateLaunch(session);
+    }
+
+    /// <summary>
+    /// Catalog, key, plan, and execution - all after the launch checks.
+    /// </summary>
+    private async Task<LaunchOutcome> PrepareRunAndPersistAsync(
+        LaunchSession session, CancellationToken ct)
+    {
+        LaunchOutcome? refusal = await PrepareModelAsync(session, ct).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        refusal = await ResolveKeyAsync(session, ct).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        refusal = await PlanAsync(session, ct).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        return await RunAndPersistAsync(session, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Per-launch state shared by the pipeline phases. Each phase fills the
+    /// fields the next one reads and returns a refusal to stop, or
+    /// <see langword="null"/> to continue.
+    /// </summary>
+    private sealed class LaunchSession
+    {
+        public LaunchSession(LaunchRequest request, string workingDirectory)
+        {
+            Request = request;
+            WorkingDirectory = workingDirectory;
+        }
+
+        public LaunchRequest Request { get; }
+        public string WorkingDirectory { get; }
+        public string? RequestedLevel { get; set; }
+        public IHarnessAdapter Adapter { get; set; } = null!;
+        public INonInteractiveLaunchAdapter? NonInteractiveAdapter { get; set; }
+        public LaunchResolution? Launch { get; set; }
+        public string? ResolvedModel { get; set; }
+        public string? ValidatedLevel { get; set; }
+        public string? ApiKey { get; set; }
+        public LaunchPlan Plan { get; set; } = null!;
+    }
+
+    /// <summary>
+    /// Loads settings, captures the per-run reasoning level and resolves the
+    /// provider case. Claude Code's unlisted-model waiver is the one exception
+    /// to the guard: its model IDs are never in a provider's curated list.
+    /// </summary>
+    private async Task<LaunchOutcome?> ResolveSettingsAsync(LaunchSession session, CancellationToken ct)
+    {
+        LauncherSettings settings = await _settingsStore.LoadAsync(ct).ConfigureAwait(false);
+
+        // An explicit per-run value wins even when empty (the validator, not
+        // this precedence rule, refuses that), then the saved default, then
+        // no level - which leaves the harness's own default alone.
+        session.RequestedLevel = session.Request.ReasoningLevel
+            ?? (ConfigKeyResolver.Get(settings, "defaultReasoningLevel").Value is { Length: > 0 } saved
+                ? saved
+                : null);
+
+        ProviderResolutionResult resolution = ProviderResolution.Resolve(
+            settings,
+            session.Request.ProviderName,
+            session.Request.Endpoint,
+            session.Request.Protocol,
+            session.Request.Model);
+
+        if (resolution is ProviderResolutionResult.Failed firstFailure
+            && firstFailure.Failure == ProviderResolutionFailure.UnlistedModel)
+        {
+            Result<IHarnessAdapter> guardAdapter = HarnessLookup.TryResolve(_adapters, session.Request.Harness);
+            if (guardAdapter.Success && guardAdapter.Value is ClaudeCodeAdapter)
+            {
+                resolution = ProviderResolution.Resolve(
+                    settings,
+                    session.Request.ProviderName,
+                    session.Request.Endpoint,
+                    session.Request.Protocol,
+                    session.Request.Model,
+                    applyUnlistedModelGuard: false);
+            }
+        }
+
+        if (resolution is ProviderResolutionResult.Failed failed)
+        {
+            return new LaunchRefused(RefusalKindFor(failed.Failure), failed.Message);
+        }
+
+        // EmptySettings is success without a provider; the launch-null guard
+        // below turns that into the usage refusal.
+        session.Launch = resolution switch
+        {
+            ProviderResolutionResult.Resolved resolved => resolved.Launch,
+            ProviderResolutionResult.EmptySettings => null,
+            _ => throw new InvalidOperationException(
+                $"unexpected resolution variant '{resolution.GetType().Name}'"),
+        };
+        return null;
+    }
+
+    /// <summary>
+    /// Recovers leftover backups, resolves the harness, probes availability,
+    /// and applies the misuse and launch-mode gates before any planning.
+    /// </summary>
+    private async Task<LaunchOutcome?> ResolveAdapterAsync(LaunchSession session, CancellationToken ct)
+    {
+        await _backupService.SelfHealAsync(ct).ConfigureAwait(false);
+
+        Result<IHarnessAdapter> adapterResult = HarnessLookup.TryResolve(_adapters, session.Request.Harness);
+        if (!adapterResult.Success)
+        {
+            return new LaunchRefused(
+                LaunchRefusalKind.UnknownHarness,
+                HarnessLookup.UnknownAgentMessage(_adapters, session.Request.Harness));
+        }
+
+        IHarnessAdapter adapter = adapterResult.Value;
+        session.Adapter = adapter;
+        session.NonInteractiveAdapter = adapter as INonInteractiveLaunchAdapter;
+
+        // Kind=Cli probes through its detection command; Kind=Gui asks the OS.
+        // An exhausted search is a refusal, and which non-found state it is
+        // decides whether install guidance or the probe's cause is shown.
+        AvailabilityResult availability;
+        if (adapter.Metadata.Kind == HarnessKind.Gui)
+        {
+            bool discovered = _installDiscovery.Discover(adapter.Metadata.InstanceProcessNames).Found;
+            availability = discovered ? AvailabilityResult.Found : AvailabilityResult.Absent;
+        }
+        else
+        {
+            availability = await adapter.IsAvailableAsync(ct).ConfigureAwait(false);
+        }
+
+        if (availability.Status == AvailabilityStatus.Absent)
+        {
+            return new LaunchRefused(
+                LaunchRefusalKind.HarnessUnavailable,
+                AvailabilityMessages.NotInstalled(adapter.Metadata));
+        }
+
+        if (availability.Status == AvailabilityStatus.Unknown)
+        {
+            return new LaunchRefused(
+                LaunchRefusalKind.HarnessUnavailable,
+                AvailabilityMessages.CheckFailed(adapter.Metadata, availability.Cause));
+        }
+
+        // --confirm-running only asserts an answer a GUI harness can collect.
+        if (session.Request.ConfirmRunning && adapter.Metadata.Kind == HarnessKind.Cli)
+        {
+            return new LaunchRefused(
+                LaunchRefusalKind.ConfirmUnsupportedForHarness,
+                $"Refusing to launch {session.Request.Harness}: --confirm-running confirms an "
+                + "already-running GUI application instance, and this harness runs as a "
+                + "CLI. Re-run without --confirm-running.");
+        }
+
+        return ModeRefusal(adapter, session.NonInteractiveAdapter, session.Request);
+    }
+
+    /// <summary>
+    /// Protocol support, Anthropic endpoint shape and the resolved model are
+    /// checked before any catalog read or configuration write.
+    /// </summary>
+    private LaunchOutcome? ValidateLaunch(LaunchSession session)
+    {
+        LaunchResolution? launch = session.Launch;
+        if (launch is null)
+        {
+            return new LaunchRefused(LaunchRefusalKind.NoProvider, NoProviderMessage);
+        }
+
+        LaunchRefused? protocolRefusal = ProtocolRefusal(session.Adapter, launch, session.Request.Harness);
+        if (protocolRefusal is not null)
+        {
+            return protocolRefusal;
+        }
+
+        LaunchRefused? endpointRefusal = AnthropicEndpointRefusal(session.Adapter, launch, session.Request.Harness);
+        if (endpointRefusal is not null)
+        {
+            return endpointRefusal;
+        }
+
+        session.ResolvedModel = ResolveModel(launch, session.Adapter);
+        return null;
+    }
+
+    /// <summary>Refuses a protocol the chosen harness cannot emit.</summary>
+    private static LaunchRefused? ProtocolRefusal(
+        IHarnessAdapter adapter, LaunchResolution launch, string harness)
+    {
+        if (adapter.Metadata.SupportedProtocols.Contains(launch.Protocol))
+        {
+            return null;
+        }
+
+        // The stored entry's name for the provider case, and the "override"
+        // spelling for a raw-URL launch.
+        string providerName = launch switch
+        {
+            LaunchResolution.ProviderCase stored => stored.Provider.Name,
+            LaunchResolution.AdHocCase => "override",
+            _ => throw new InvalidOperationException(
+                $"unexpected launch resolution case '{launch.GetType().Name}'"),
+        };
+
+        string supported = string.Join(
+            ", ",
+            adapter.Metadata.SupportedProtocols.Select(ProviderResolution.ProtocolName));
+        return new LaunchRefused(
+            LaunchRefusalKind.ProtocolNotSupported,
+            $"Refusing to launch {harness}: the selected provider's protocol " +
+            $"({ProviderResolution.ProtocolName(launch.Protocol)}) is not supported by " +
+            $"{adapter.Metadata.Name}, which supports: {supported}. " +
+            "Override the launch with --endpoint <provider-url> --protocol <supported-protocol>, " +
+            $"or re-point the default provider with '{ExecutableName.Value} provider add " +
+            $"{providerName} --endpoint <url> --protocol <supported-protocol>'.");
+    }
+
+    /// <summary>
+    /// Each harness normalises the base URL differently before appending its
+    /// request path; apply that first so a URL the adapter can fix is never
+    /// refused. What remains would produce a 404 reported as a bad model.
+    /// Static inspection only - nothing is probed.
+    /// </summary>
+    private static LaunchRefused? AnthropicEndpointRefusal(
+        IHarnessAdapter adapter, LaunchResolution launch, string harness)
+    {
+        if (launch.Protocol != ProtocolKind.Anthropic)
+        {
+            return null;
+        }
+
+        bool isClaudeCode = string.Equals(
+            adapter.Metadata.CommandName, "claude-code", StringComparison.Ordinal);
+        bool isCopilot = string.Equals(
+            adapter.Metadata.CommandName, "copilot", StringComparison.Ordinal);
+        bool isOpenCode = string.Equals(
+            adapter.Metadata.CommandName, "opencode", StringComparison.Ordinal);
+        string baseUrl = isClaudeCode
+            ? EndpointText.TrimAnthropicAppendedPath(EndpointText.TrimTrailingPathSlash(launch.BaseUri))
+            : isCopilot
+                ? CopilotCliAdapter.NormalizeBaseUrl(launch.BaseUri, launch.Protocol)
+                : isOpenCode
+                    ? OpenCodeAdapter.NormalizeBaseUrl(launch.BaseUri, launch.Protocol)
+                    : EndpointText.TrimTrailingPathSlash(launch.BaseUri);
+        Uri normalizedUri = new(baseUrl, UriKind.Absolute);
+        bool appendsMessagesOnly = isCopilot || isOpenCode;
+        bool appendedPath = appendsMessagesOnly
+            ? EndpointText.HasAppendedMessagesPath(normalizedUri)
+            : EndpointText.HasAppendedAnthropicPath(normalizedUri);
+        if (!appendedPath)
+        {
+            return null;
+        }
+
+        string appended = appendsMessagesOnly ? "/messages" : "/v1/messages";
+        return new LaunchRefused(
+            LaunchRefusalKind.AnthropicEndpointShape,
+            $"Refusing to launch {harness}: the anthropic endpoint '{baseUrl}' " +
+            $"still ends in '{appended}' after removing the path the harness appends. " +
+            $"{adapter.Metadata.Name} appends that path itself, so requests would go to " +
+            $"'{baseUrl}{appended}' and a 404 can be reported as an unrecognized model. " +
+            "Give the base URL without that path, in the provider entry or with " +
+            "--endpoint <base-url> --protocol anthropic.");
+    }
+
+    /// <summary>
+    /// Model qualification and reasoning validation share one catalog read.
+    /// A level a harness cannot apply is dropped before that read; an
+    /// explicitly empty one is always refused.
+    /// </summary>
+    private async Task<LaunchOutcome?> PrepareModelAsync(LaunchSession session, CancellationToken ct)
+    {
+        // The qualifier passes slash-bearing references through, but only the
+        // catalog can tell them from a slashed model ID needing a match count.
+        bool qualificationNeeded = session.ResolvedModel is not null
+                                   && session.Adapter.Metadata.ResolvesModelsInOwnCatalog;
+
+        // An explicitly empty level is refused for every harness, including
+        // ones with no mechanism: the validator's empty check sits behind the
+        // gate below, which would otherwise warn and launch.
+        if (session.RequestedLevel is { Length: 0 })
+        {
+            return new LaunchRefused(
+                LaunchRefusalKind.InvalidReasoningLevel,
+                ReasoningLevelValidator.EmptyLevelMessage(session.Adapter.Metadata.CommandName));
+        }
+
+        bool validationNeeded = session.RequestedLevel is not null
+                                && HasReasoningLevelMechanism(session.Adapter, session.Request.Print);
+        if (session.RequestedLevel is not null && !validationNeeded)
+        {
+            Console.Error.WriteLine(
+                $"Warning: Reasoning level '{session.RequestedLevel}' is not applied: " +
+                $"{session.Adapter.Metadata.Name} has no launch-time mechanism for it in " +
+                "this mode. Launching without it.");
+        }
+
+        AICatalog? catalog = null;
+        if (qualificationNeeded || validationNeeded)
+        {
+            CatalogCacheResult catalogResult = await _catalogCache
+                .GetCatalogAsync(ct).ConfigureAwait(false);
+            catalog = catalogResult.Catalog;
+
+            // The qualifier reports a failed fetch itself; when validation is
+            // the only reader this gate must print the degraded warning.
+            if (!qualificationNeeded
+                && catalog is null
+                && catalogResult.DegradedWarning is not null)
+            {
+                Console.Error.WriteLine($"Warning: {catalogResult.DegradedWarning}");
+            }
+        }
+
+        if (qualificationNeeded && session.ResolvedModel is not null)
+        {
+            LaunchOutcome? refusal = await ApplyQualificationAsync(session, catalog, ct).ConfigureAwait(false);
+            if (refusal is not null)
+            {
+                return refusal;
+            }
+        }
+
+        if (validationNeeded)
+        {
+            return ValidateReasoningLevel(session, catalog);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Replaces the effective model with the qualified reference the adapter
+    /// plans from, or warns/stops for the other qualification outcomes. The
+    /// pre-qualification name stays in the session for --persist model.
+    /// </summary>
+    private async Task<LaunchOutcome?> ApplyQualificationAsync(
+        LaunchSession session, AICatalog? catalog, CancellationToken ct)
+    {
+        string bareName = session.ResolvedModel!;
+        ModelQualification qualification = _modelQualifier.Qualify(bareName, catalog);
+
+        switch (qualification)
+        {
+            case ModelQualification.Qualified qualified:
+                session.Launch = WithModel(session.Launch!, qualified.Reference);
+                break;
+
+            case ModelQualification.Unqualified unqualified:
+                Console.Error.WriteLine($"Warning: {unqualified.Warning}");
+                break;
+
+            case ModelQualification.Ambiguous ambiguous:
+                if (session.Request.NonInteractive || !_terminalProbe.IsInteractiveTerminal)
+                {
+                    return new LaunchRefused(
+                        LaunchRefusalKind.AmbiguousModel,
+                        AmbiguousModelMessage(session.Request.Harness, bareName, ambiguous.Candidates));
+                }
+
+                string chosen = await _modelChoicePrompt.PickAsync(
+                    $"Model '{bareName}' matches several harness-side providers. Select one:",
+                    ambiguous.Candidates, ct).ConfigureAwait(false);
+                session.Launch = WithModel(session.Launch!, chosen);
+                break;
+
+            default:
+                throw new InvalidOperationException(
+                    $"unexpected qualification variant '{qualification.GetType().Name}'");
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Validates the level against the qualified model the adapter will plan
+    /// from, using the one catalog snapshot already read this launch.
+    /// </summary>
+    private LaunchOutcome? ValidateReasoningLevel(LaunchSession session, AICatalog? catalog)
+    {
+        string modelId = ModelOf(session.Launch!) ?? string.Empty;
+        ModelEffortValues effortValues = _reasoningOptionsLookup.Get(modelId, catalog);
+        (bool attributionDetermined, bool attributedToOpenAI, bool attributedToAnthropic) =
+            ModelAttribution.Resolve(modelId, catalog);
+        ReasoningValidationInput validationInput = new(
+            session.Adapter.Metadata.CommandName,
+            modelId,
+            attributedToOpenAI,
+            attributedToAnthropic,
+            effortValues.Values,
+            session.RequestedLevel!,
+            attributionDetermined);
+
+        ReasoningValidationOutcome validation = _reasoningValidator.Validate(validationInput);
+        switch (validation)
+        {
+            case ReasoningValidationOutcome.Refused refused:
+                return new LaunchRefused(LaunchRefusalKind.InvalidReasoningLevel, refused.Message);
+
+            case ReasoningValidationOutcome.Warned warned:
+                Console.Error.WriteLine($"Warning: {warned.Message}");
+                break;
+
+            case ReasoningValidationOutcome.Accepted:
+                break;
+
+            default:
+                throw new InvalidOperationException(
+                    $"unexpected validation outcome '{validation.GetType().Name}'");
+        }
+
+        session.ValidatedLevel = session.RequestedLevel;
+        return null;
+    }
+
+    /// <summary>
+    /// Resolves the launch-scoped secret, then lets the wizard's collected key
+    /// fill a gap on this copy only - never on the stored provider entry.
+    /// </summary>
+    private async Task<LaunchOutcome?> ResolveKeyAsync(LaunchSession session, CancellationToken ct)
+    {
+        string? apiKey;
+        switch (session.Launch)
+        {
+            case LaunchResolution.ProviderCase providerCase:
+                Provider resolvedProvider = await ProviderKeyResolver
+                    .ResolveAsync(providerCase.Provider, _keyStore, ct)
+                    .ConfigureAwait(false);
+                apiKey = resolvedProvider.ApiKey;
+                break;
+
+            case LaunchResolution.AdHocCase:
+                apiKey = null;
+                break;
+
+            default:
+                throw new InvalidOperationException(
+                    $"unexpected launch resolution case '{session.Launch!.GetType().Name}'");
+        }
+
+        if (!string.IsNullOrEmpty(session.Request.SessionKey))
+        {
+            apiKey = session.Request.SessionKey;
+        }
+
+        session.ApiKey = apiKey;
+        return null;
+    }
+
+    /// <summary>
+    /// Applies the GUI-only gates, builds the adapter payload and plan, then
+    /// restricts the plan to declared surfaces and scrubs ambient key values.
+    /// An adapter refusal before any write folds into a typed refusal.
+    /// </summary>
+    private async Task<LaunchOutcome?> PlanAsync(LaunchSession session, CancellationToken ct)
+    {
+        if (session.Adapter.Metadata.Kind == HarnessKind.Gui)
+        {
+            LaunchRefused? unconfirmed = await ConfirmRunningInstanceAsync(
+                session.Adapter, session.Request, ct).ConfigureAwait(false);
+            if (unconfirmed is not null)
+            {
+                return unconfirmed;
+            }
+
+            LaunchRefused? surfaceRefusal = DeclaredSurfaceRefusal(
+                session.Adapter, session.Request, session.ApiKey);
+            if (surfaceRefusal is not null)
+            {
+                return surfaceRefusal;
+            }
+        }
+
+        ResolvedLaunch payload = new(
+            session.Launch!, session.ApiKey, session.WorkingDirectory, _emissionPlanner, session.ValidatedLevel);
+
+        LaunchPlan plan;
+        try
+        {
+            // Print planning goes through the capability the mode gate already
+            // proved present: the adapter places the prompt in its one-shot mode.
+            plan = session.Request.Print
+                ? await session.NonInteractiveAdapter!.PlanNonInteractiveAsync(
+                    payload, session.Request.PrintPrompt!, ct).ConfigureAwait(false)
+                : await session.Adapter.PlanLaunchAsync(payload, ct).ConfigureAwait(false);
+        }
+        catch (LaunchRefusalException ex)
+        {
+            return new LaunchRefused(LaunchRefusalKind.ProviderBlockConflict, ex.Message);
+        }
+
+        if (session.Adapter.Metadata.Kind == HarnessKind.Gui)
+        {
+            plan = FilterToDeclaredSurfaces(plan, session.Adapter.Metadata.SupportedSurfaces);
+        }
+
+        if (session.Request.CleanEnv)
+        {
+            plan = ScrubEnvironment(plan, _apiKeyScrubList);
+        }
+
+        session.Plan = plan;
+        return null;
+    }
+
+    /// <summary>
+    /// Executes the plan under the structural restore guarantee: every exit
+    /// path from config writes and the run attempts the restore, and only
+    /// --persist config opts out. Persists run strictly after the finally.
+    /// </summary>
+    private async Task<LaunchOutcome> RunAndPersistAsync(LaunchSession session, CancellationToken ct)
+    {
+        bool persistConfig = session.Request.Persist.Contains("config", StringComparer.OrdinalIgnoreCase);
+
+        // A GUI launch that persists its config applies the writes and returns
+        // at handoff; every other launch blocks on the harness and restores
+        // after the child exits exactly as a CLI launch does.
+        bool detached = session.Adapter.Metadata.Kind == HarnessKind.Gui && persistConfig;
+        CompletedPayload completed;
+        try
+        {
+            foreach (ConfigurationAction action in session.Plan.ConfigurationActions)
+            {
+                await ExecuteConfigurationActionAsync(action, ct).ConfigureAwait(false);
+            }
+
+            if (detached)
+            {
+                completed = new CompletedPayload.HandedOff(_runner.Handoff(session.Plan));
+            }
+            else
+            {
+                // GUI and print runs have no timeout (a GUI session outlives
+                // the library's two-minute bound; a one-shot agent run may
+                // too). An interactive CLI run hands over the terminal.
+                Task<int> blockingRun = session.Adapter.Metadata.Kind == HarnessKind.Gui
+                                        || session.Request.Print
+                    ? _runner.RunWithoutTimeoutAsync(session.Plan, ct)
+                    : _runner.RunInteractiveAsync(session.Plan, ct);
+
+                completed = new CompletedPayload.ExitStatus(
+                    await blockingRun.ConfigureAwait(false));
+            }
+        }
+        finally
+        {
+            await _backupService.RestoreOnExitAsync(persistConfig, ct).ConfigureAwait(false);
+        }
+
+        // Persist after run and restore: a restore fault in the finally lands
+        // in the terminal fold, so no model is saved onto a launch whose
+        // configuration could not be restored.
+        if (session.Request.Persist.Contains("model", StringComparer.OrdinalIgnoreCase)
+            && session.ResolvedModel is not null
+            && session.Launch is LaunchResolution.ProviderCase selected)
+        {
+            await PersistDefaultModel(selected.Provider.Name, session.ResolvedModel, ct)
+                .ConfigureAwait(true);
+        }
+
+        if (session.Request.Persist.Contains("reasoning", StringComparer.OrdinalIgnoreCase)
+            && session.Request.ReasoningLevel is { Length: > 0 })
+        {
+            await PersistDefaultReasoningLevel(session.Request.ReasoningLevel, ct)
+                .ConfigureAwait(true);
+        }
+
+        return new LaunchCompleted(completed);
+    }
     private static LaunchRefusalKind RefusalKindFor(ProviderResolutionFailure failure) => failure switch
     {
         ProviderResolutionFailure.UnknownProviderName => LaunchRefusalKind.UnknownProviderName,
