@@ -11,10 +11,10 @@ public class ApiKeySourceTests
         ApiKeySource source = new(name =>
         {
             readCount++;
-            return string.Equals(name, "HG_WORK_KEY", StringComparison.Ordinal) ? "env-secret" : null;
+            return string.Equals(name, "TEST_PROVIDER_KEY", StringComparison.Ordinal) ? "env-secret" : null;
         });
 
-        ApiKeySourceResult result = source.Resolve(key: null, environmentVariableName: "HG_WORK_KEY");
+        ApiKeySourceResult result = source.Resolve(key: null, environmentVariableName: "TEST_PROVIDER_KEY");
 
         await Assert.That(result.IsSuccess).IsTrue();
         ApiKeySourceResult.Resolved resolved = (ApiKeySourceResult.Resolved)result;
@@ -61,7 +61,7 @@ public class ApiKeySourceTests
             return "should-not-be-read";
         });
 
-        ApiKeySourceResult result = source.Resolve("inline-secret", "HG_WORK_KEY");
+        ApiKeySourceResult result = source.Resolve("inline-secret", "TEST_PROVIDER_KEY");
 
         await Assert.That(result.IsSuccess).IsFalse();
         ApiKeySourceResult.Failed failed = (ApiKeySourceResult.Failed)result;
@@ -76,12 +76,12 @@ public class ApiKeySourceTests
     {
         ApiKeySource source = new(_ => null);
 
-        ApiKeySourceResult result = source.Resolve(key: null, environmentVariableName: "HG_MISSING_KEY");
+        ApiKeySourceResult result = source.Resolve(key: null, environmentVariableName: "TEST_MISSING_PROVIDER_KEY");
 
         await Assert.That(result.IsSuccess).IsFalse();
         ApiKeySourceResult.Failed failed = (ApiKeySourceResult.Failed)result;
         await Assert.That(failed.Failure).IsEqualTo(ApiKeySourceFailure.EnvironmentVariableUnavailable);
-        await Assert.That(failed.Message).Contains("HG_MISSING_KEY");
+        await Assert.That(failed.Message).Contains("TEST_MISSING_PROVIDER_KEY");
     }
 
     [Test]
@@ -89,12 +89,12 @@ public class ApiKeySourceTests
     {
         ApiKeySource source = new(_ => string.Empty);
 
-        ApiKeySourceResult result = source.Resolve(key: null, environmentVariableName: "HG_EMPTY_KEY");
+        ApiKeySourceResult result = source.Resolve(key: null, environmentVariableName: "TEST_EMPTY_PROVIDER_KEY");
 
         await Assert.That(result.IsSuccess).IsFalse();
         ApiKeySourceResult.Failed failed = (ApiKeySourceResult.Failed)result;
         await Assert.That(failed.Failure).IsEqualTo(ApiKeySourceFailure.EnvironmentVariableUnavailable);
-        await Assert.That(failed.Message).Contains("HG_EMPTY_KEY");
+        await Assert.That(failed.Message).Contains("TEST_EMPTY_PROVIDER_KEY");
         await Assert.That(failed.Message.Contains("not set or is empty")).IsTrue();
     }
 }

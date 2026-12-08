@@ -351,12 +351,12 @@ public class ProviderCommandsTests
         {
             FakeSecureKeyStore keyStore = new FakeSecureKeyStore();
             SettingsStore store = CreateSettingsStore(tempDir, keyStore);
-            ApiKeySource apiKeySource = new(name => string.Equals(name, "HG_WORK_KEY", StringComparison.Ordinal) ? "env-secret-key" : null);
+            ApiKeySource apiKeySource = new(name => string.Equals(name, "TEST_PROVIDER_KEY", StringComparison.Ordinal) ? "env-secret-key" : null);
             ScriptedKeyPrompt prompt = new ScriptedKeyPrompt("prompt-should-not-run");
 
             int exitCode = InvokeProvider(
                 store,
-                "provider add work --endpoint https://api.work.example/v1 --protocol openai-chat --key-env HG_WORK_KEY",
+                "provider add work --endpoint https://api.work.example/v1 --protocol openai-chat --key-env TEST_PROVIDER_KEY",
                 keyStore,
                 prompt,
                 apiKeySource);
@@ -401,7 +401,7 @@ public class ProviderCommandsTests
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 Task.FromResult(InvokeProvider(
                     store,
-                    "provider add work --endpoint https://api.work.example/v1 --protocol openai-chat --key inline-secret --key-env HG_WORK_KEY",
+                    "provider add work --endpoint https://api.work.example/v1 --protocol openai-chat --key inline-secret --key-env TEST_PROVIDER_KEY",
                     keyStore,
                     prompt,
                     apiKeySource))).ConfigureAwait(true);
@@ -429,7 +429,7 @@ public class ProviderCommandsTests
         string tempDir = CreateTempDir();
         try
         {
-            string variableName = $"HG_TEST_KEY_ENV_THAT_CANNOT_EXIST_{Guid.NewGuid():N}";
+            string variableName = $"TEST_KEY_ENV_THAT_CANNOT_EXIST_{Guid.NewGuid():N}";
             FakeSecureKeyStore keyStore = new FakeSecureKeyStore();
             SettingsStore store = CreateSettingsStore(tempDir, keyStore);
             ScriptedKeyPrompt prompt = new ScriptedKeyPrompt("prompt-should-not-run");
@@ -701,13 +701,13 @@ public class ProviderCommandsTests
                 ],
                 DefaultProvider = "work"
             });
-            ApiKeySource apiKeySource = new(name => string.Equals(name, "HG_WORK_KEY", StringComparison.Ordinal) ? "rotated-secret" : null);
+            ApiKeySource apiKeySource = new(name => string.Equals(name, "TEST_PROVIDER_KEY", StringComparison.Ordinal) ? "rotated-secret" : null);
             ScriptedKeyPrompt prompt = new ScriptedKeyPrompt("prompt-should-not-run");
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
                 Task.FromResult(InvokeProvider(
                     store,
-                    "provider set-key work --key-env HG_WORK_KEY",
+                    "provider set-key work --key-env TEST_PROVIDER_KEY",
                     keyStore,
                     prompt,
                     apiKeySource))).ConfigureAwait(true);
@@ -764,7 +764,7 @@ public class ProviderCommandsTests
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 Task.FromResult(InvokeProvider(
                     store,
-                    "provider set-key work --key inline-secret --key-env HG_WORK_KEY",
+                    "provider set-key work --key inline-secret --key-env TEST_PROVIDER_KEY",
                     keyStore,
                     prompt,
                     apiKeySource))).ConfigureAwait(true);
@@ -809,13 +809,13 @@ public class ProviderCommandsTests
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 Task.FromResult(InvokeProvider(
                     store,
-                    "provider set-key work --key-env HG_EMPTY_KEY",
+                    "provider set-key work --key-env TEST_EMPTY_PROVIDER_KEY",
                     keyStore,
                     prompt,
                     apiKeySource))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
-            await Assert.That(errorOutput).Contains("HG_EMPTY_KEY");
+            await Assert.That(errorOutput).Contains("TEST_EMPTY_PROVIDER_KEY");
             await Assert.That(Fingerprint(store)).IsEqualTo(before);
             await Assert.That(keyStore.StoreCallCount).IsEqualTo(0);
             await Assert.That(prompt.CallCount).IsEqualTo(0);
