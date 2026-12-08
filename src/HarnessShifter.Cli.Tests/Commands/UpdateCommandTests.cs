@@ -56,7 +56,7 @@ public class UpdateCommandTests
         try
         {
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(
-                () => root.Parse("update").InvokeAsync());
+                () => root.Parse("update").InvokeAsync()).ConfigureAwait(true);
 
             // Non-zero refusal; only the subcommand's name is
             // contractual - the surrounding sentence is UX.
@@ -80,7 +80,7 @@ public class UpdateCommandTests
         try
         {
             (int exitCode, _) = await ConsoleOutputCapture.RunAsync(
-                () => root.Parse("update check").InvokeAsync());
+                () => root.Parse("update check").InvokeAsync()).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.Ok);
             await Assert.That(handler.CallCount).IsEqualTo(1);
@@ -99,7 +99,7 @@ public class UpdateCommandTests
         try
         {
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(
-                () => root.Parse("update check").InvokeAsync());
+                () => root.Parse("update check").InvokeAsync()).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UpdateAvailable);
             // The published tag reaches the user's terminal, not just the
@@ -120,7 +120,7 @@ public class UpdateCommandTests
         try
         {
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(
-                () => root.Parse("update check").InvokeAsync());
+                () => root.Parse("update check").InvokeAsync()).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.CheckFailed);
             await Assert.That(errorOutput).IsNotEmpty();
@@ -138,7 +138,7 @@ public class UpdateCommandTests
         try
         {
             (int exitCode, _) = await ConsoleErrorCapture.RunAsync(
-                () => root.Parse("update check").InvokeAsync());
+                () => root.Parse("update check").InvokeAsync()).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.CheckFailed);
         }
@@ -155,13 +155,13 @@ public class UpdateCommandTests
         try
         {
             (int firstExit, _) = await ConsoleOutputCapture.RunAsync(
-                () => root.Parse("update check").InvokeAsync());
+                () => root.Parse("update check").InvokeAsync()).ConfigureAwait(true);
             await Assert.That(firstExit).IsEqualTo((int)LaunchExitCode.Ok);
 
             clock.Advance(TimeSpan.FromSeconds(1));
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(
-                () => root.Parse("update check").InvokeAsync());
+                () => root.Parse("update check").InvokeAsync()).ConfigureAwait(true);
 
             // No second network call, the remaining window on
             // stdout, and exit 0 - the notice is not a contract row.
@@ -182,13 +182,13 @@ public class UpdateCommandTests
         try
         {
             (int firstExit, _) = await ConsoleOutputCapture.RunAsync(
-                () => root.Parse("update check").InvokeAsync());
+                () => root.Parse("update check").InvokeAsync()).ConfigureAwait(true);
             await Assert.That(firstExit).IsEqualTo((int)LaunchExitCode.Ok);
 
             clock.Advance(TimeSpan.FromSeconds(1));
 
             (int exitCode, _) = await ConsoleOutputCapture.RunAsync(
-                () => root.Parse("update check --force").InvokeAsync());
+                () => root.Parse("update check --force").InvokeAsync()).ConfigureAwait(true);
 
             // The discriminating evidence: a forced run reaches the network
             // even one second into the window.
@@ -214,7 +214,7 @@ public class UpdateCommandTests
             // and the force flag on check - not on the bare command.
             await Assert.That(update.Subcommands.Select(c => c.Name)).Contains("check");
             await Assert.That(update.Options).IsEmpty();
-            await Assert.That(update.Subcommands.Single(c => c.Name == "check").Options)
+            await Assert.That(update.Subcommands.Single(c => string.Equals(c.Name, "check", StringComparison.OrdinalIgnoreCase)).Options)
                 .Contains(UpdateCommand.ForceOption);
         }
         finally
@@ -230,7 +230,7 @@ public class UpdateCommandTests
         try
         {
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(
-                () => root.Parse("update").InvokeAsync());
+                () => root.Parse("update").InvokeAsync()).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("update check");

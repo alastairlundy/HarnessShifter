@@ -31,7 +31,7 @@ public class ModelCatalogClientTests
             ApiKey = "sk-test"
         };
 
-        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend);
+        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true);
 
         await Assert.That(catalog.Models).Count().IsEqualTo(2);
         await Assert.That(catalog.Models[0].Id).IsEqualTo("gpt-4");
@@ -64,7 +64,7 @@ public class ModelCatalogClientTests
             ApiKey = "sk-ant-test"
         };
 
-        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend);
+        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true);
 
         await Assert.That(catalog.Models).Count().IsEqualTo(2);
         await Assert.That(catalog.Models[0].Id).IsEqualTo("claude-sonnet-5");
@@ -87,7 +87,7 @@ public class ModelCatalogClientTests
         };
 
         // ModelStep catches this, reports it, and degrades to free-text entry.
-        await Assert.That(async () => await catalogClient.FetchModelsAsync(backend))
+        await Assert.That(async () => await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true))
             .Throws<HttpRequestException>();
     }
 
@@ -105,7 +105,7 @@ public class ModelCatalogClientTests
             DefaultProtocol = ProtocolKind.OpenAiChat
         };
 
-        await Assert.That(async () => await catalogClient.FetchModelsAsync(backend))
+        await Assert.That(async () => await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true))
             .Throws<JsonException>();
     }
 
@@ -132,7 +132,7 @@ public class ModelCatalogClientTests
             ApiKey = "sk-test"
         };
 
-        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend);
+        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true);
 
         await Assert.That(catalog.Models).Count().IsEqualTo(1);
         await Assert.That(catalog.Models[0].Id).IsEqualTo("gpt-4o");
@@ -161,7 +161,7 @@ public class ModelCatalogClientTests
             ApiKey = "sk-test"
         };
 
-        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend);
+        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true);
 
         await Assert.That(handler.LastRequest?.RequestUri?.AbsoluteUri).IsEqualTo("https://api.openai.com/v1/models");
     }
@@ -188,7 +188,7 @@ public class ModelCatalogClientTests
             DefaultProtocol = ProtocolKind.OpenAiChat
         };
 
-        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend);
+        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true);
 
         await Assert.That(catalog.Models).Count().IsEqualTo(1);
         await Assert.That(handler.LastRequest?.Headers.Authorization).IsNull();
@@ -217,7 +217,7 @@ public class ModelCatalogClientTests
             ApiKey = "sk-test"
         };
 
-        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend);
+        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true);
 
         HttpRequestMessage? lastRequest = handler.LastRequest;
         await Assert.That(lastRequest).IsNotNull();
@@ -254,7 +254,7 @@ public class ModelCatalogClientTests
             ApiKey = "sk-ant-test"
         };
 
-        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend);
+        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true);
 
         HttpRequestMessage? lastRequest = handler.LastRequest;
         await Assert.That(lastRequest).IsNotNull();
@@ -292,7 +292,7 @@ public class ModelCatalogClientTests
             ApiKey = "sk-test"
         };
 
-        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend);
+        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true);
 
         HttpRequestMessage? lastRequest = handler.LastRequest;
         await Assert.That(lastRequest).IsNotNull();
@@ -328,7 +328,7 @@ public class ModelCatalogClientTests
             ApiKey = "sk-test"
         };
 
-        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend);
+        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true);
 
         await Assert.That(catalog.Models).Count().IsEqualTo(1);
         await Assert.That(handler.LastRequest?.RequestUri?.AbsoluteUri)
@@ -359,7 +359,7 @@ public class ModelCatalogClientTests
             DefaultProtocol = ProtocolKind.OpenAiChat
         };
 
-        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend);
+        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true);
 
         await Assert.That(catalog.Models).Count().IsEqualTo(1);
         await Assert.That(handler.LastRequest?.RequestUri?.AbsoluteUri)
@@ -388,7 +388,7 @@ public class ModelCatalogClientTests
             DefaultProtocol = ProtocolKind.OpenAiChat
         };
 
-        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend);
+        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true);
 
         await Assert.That(catalog.Models).Count().IsEqualTo(1);
         await Assert.That(handler.LastRequest?.RequestUri?.AbsoluteUri)
@@ -420,7 +420,7 @@ public class ModelCatalogClientTests
             DefaultProtocol = ProtocolKind.OpenAiChat
         };
 
-        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend);
+        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true);
 
         await Assert.That(catalog.Models).Count().IsEqualTo(1);
         Uri? requestUri = handler.LastRequest?.RequestUri;
@@ -452,7 +452,7 @@ public class ModelCatalogClientTests
             ApiKey = "sk-ant-test"
         };
 
-        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend);
+        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true);
 
         HttpRequestMessage? lastRequest = handler.LastRequest;
         await Assert.That(lastRequest).IsNotNull();
@@ -485,7 +485,7 @@ public class ModelCatalogClientTests
             DefaultProtocol = ProtocolKind.Anthropic
         };
 
-        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend);
+        ModelCatalog catalog = await catalogClient.FetchModelsAsync(backend).ConfigureAwait(true);
 
         HttpRequestMessage? lastRequest = handler.LastRequest;
         await Assert.That(lastRequest).IsNotNull();

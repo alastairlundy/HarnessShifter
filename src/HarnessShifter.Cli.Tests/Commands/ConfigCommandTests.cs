@@ -343,7 +343,7 @@ public class ConfigCommandTests
             store.Save(new LauncherSettings());
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config show")));
+                Task.FromResult(InvokeConfig(store, "config show"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("No default provider configured.");
@@ -377,7 +377,7 @@ public class ConfigCommandTests
             });
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config show")));
+                Task.FromResult(InvokeConfig(store, "config show"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("No default provider configured.");
@@ -398,7 +398,7 @@ public class ConfigCommandTests
             SettingsStore store = CreateSettingsStore(tempDir);
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config path")));
+                Task.FromResult(InvokeConfig(store, "config path"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             // The path must be its own exact line, exactly once -
@@ -429,7 +429,7 @@ public class ConfigCommandTests
             Array.Sort(before, StringComparer.Ordinal);
 
             (int exitCode, _) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config path")));
+                Task.FromResult(InvokeConfig(store, "config path"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(File.Exists(store.SettingsFilePath)).IsFalse();
@@ -469,7 +469,7 @@ public class ConfigCommandTests
             string before = Fingerprint(store);
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config path")));
+                Task.FromResult(InvokeConfig(store, "config path"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             // Same exact-line rule as the sibling path test: the whole
@@ -508,7 +508,7 @@ public class ConfigCommandTests
             });
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config get defaultProvider")));
+                Task.FromResult(InvokeConfig(store, "config get defaultProvider"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("work");
@@ -529,7 +529,7 @@ public class ConfigCommandTests
             store.Save(new LauncherSettings());
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config get schemaVersion")));
+                Task.FromResult(InvokeConfig(store, "config get schemaVersion"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains(LauncherSettings.CurrentSchemaVersion.ToString());
@@ -569,7 +569,7 @@ public class ConfigCommandTests
             });
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config get providers")));
+                Task.FromResult(InvokeConfig(store, "config get providers"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("default");
@@ -607,11 +607,11 @@ public class ConfigCommandTests
             });
 
             (int endpointExit, string endpointOutput) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config get providers.default.endpoint")));
+                Task.FromResult(InvokeConfig(store, "config get providers.default.endpoint"))).ConfigureAwait(true);
             (int protocolExit, string protocolOutput) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config get providers.default.protocol")));
+                Task.FromResult(InvokeConfig(store, "config get providers.default.protocol"))).ConfigureAwait(true);
             (int modelExit, string modelOutput) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config get providers.default.defaultModel")));
+                Task.FromResult(InvokeConfig(store, "config get providers.default.defaultModel"))).ConfigureAwait(true);
 
             await Assert.That(endpointExit).IsEqualTo(0);
             await Assert.That(endpointOutput).Contains("https://api.example.com/v1");
@@ -635,7 +635,7 @@ public class ConfigCommandTests
             SettingsStore store = CreateSettingsStore(tempDir);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config get providers.default.apiKey")));
+                Task.FromResult(InvokeConfig(store, "config get providers.default.apiKey"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("Unknown settings key");
@@ -668,7 +668,7 @@ public class ConfigCommandTests
             });
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config get providers.nope.endpoint")));
+                Task.FromResult(InvokeConfig(store, "config get providers.nope.endpoint"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("no provider entry named 'nope'");
@@ -707,12 +707,12 @@ public class ConfigCommandTests
             });
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config set defaultProvider WORK")));
+                Task.FromResult(InvokeConfig(store, "config set defaultProvider WORK"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("Default provider set to 'work'.");
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.DefaultProvider).IsEqualTo("work");
         }
         finally
@@ -730,11 +730,11 @@ public class ConfigCommandTests
             SettingsStore store = CreateSettingsStore(tempDir);
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{"providers":[{"name":"work","baseUri":"https://api.example.com/v1","protocol":0}],"defaultProvider":"work","schemaVersion":3}""");
+                """{"providers":[{"name":"work","baseUri":"https://api.example.com/v1","protocol":0}],"defaultProvider":"work","schemaVersion":3}""").ConfigureAwait(true);
             string before = Fingerprint(store);
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config set defaultProvider work")));
+                Task.FromResult(InvokeConfig(store, "config set defaultProvider work"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("Default provider set to 'work'.");
@@ -768,12 +768,12 @@ public class ConfigCommandTests
             });
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config set defaultProvider nope")));
+                Task.FromResult(InvokeConfig(store, "config set defaultProvider nope"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UnknownProviderName);
             await Assert.That(errorOutput).Contains("unknown provider name 'nope'");
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.DefaultProvider).IsEqualTo(string.Empty);
         }
         finally
@@ -791,11 +791,11 @@ public class ConfigCommandTests
             SettingsStore store = CreateSettingsStore(tempDir);
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{"providers":[],"defaultProvider":"","schemaVersion":3}""");
+                """{"providers":[],"defaultProvider":"","schemaVersion":3}""").ConfigureAwait(true);
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config set schemaVersion 99")));
+                Task.FromResult(InvokeConfig(store, "config set schemaVersion 99"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("read-only");
@@ -830,7 +830,7 @@ public class ConfigCommandTests
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config set providers work")));
+                Task.FromResult(InvokeConfig(store, "config set providers work"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("read-only");
@@ -868,12 +868,12 @@ public class ConfigCommandTests
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
                 Task.FromResult(InvokeConfig(
                     store,
-                    "config set providers.work.endpoint https://new.example.com/v1")));
+                    "config set providers.work.endpoint https://new.example.com/v1"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("providers.work.endpoint set to https://new.example.com/v1");
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].BaseUri).IsEqualTo(new Uri("https://new.example.com/v1"));
             // A field write never disturbs the sibling fields or the key reference.
             await Assert.That(saved.Providers[0].DefaultProtocol).IsEqualTo(ProtocolKind.OpenAiChat);
@@ -911,7 +911,7 @@ public class ConfigCommandTests
 
             await Assert.That(exitCode).IsEqualTo(0);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].DefaultProtocol).IsEqualTo(ProtocolKind.Anthropic);
         }
         finally
@@ -945,7 +945,7 @@ public class ConfigCommandTests
 
             await Assert.That(exitCode).IsEqualTo(0);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].DefaultModel).IsEqualTo("claude-sonnet-5");
         }
         finally
@@ -963,11 +963,11 @@ public class ConfigCommandTests
             SettingsStore store = CreateSettingsStore(tempDir);
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{"providers":[{"name":"default","baseUri":"https://api.example.com/v1","protocol":0,"apiKey":"harness-shifter-key:default"}],"defaultProvider":"default","schemaVersion":3}""");
+                """{"providers":[{"name":"default","baseUri":"https://api.example.com/v1","protocol":0,"apiKey":"harness-shifter-key:default"}],"defaultProvider":"default","schemaVersion":3}""").ConfigureAwait(true);
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config set providers.default.apiKey sk-evil")));
+                Task.FromResult(InvokeConfig(store, "config set providers.default.apiKey sk-evil"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("Unknown settings key");
@@ -1003,7 +1003,7 @@ public class ConfigCommandTests
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config set providers.work.protocol grpc")));
+                Task.FromResult(InvokeConfig(store, "config set providers.work.protocol grpc"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("Invalid protocol 'grpc'");
@@ -1038,7 +1038,7 @@ public class ConfigCommandTests
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config set providers.work.endpoint not-a-url")));
+                Task.FromResult(InvokeConfig(store, "config set providers.work.endpoint not-a-url"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("Invalid endpoint 'not-a-url'");
@@ -1075,7 +1075,7 @@ public class ConfigCommandTests
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 Task.FromResult(InvokeConfig(
                     store,
-                    "config set providers.nope.endpoint https://x.example/v1")));
+                    "config set providers.nope.endpoint https://x.example/v1"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("no provider entry named 'nope'");
@@ -1106,7 +1106,7 @@ public class ConfigCommandTests
             foreach (string args in removed)
             {
                 (int exitCode, _) = await ConsoleErrorCapture.RunAsync(() =>
-                    Task.FromResult(InvokeConfig(store, args)));
+                    Task.FromResult(InvokeConfig(store, args))).ConfigureAwait(true);
                 await Assert.That(exitCode is not 0).IsTrue();
             }
         }
@@ -1125,15 +1125,15 @@ public class ConfigCommandTests
             SettingsStore store = CreateSettingsStore(tempDir);
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{ "backends": [], "defaultBackend": "", "schemaVersion": 4 }""");
-            string before = await File.ReadAllTextAsync(store.SettingsFilePath);
+                """{ "backends": [], "defaultBackend": "", "schemaVersion": 4 }""").ConfigureAwait(true);
+            string before = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config get defaultProvider")));
+                Task.FromResult(InvokeConfig(store, "config get defaultProvider"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UnsupportedSettingsSchema);
             await Assert.That(errorOutput).Contains("unsupported settings schema version");
-            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath)).IsEqualTo(before);
+            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true)).IsEqualTo(before);
         }
         finally
         {
@@ -1150,17 +1150,17 @@ public class ConfigCommandTests
             SettingsStore store = CreateSettingsStore(tempDir);
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{ "backends": [], "defaultBackend": "", "schemaVersion": 4 }""");
-            string before = await File.ReadAllTextAsync(store.SettingsFilePath);
+                """{ "backends": [], "defaultBackend": "", "schemaVersion": 4 }""").ConfigureAwait(true);
+            string before = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 Task.FromResult(InvokeConfig(
                     store,
-                    "config set providers.work.endpoint https://api.example.com/v1")));
+                    "config set providers.work.endpoint https://api.example.com/v1"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UnsupportedSettingsSchema);
             await Assert.That(errorOutput).Contains("unsupported settings schema version");
-            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath)).IsEqualTo(before);
+            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true)).IsEqualTo(before);
         }
         finally
         {
@@ -1177,15 +1177,15 @@ public class ConfigCommandTests
             SettingsStore store = CreateSettingsStore(tempDir);
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{ "backends": [], "defaultBackend": "", "schemaVersion": 4 }""");
-            string before = await File.ReadAllTextAsync(store.SettingsFilePath);
+                """{ "backends": [], "defaultBackend": "", "schemaVersion": 4 }""").ConfigureAwait(true);
+            string before = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config show")));
+                Task.FromResult(InvokeConfig(store, "config show"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UnsupportedSettingsSchema);
             await Assert.That(errorOutput).Contains("unsupported settings schema version");
-            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath)).IsEqualTo(before);
+            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true)).IsEqualTo(before);
         }
         finally
         {
@@ -1202,7 +1202,7 @@ public class ConfigCommandTests
             SettingsStore store = CreateSettingsStore(tempDir);
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{"backends":[{"name":"work","baseUri":"https://api.example.com/v1","protocol":0}],"defaultBackend":"work","schemaVersion":2}""");
+                """{"backends":[{"name":"work","baseUri":"https://api.example.com/v1","protocol":0}],"defaultBackend":"work","schemaVersion":2}""").ConfigureAwait(true);
 
             // Fail the migration rewrite (see SettingsStoreTests): the load
             // fault must surface as the documented ConfigRestoreFailure, not
@@ -1211,7 +1211,7 @@ public class ConfigCommandTests
             Directory.CreateDirectory(store.SettingsFilePath + ".migrating");
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config show")));
+                Task.FromResult(InvokeConfig(store, "config show"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.ConfigRestoreFailure);
             await Assert.That(string.IsNullOrWhiteSpace(errorOutput)).IsFalse();
@@ -1245,14 +1245,14 @@ public class ConfigCommandTests
                   "defaultBackend": "default",
                   "schemaVersion": 1
                 }
-                """);
+                """).ConfigureAwait(true);
 
             int exitCode = InvokeConfig(store, "config show");
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(keyStore.StoreCallCount).IsEqualTo(1);
             await Assert.That(keyStore.Contains("harness-shifter-key:default")).IsTrue();
 
-            string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath);
+            string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
             string expectedStamp = $"\"schemaVersion\": {LauncherSettings.CurrentSchemaVersion}";
             await Assert.That(fileBytes.Contains(expectedStamp)).IsTrue();
             await Assert.That(fileBytes.Contains("harness-shifter-key:default")).IsTrue();
@@ -1274,14 +1274,14 @@ public class ConfigCommandTests
             store.Save(SettingsWithProviders());
 
             (int setExit, _) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config set defaultReasoningLevel high")));
+                Task.FromResult(InvokeConfig(store, "config set defaultReasoningLevel high"))).ConfigureAwait(true);
             (int getExit, string getOutput) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config get defaultReasoningLevel")));
+                Task.FromResult(InvokeConfig(store, "config get defaultReasoningLevel"))).ConfigureAwait(true);
 
             await Assert.That(setExit).IsEqualTo(0);
             await Assert.That(getExit).IsEqualTo(0);
             await Assert.That(getOutput).Contains("high");
-            await Assert.That((await store.LoadAsync()).DefaultReasoningLevel).IsEqualTo("high");
+            await Assert.That((await store.LoadAsync().ConfigureAwait(true)).DefaultReasoningLevel).IsEqualTo("high");
         }
         finally
         {
@@ -1299,11 +1299,11 @@ public class ConfigCommandTests
             store.Save(SettingsWithProviders("high"));
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config clear defaultReasoningLevel")));
+                Task.FromResult(InvokeConfig(store, "config clear defaultReasoningLevel"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("Default reasoning level cleared.");
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo(string.Empty);
             await Assert.That(saved.DefaultProvider).IsEqualTo("work");
             await Assert.That(saved.Providers[0].DefaultModel).IsEqualTo("gpt-4");
@@ -1327,7 +1327,7 @@ public class ConfigCommandTests
             int exitCode = InvokeConfig(store, "config clear defaultModel WORK");
 
             await Assert.That(exitCode).IsEqualTo(0);
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].DefaultModel).IsNull();
             await Assert.That(saved.Providers[1].DefaultModel).IsEqualTo("claude-sonnet-5");
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo("high");
@@ -1349,11 +1349,11 @@ public class ConfigCommandTests
             store.Save(SettingsWithProviders());
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config clear defaultModel")));
+                Task.FromResult(InvokeConfig(store, "config clear defaultModel"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("all providers");
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers.All(provider => provider.DefaultModel is null)).IsTrue();
             await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:work");
             await Assert.That(saved.DefaultProvider).IsEqualTo("work");
@@ -1375,7 +1375,7 @@ public class ConfigCommandTests
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeConfig(store, "config clear defaultModel nope")));
+                Task.FromResult(InvokeConfig(store, "config clear defaultModel nope"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UnknownProviderName);
             await Assert.That(errorOutput).Contains("unknown provider name 'nope'");
@@ -1404,7 +1404,7 @@ public class ConfigCommandTests
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
                 Task.FromResult(InvokeConfig(
-                    store, "config reset", keyStore, console, new FakeTerminalProbe())));
+                    store, "config reset", keyStore, console, new FakeTerminalProbe()))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(console.ChoiceCount).IsEqualTo(1);
@@ -1436,7 +1436,7 @@ public class ConfigCommandTests
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 Task.FromResult(InvokeConfig(
-                    store, "config reset", keyStore, console, new FakeTerminalProbe(false))));
+                    store, "config reset", keyStore, console, new FakeTerminalProbe(false)))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("config reset --yes");
@@ -1466,12 +1466,12 @@ public class ConfigCommandTests
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
                 Task.FromResult(InvokeConfig(
-                    store, "config reset --yes", keyStore, console, new FakeTerminalProbe(false))));
+                    store, "config reset --yes", keyStore, console, new FakeTerminalProbe(false)))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("Saved configuration reset.");
             await Assert.That(console.ChoiceCount).IsEqualTo(0);
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers).IsEmpty();
             await Assert.That(saved.DefaultProvider).IsEqualTo(string.Empty);
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo(string.Empty);
@@ -1504,7 +1504,7 @@ public class ConfigCommandTests
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(console.ChoiceCount).IsEqualTo(1);
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers).IsEmpty();
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo(string.Empty);
             await Assert.That(keyStore.DeleteCallCount).IsEqualTo(2);
@@ -1534,13 +1534,13 @@ public class ConfigCommandTests
                 await ConsoleErrorCapture.RunAsync(
                     () => ConsoleOutputCapture.RunAsync(() =>
                         Task.FromResult(InvokeConfig(
-                            store, "config reset --yes", keyStore, null, new FakeTerminalProbe()))));
+                            store, "config reset --yes", keyStore, null, new FakeTerminalProbe())))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.ConfigRestoreFailure);
             await Assert.That(errorOutput).Contains("Settings save failed");
             await Assert.That(errorOutput).Contains("may still reference credentials that were deleted");
             await Assert.That(output).DoesNotContain("Saved configuration reset.");
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers).IsNotEmpty();
             await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsFalse();
         }
@@ -1569,7 +1569,7 @@ public class ConfigCommandTests
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 Task.FromResult(InvokeConfig(
-                    store, "config reset --yes", keyStore, null, new FakeTerminalProbe())));
+                    store, "config reset --yes", keyStore, null, new FakeTerminalProbe()))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.ConfigRestoreFailure);
             await Assert.That(errorOutput).Contains("Settings save failed");
@@ -1599,13 +1599,13 @@ public class ConfigCommandTests
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 Task.FromResult(InvokeConfig(
-                    store, "config reset --yes", keyStore, null, new FakeTerminalProbe())));
+                    store, "config reset --yes", keyStore, null, new FakeTerminalProbe()))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.ConfigRestoreFailure);
             await Assert.That(string.IsNullOrWhiteSpace(errorOutput)).IsFalse();
             await Assert.That(errorOutput).Contains("reference 'harness-shifter-key:work'");
             await Assert.That(errorOutput).Contains("reference 'harness-shifter-key:other'");
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers).IsEmpty();
             await Assert.That(saved.DefaultProvider).IsEqualTo(string.Empty);
         }

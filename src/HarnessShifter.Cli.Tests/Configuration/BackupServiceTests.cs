@@ -11,12 +11,12 @@ public class BackupServiceTests
         try
         {
             string targetFile = Path.Combine(tempDir, "target.txt");
-            await File.WriteAllTextAsync(targetFile, "original content");
+            await File.WriteAllTextAsync(targetFile, "original content").ConfigureAwait(true);
 
             string backupDir = Path.Combine(tempDir, "backups");
             BackupService service = new BackupService(backupDir);
 
-            await service.BackupAsync(targetFile);
+            await service.BackupAsync(targetFile).ConfigureAwait(true);
 
             await Assert.That(service.CurrentLaunchBackups).Count().IsEqualTo(1);
             await Assert.That(service.CurrentLaunchBackups[0].TargetPath).IsEqualTo(targetFile);
@@ -42,19 +42,19 @@ public class BackupServiceTests
             string longDir = Path.Combine(tempDir, new string('a', 120), "settings");
             Directory.CreateDirectory(longDir);
             string targetFile = Path.Combine(longDir, "HarnessShifter-launcher.json");
-            await File.WriteAllTextAsync(targetFile, "legacy content");
+            await File.WriteAllTextAsync(targetFile, "legacy content").ConfigureAwait(true);
 
             string backupDir = Path.Combine(tempDir, "backups");
             BackupService service = new BackupService(backupDir);
 
-            await service.BackupAsync(targetFile);
+            await service.BackupAsync(targetFile).ConfigureAwait(true);
             await Assert.That(Directory.GetFiles(backupDir, "*.json")).Count().IsEqualTo(1);
 
-            await service.RestoreOnExitAsync(persistConfig: true);
+            await service.RestoreOnExitAsync(persistConfig: true).ConfigureAwait(true);
             await Assert.That(Directory.GetFiles(backupDir, "*.json")).IsEmpty();
 
             // The committed file is untouched by the commit itself.
-            await Assert.That(await File.ReadAllTextAsync(targetFile)).IsEqualTo("legacy content");
+            await Assert.That(await File.ReadAllTextAsync(targetFile).ConfigureAwait(true)).IsEqualTo("legacy content");
         }
         finally
         {
@@ -69,13 +69,13 @@ public class BackupServiceTests
         try
         {
             string targetFile = Path.Combine(tempDir, "target.txt");
-            await File.WriteAllTextAsync(targetFile, "content");
+            await File.WriteAllTextAsync(targetFile, "content").ConfigureAwait(true);
 
             string backupDir = Path.Combine(tempDir, "backups");
             BackupService service = new BackupService(backupDir);
 
-            await service.BackupAsync(targetFile);
-            await service.BackupAsync(targetFile);
+            await service.BackupAsync(targetFile).ConfigureAwait(true);
+            await service.BackupAsync(targetFile).ConfigureAwait(true);
 
             await Assert.That(service.CurrentLaunchBackups).Count().IsEqualTo(1);
         }
@@ -96,7 +96,7 @@ public class BackupServiceTests
             string backupDir = Path.Combine(tempDir, "backups");
             BackupService service = new BackupService(backupDir);
 
-            await service.BackupAsync(targetFile);
+            await service.BackupAsync(targetFile).ConfigureAwait(true);
 
             await Assert.That(service.CurrentLaunchBackups[0].OriginalBytes).IsNull();
         }
@@ -113,17 +113,17 @@ public class BackupServiceTests
         try
         {
             string targetFile = Path.Combine(tempDir, "target.txt");
-            await File.WriteAllTextAsync(targetFile, "hello");
+            await File.WriteAllTextAsync(targetFile, "hello").ConfigureAwait(true);
 
             string backupDir = Path.Combine(tempDir, "backups");
             BackupService service = new BackupService(backupDir);
 
-            await service.BackupAsync(targetFile);
+            await service.BackupAsync(targetFile).ConfigureAwait(true);
 
             string[] backupFiles = Directory.GetFiles(backupDir, "*.json");
             await Assert.That(backupFiles).Count().IsEqualTo(1);
 
-            string json = await File.ReadAllTextAsync(backupFiles[0]);
+            string json = await File.ReadAllTextAsync(backupFiles[0]).ConfigureAwait(true);
             BackupRecord? record = System.Text.Json.JsonSerializer.Deserialize<BackupRecord>(json);
             await Assert.That(record).IsNotNull();
             await Assert.That(record.TargetPath).IsEqualTo(targetFile);
@@ -141,17 +141,17 @@ public class BackupServiceTests
         try
         {
             string targetFile = Path.Combine(tempDir, "target.txt");
-            await File.WriteAllTextAsync(targetFile, "original");
+            await File.WriteAllTextAsync(targetFile, "original").ConfigureAwait(true);
 
             string backupDir = Path.Combine(tempDir, "backups");
             BackupService service = new BackupService(backupDir);
 
-            await service.BackupAsync(targetFile);
-            await File.WriteAllTextAsync(targetFile, "modified");
+            await service.BackupAsync(targetFile).ConfigureAwait(true);
+            await File.WriteAllTextAsync(targetFile, "modified").ConfigureAwait(true);
 
-            await service.RestoreOnExitAsync(persistConfig: false);
+            await service.RestoreOnExitAsync(persistConfig: false).ConfigureAwait(true);
 
-            string restored = await File.ReadAllTextAsync(targetFile);
+            string restored = await File.ReadAllTextAsync(targetFile).ConfigureAwait(true);
             await Assert.That(restored).IsEqualTo("original");
             await Assert.That(service.CurrentLaunchBackups).IsEmpty();
         }
@@ -168,13 +168,13 @@ public class BackupServiceTests
         try
         {
             string targetFile = Path.Combine(tempDir, "target.txt");
-            await File.WriteAllTextAsync(targetFile, "content");
+            await File.WriteAllTextAsync(targetFile, "content").ConfigureAwait(true);
 
             string backupDir = Path.Combine(tempDir, "backups");
             BackupService service = new BackupService(backupDir);
 
-            await service.BackupAsync(targetFile);
-            await service.RestoreOnExitAsync(persistConfig: false);
+            await service.BackupAsync(targetFile).ConfigureAwait(true);
+            await service.RestoreOnExitAsync(persistConfig: false).ConfigureAwait(true);
 
             string[] backupFiles = Directory.Exists(backupDir) ? Directory.GetFiles(backupDir, "*.json") : [];
             await Assert.That(backupFiles).IsEmpty();
@@ -192,7 +192,7 @@ public class BackupServiceTests
         try
         {
             string targetFile = Path.Combine(tempDir, "target.txt");
-            await File.WriteAllTextAsync(targetFile, "original");
+            await File.WriteAllTextAsync(targetFile, "original").ConfigureAwait(true);
 
             string backupDir = Path.Combine(tempDir, "backups");
             Directory.CreateDirectory(backupDir);
@@ -200,14 +200,14 @@ public class BackupServiceTests
             BackupRecord record = new BackupRecord(targetFile, System.Text.Encoding.UTF8.GetBytes("original"), Persisted: false);
             string backupPath = Path.Combine(backupDir, "test.json");
             string json = System.Text.Json.JsonSerializer.Serialize(record);
-            await File.WriteAllTextAsync(backupPath, json);
+            await File.WriteAllTextAsync(backupPath, json).ConfigureAwait(true);
 
-            await File.WriteAllTextAsync(targetFile, "corrupted");
+            await File.WriteAllTextAsync(targetFile, "corrupted").ConfigureAwait(true);
 
             BackupService service = new BackupService(backupDir);
-            await service.SelfHealAsync();
+            await service.SelfHealAsync().ConfigureAwait(true);
 
-            string restored = await File.ReadAllTextAsync(targetFile);
+            string restored = await File.ReadAllTextAsync(targetFile).ConfigureAwait(true);
             await Assert.That(restored).IsEqualTo("original");
             await Assert.That(File.Exists(backupPath)).IsFalse();
         }
@@ -224,7 +224,7 @@ public class BackupServiceTests
         try
         {
             string targetFile = Path.Combine(tempDir, "target.txt");
-            await File.WriteAllTextAsync(targetFile, "current");
+            await File.WriteAllTextAsync(targetFile, "current").ConfigureAwait(true);
 
             string backupDir = Path.Combine(tempDir, "backups");
             Directory.CreateDirectory(backupDir);
@@ -232,12 +232,12 @@ public class BackupServiceTests
             BackupRecord record = new BackupRecord(targetFile, System.Text.Encoding.UTF8.GetBytes("old"), Persisted: true);
             string backupPath = Path.Combine(backupDir, "test.json");
             string json = System.Text.Json.JsonSerializer.Serialize(record);
-            await File.WriteAllTextAsync(backupPath, json);
+            await File.WriteAllTextAsync(backupPath, json).ConfigureAwait(true);
 
             BackupService service = new BackupService(backupDir);
-            await service.SelfHealAsync();
+            await service.SelfHealAsync().ConfigureAwait(true);
 
-            string content = await File.ReadAllTextAsync(targetFile);
+            string content = await File.ReadAllTextAsync(targetFile).ConfigureAwait(true);
             await Assert.That(content).IsEqualTo("current");
             await Assert.That(File.Exists(backupPath)).IsTrue();
         }
@@ -261,12 +261,12 @@ public class BackupServiceTests
             BackupRecord record = new BackupRecord(targetFile, System.Text.Encoding.UTF8.GetBytes("was here"), Persisted: false);
             string backupPath = Path.Combine(backupDir, "test.json");
             string json = System.Text.Json.JsonSerializer.Serialize(record);
-            await File.WriteAllTextAsync(backupPath, json);
+            await File.WriteAllTextAsync(backupPath, json).ConfigureAwait(true);
 
             BackupService service = new BackupService(backupDir);
-            await service.SelfHealAsync();
+            await service.SelfHealAsync().ConfigureAwait(true);
 
-            string restored = await File.ReadAllTextAsync(targetFile);
+            string restored = await File.ReadAllTextAsync(targetFile).ConfigureAwait(true);
             await Assert.That(restored).IsEqualTo("was here");
         }
         finally

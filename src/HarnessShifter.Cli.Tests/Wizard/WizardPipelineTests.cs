@@ -55,7 +55,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("openai-chat");
             console.EnqueueText("https://api.example.com/v1");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.AgentCommandName).IsEqualTo("AvailableAgent");
@@ -85,7 +85,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("openai-chat");
             console.EnqueueText("https://api.example.com/v1");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.AgentCommandName).IsEqualTo("AvailableAgent");
@@ -117,7 +117,7 @@ public class WizardPipelineTests
             IHarnessAdapter second = WizardTestHelper.CreateTestAdapter("AgentB", availability: AvailabilityResult.Absent);
             WizardPipeline pipeline = new WizardPipeline(console, [first, second], store, keyStore);
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNull();
             await Assert.That(console.Prompts).IsEmpty();
@@ -149,7 +149,7 @@ public class WizardPipelineTests
                 "AgentB", availability: AvailabilityResult.Unknown("probe blew up"));
             WizardPipeline pipeline = new WizardPipeline(console, [first, second], store, keyStore);
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNull();
             await Assert.That(console.Prompts).IsEmpty();
@@ -199,7 +199,7 @@ public class WizardPipelineTests
                 "AgentB", availability: AvailabilityResult.Unknown("probe blew up"));
             WizardPipeline pipeline = new WizardPipeline(console, [absent, checkFailed], store, keyStore);
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNull();
             await Assert.That(console.Prompts).IsEmpty();
@@ -240,7 +240,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("openai-chat");
             console.EnqueueText("https://api.example.com/v1");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.AgentCommandName).IsEqualTo("AvailableAgent");
@@ -273,7 +273,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("openai-chat");
             console.EnqueueText("https://api.example.com/v1");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.AgentCommandName).IsEqualTo("AvailableAgent");
@@ -316,7 +316,7 @@ public class WizardPipelineTests
                 supportedProtocols: new HashSet<ProtocolKind> { ProtocolKind.Anthropic });
             WizardPipeline pipeline = new WizardPipeline(console, [openAiOnly, anthropicCapable], store, keyStore);
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNull();
             await Assert.That(console.Prompts).IsEmpty();
@@ -352,7 +352,7 @@ public class WizardPipelineTests
                 supportedProtocols: new HashSet<ProtocolKind> { ProtocolKind.Anthropic });
             WizardPipeline pipeline = new WizardPipeline(console, [openAiOnly, anthropicCapable], store, keyStore);
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNull();
             await Assert.That(console.Prompts).IsEmpty();
@@ -407,7 +407,7 @@ public class WizardPipelineTests
             WizardPipeline pipeline = new WizardPipeline(
                 console, [openAiOnly, absent, uncheckedCapable], store, keyStore);
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNull();
             await Assert.That(console.Prompts).IsEmpty();
@@ -450,7 +450,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("TestAgent");
             console.EnqueueText("https://saved.example.com/v1");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Endpoint).IsEqualTo("https://saved.example.com/v1");
@@ -482,7 +482,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("anthropic");
             console.EnqueueText("https://new.example.com/v1");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Endpoint).IsEqualTo("https://new.example.com/v1");
@@ -516,7 +516,7 @@ public class WizardPipelineTests
             console.EnqueueText("");
             console.EnqueueText("https://api.example.com/v1");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Endpoint).IsEqualTo("https://api.example.com/v1");
@@ -549,7 +549,7 @@ public class WizardPipelineTests
             console.EnqueueText("api.example.com/v1");
             console.EnqueueText("https://api.example.com/v1");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Endpoint).IsEqualTo("https://api.example.com/v1");
@@ -583,7 +583,7 @@ public class WizardPipelineTests
             console.EnqueueText("http://");
             console.EnqueueText("https://api.example.com/v1");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Endpoint).IsEqualTo("https://api.example.com/v1");
@@ -633,7 +633,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("openai-chat");
             console.EnqueueText("https://new.example.com/v1");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Endpoint).IsEqualTo("https://new.example.com/v1");
@@ -662,7 +662,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("TestAgent");
             console.EnqueueText("my-api-key");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ApiKey).IsEqualTo("my-api-key");
@@ -688,7 +688,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("TestAgent");
             console.EnqueueText("https://api.example.com/v1");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ApiKey).IsEqualTo("saved-key");
@@ -713,7 +713,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("TestAgent");
             console.EnqueueText("https://api.example.com/v1");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNull();
             await Assert.That(console.ErrorMessages).IsNotEmpty();
@@ -742,9 +742,9 @@ public class WizardPipelineTests
             console.EnqueueChoice("openai-chat");
             console.EnqueueText("https://api.example.com/v1");
 
-            WizardResult? _ = await pipeline.RunAsync();
+            WizardResult? _ = await pipeline.RunAsync().ConfigureAwait(true);
             
-            LauncherSettings savedSettings = await store.LoadAsync();
+            LauncherSettings savedSettings = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(savedSettings.Providers).IsEmpty();
             await Assert.That(savedSettings.DefaultProvider).IsEmpty();
         }
@@ -765,9 +765,9 @@ public class WizardPipelineTests
             WizardPipeline pipeline = new WizardPipeline(console, [adapter], store, keyStore);
 
             using CancellationTokenSource cts = new CancellationTokenSource();
-            await cts.CancelAsync();
+            await cts.CancelAsync().ConfigureAwait(true);
 
-            WizardResult? result = await pipeline.RunAsync(cts.Token);
+            WizardResult? result = await pipeline.RunAsync(cts.Token).ConfigureAwait(true);
 
             await Assert.That(result).IsNull();
         }
@@ -785,7 +785,7 @@ public class WizardPipelineTests
         {
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{ "backends": [], "defaultBackend": "", "schemaVersion": 4 }""");
+                """{ "backends": [], "defaultBackend": "", "schemaVersion": 4 }""").ConfigureAwait(true);
 
             TestConsole console = new TestConsole();
             IHarnessAdapter adapter = WizardTestHelper.CreateTestAdapter();
@@ -794,7 +794,7 @@ public class WizardPipelineTests
             Exception? caught = null;
             try
             {
-                await pipeline.RunAsync();
+                await pipeline.RunAsync().ConfigureAwait(true);
             }
             catch (UnsupportedSettingsSchemaException ex)
             {
@@ -825,7 +825,7 @@ public class WizardPipelineTests
             console.EnqueueText("https://api.example.com/v1");
             console.EnqueueText("typed-key");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Model).IsEqualTo("saved-model");
@@ -850,7 +850,7 @@ public class WizardPipelineTests
             IHarnessAdapter adapter = WizardTestHelper.CreateTestAdapter();
             WizardPipeline pipeline = new WizardPipeline(console, [adapter], store, keyStore);
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNull();
             await Assert.That(console.Prompts).IsEmpty();
@@ -874,7 +874,7 @@ public class WizardPipelineTests
             IHarnessAdapter adapter = WizardTestHelper.CreateTestAdapter();
             WizardPipeline pipeline = new WizardPipeline(console, [adapter], store, keyStore);
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNull();
             await Assert.That(console.Prompts).IsEmpty();
@@ -924,7 +924,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("AnthropicCapable");
             console.EnqueueText("anthropic-key");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.AgentCommandName).IsEqualTo("AnthropicCapable");
@@ -999,7 +999,7 @@ public class WizardPipelineTests
             console.EnqueueText("https://api.example.com/v1");
             console.EnqueueText("key-1");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(
@@ -1041,7 +1041,7 @@ public class WizardPipelineTests
             console.EnqueueText("typed-key");
             console.EnqueueChoice("[skip]");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.AgentCommandName).IsEqualTo("AnthropicCapable");
@@ -1090,7 +1090,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("AnthropicCapable");
             console.EnqueueText("first-run-key");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.AgentCommandName).IsEqualTo("AnthropicCapable");
@@ -1137,7 +1137,7 @@ public class WizardPipelineTests
                 });
             WizardPipeline pipeline = new WizardPipeline(console, [openAiOnly], store, keyStore);
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNull();
             await Assert.That(console.Prompts).IsEmpty();
@@ -1165,7 +1165,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("TestAgent");
             console.EnqueueText("ordered-key");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(console.Prompts.Count).IsEqualTo(5);
@@ -1207,9 +1207,9 @@ public class WizardPipelineTests
             console.EnqueueChoice("AnthropicCapable");
             console.EnqueueText("https://api.anthropic.example.com/v1");
 
-            LauncherSettings before = await store.LoadAsync();
-            WizardResult? result = await pipeline.RunAsync();
-            LauncherSettings after = await store.LoadAsync();
+            LauncherSettings before = await store.LoadAsync().ConfigureAwait(true);
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
+            LauncherSettings after = await store.LoadAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(
@@ -1239,7 +1239,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("RequiredAgent");
             console.EnqueueText("required-model");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Model).IsEqualTo("required-model");
@@ -1271,7 +1271,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("default");
             console.EnqueueChoice("[skip]");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Model).IsNull();
@@ -1302,7 +1302,7 @@ public class WizardPipelineTests
             console.EnqueueText(string.Empty);
             console.EnqueueText("https://api.example.com/v1");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             const string hint = "OpenAI-style endpoints include /v1, e.g. https://api.example.com/v1";
 
@@ -1338,7 +1338,7 @@ public class WizardPipelineTests
             console.EnqueueText("api.example.com/v1");
             console.EnqueueText("https://api.example.com");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             const string hint = "Anthropic-style base URLs omit /v1 (the harness appends it), e.g. https://api.example.com";
 
@@ -1376,7 +1376,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("TestAgent");
             console.EnqueueChoice("default");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Endpoint).IsEqualTo("https://host/v1?next=/");
@@ -1433,7 +1433,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("gpt-4");
             console.EnqueueChoice("openai-responses");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.AgentCommandName).IsEqualTo("ResponsesCapable");
@@ -1499,7 +1499,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("gpt-4");
             console.EnqueueChoice("openai-responses");
 
-            WizardOutcome outcome = await pipeline.RunAsync();
+            WizardOutcome outcome = await pipeline.RunAsync().ConfigureAwait(true);
 
             WizardAborted? aborted = outcome as WizardAborted;
             await Assert.That(aborted).IsNotNull();
@@ -1565,7 +1565,7 @@ public class WizardPipelineTests
             console.EnqueueText("gpt-4o");
 
             string before = Convert.ToBase64String(File.ReadAllBytes(store.SettingsFilePath));
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
             string after = Convert.ToBase64String(File.ReadAllBytes(store.SettingsFilePath));
 
             await Assert.That(result).IsNotNull();
@@ -1630,7 +1630,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("default");
             console.EnqueueText("gpt-4o [beta]");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Model).IsEqualTo("gpt-4o [beta]");
@@ -1668,7 +1668,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("default");
             console.EnqueueText("claude-x");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.Protocol).IsEqualTo(ProtocolKind.Anthropic);
@@ -1704,7 +1704,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("default");
             console.EnqueueText("claude-x");
 
-            WizardOutcome outcome = await pipeline.RunAsync();
+            WizardOutcome outcome = await pipeline.RunAsync().ConfigureAwait(true);
 
             WizardAborted? aborted = outcome as WizardAborted;
             await Assert.That(aborted).IsNotNull();
@@ -1746,7 +1746,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("default");
             console.EnqueueText("claude-x");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.AgentCommandName).IsEqualTo("AnthropicCapable");
@@ -1839,7 +1839,7 @@ public class WizardPipelineTests
             console.EnqueueChoice("OpenAiOnly");
             console.EnqueueChoice("[skip]");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.AgentCommandName).IsEqualTo("AnthropicCapable");

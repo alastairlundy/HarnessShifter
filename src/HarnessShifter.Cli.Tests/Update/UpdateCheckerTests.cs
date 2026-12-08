@@ -45,7 +45,7 @@ public class UpdateCheckerTests
             StubHttpMessageHandler handler = new("""{"tag_name":"v0.2.0"}""");
             UpdateChecker checker = CreateChecker(handler, new FakeTimeProvider(Baseline), dir);
 
-            UpdateCheckResult result = await checker.CheckAsync(force: false);
+            UpdateCheckResult result = await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(result.Outcome).IsEqualTo(UpdateCheckOutcome.UpdateAvailable);
             await Assert.That(result.LatestVersion).IsEqualTo("v0.2.0");
@@ -65,7 +65,7 @@ public class UpdateCheckerTests
             StubHttpMessageHandler handler = new("""{"tag_name":"0.1.0"}""");
             UpdateChecker checker = CreateChecker(handler, new FakeTimeProvider(Baseline), dir);
 
-            UpdateCheckResult result = await checker.CheckAsync(force: false);
+            UpdateCheckResult result = await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(result.Outcome).IsEqualTo(UpdateCheckOutcome.UpToDate);
         }
@@ -86,7 +86,7 @@ public class UpdateCheckerTests
                 failure: new HttpRequestException("connection refused"));
             UpdateChecker checker = CreateChecker(handler, new FakeTimeProvider(Baseline), dir);
 
-            UpdateCheckResult result = await checker.CheckAsync(force: false);
+            UpdateCheckResult result = await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(result.Outcome).IsEqualTo(UpdateCheckOutcome.CheckFailed);
             await Assert.That(result.FailureDetail).IsNotNull();
@@ -110,7 +110,7 @@ public class UpdateCheckerTests
                 failure: new TaskCanceledException());
             UpdateChecker checker = CreateChecker(handler, new FakeTimeProvider(Baseline), dir);
 
-            UpdateCheckResult result = await checker.CheckAsync(force: false);
+            UpdateCheckResult result = await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(result.Outcome).IsEqualTo(UpdateCheckOutcome.CheckFailed);
             await Assert.That(result.FailureDetail).Contains("timed out");
@@ -145,9 +145,9 @@ public class UpdateCheckerTests
             // longer than 30 seconds - the deadline ends a hung endpoint
             // instead of using the HTTP client's 100-second default or
             // hanging forever.
-            await Assert.That(async () => { await check; }).CompletesWithin(TimeSpan.FromSeconds(30));
+            await Assert.That(async () => { await check.ConfigureAwait(true); }).CompletesWithin(TimeSpan.FromSeconds(30));
 
-            UpdateCheckResult result = await check;
+            UpdateCheckResult result = await check.ConfigureAwait(true);
 
             await Assert.That(result.Outcome).IsEqualTo(UpdateCheckOutcome.CheckFailed);
             await Assert.That(result.FailureDetail).Contains("timed out");
@@ -178,11 +178,11 @@ public class UpdateCheckerTests
             UpdateChecker checker = CreateChecker(handler, new FakeTimeProvider(Baseline), dir);
 
             using CancellationTokenSource cancelled = new();
-            await cancelled.CancelAsync();
+            await cancelled.CancelAsync().ConfigureAwait(true);
 
             // Cancellation is not a check outcome: it escapes CheckAsync
             // rather than folding into CheckFailed.
-            await Assert.That(async () => await checker.CheckAsync(force: false, cancelled.Token))
+            await Assert.That(async () => await checker.CheckAsync(force: false, cancelled.Token).ConfigureAwait(true))
                 .Throws<OperationCanceledException>();
         }
         finally
@@ -200,7 +200,7 @@ public class UpdateCheckerTests
             StubHttpMessageHandler handler = new("this is not json");
             UpdateChecker checker = CreateChecker(handler, new FakeTimeProvider(Baseline), dir);
 
-            UpdateCheckResult result = await checker.CheckAsync(force: false);
+            UpdateCheckResult result = await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(result.Outcome).IsEqualTo(UpdateCheckOutcome.CheckFailed);
         }
@@ -219,7 +219,7 @@ public class UpdateCheckerTests
             StubHttpMessageHandler handler = new("""{"name":"no tag here"}""");
             UpdateChecker checker = CreateChecker(handler, new FakeTimeProvider(Baseline), dir);
 
-            UpdateCheckResult result = await checker.CheckAsync(force: false);
+            UpdateCheckResult result = await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(result.Outcome).IsEqualTo(UpdateCheckOutcome.CheckFailed);
         }
@@ -238,7 +238,7 @@ public class UpdateCheckerTests
             StubHttpMessageHandler handler = new("""{"tag_name":"next-release"}""");
             UpdateChecker checker = CreateChecker(handler, new FakeTimeProvider(Baseline), dir);
 
-            UpdateCheckResult result = await checker.CheckAsync(force: false);
+            UpdateCheckResult result = await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(result.Outcome).IsEqualTo(UpdateCheckOutcome.CheckFailed);
         }
@@ -257,7 +257,7 @@ public class UpdateCheckerTests
             StubHttpMessageHandler handler = new(null, HttpStatusCode.ServiceUnavailable);
             UpdateChecker checker = CreateChecker(handler, new FakeTimeProvider(Baseline), dir);
 
-            UpdateCheckResult result = await checker.CheckAsync(force: false);
+            UpdateCheckResult result = await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(result.Outcome).IsEqualTo(UpdateCheckOutcome.CheckFailed);
         }
@@ -280,7 +280,7 @@ public class UpdateCheckerTests
                 dir,
                 currentVersion: "not-a-version");
 
-            UpdateCheckResult result = await checker.CheckAsync(force: false);
+            UpdateCheckResult result = await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(result.Outcome).IsEqualTo(UpdateCheckOutcome.CheckFailed);
         }
@@ -299,7 +299,7 @@ public class UpdateCheckerTests
             StubHttpMessageHandler handler = new("""{"tag_name":"v0.1.0"}""");
             UpdateChecker checker = CreateChecker(handler, new FakeTimeProvider(Baseline), dir);
 
-            await checker.CheckAsync(force: false);
+            await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(handler.CallCount).IsEqualTo(1);
             await Assert.That(handler.LastRequest).IsNotNull();
@@ -327,7 +327,7 @@ public class UpdateCheckerTests
             StubHttpMessageHandler handler = new("""{"tag_name":"v0.1.0"}""");
             UpdateChecker checker = CreateChecker(handler, new FakeTimeProvider(Baseline), dir);
 
-            await checker.CheckAsync(force: false);
+            await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(store.ReadLastCheck()).IsEqualTo(Baseline);
         }
@@ -347,11 +347,11 @@ public class UpdateCheckerTests
             FakeTimeProvider clock = new(Baseline);
             UpdateChecker checker = CreateChecker(handler, clock, dir);
 
-            await checker.CheckAsync(force: false);
+            await checker.CheckAsync(force: false).ConfigureAwait(true);
             await Assert.That(handler.CallCount).IsEqualTo(1);
 
             clock.Advance(TimeSpan.FromSeconds(1));
-            UpdateCheckResult second = await checker.CheckAsync(force: false);
+            UpdateCheckResult second = await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(second.Outcome).IsEqualTo(UpdateCheckOutcome.CooldownActive);
             await Assert.That(second.CooldownRemaining).IsEqualTo(TimeSpan.FromSeconds(599));
@@ -373,10 +373,10 @@ public class UpdateCheckerTests
             FakeTimeProvider clock = new(Baseline);
             UpdateChecker checker = CreateChecker(handler, clock, dir);
 
-            await checker.CheckAsync(force: false);
+            await checker.CheckAsync(force: false).ConfigureAwait(true);
             clock.Advance(UpdateChecker.CooldownWindow);
 
-            UpdateCheckResult afterWindow = await checker.CheckAsync(force: false);
+            UpdateCheckResult afterWindow = await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(afterWindow.Outcome).IsEqualTo(UpdateCheckOutcome.UpToDate);
             await Assert.That(handler.CallCount).IsEqualTo(2);
@@ -397,10 +397,10 @@ public class UpdateCheckerTests
             FakeTimeProvider clock = new(Baseline);
             UpdateChecker checker = CreateChecker(handler, clock, dir);
 
-            await checker.CheckAsync(force: false);
+            await checker.CheckAsync(force: false).ConfigureAwait(true);
             clock.Advance(TimeSpan.FromSeconds(1));
 
-            UpdateCheckResult forced = await checker.CheckAsync(force: true);
+            UpdateCheckResult forced = await checker.CheckAsync(force: true).ConfigureAwait(true);
 
             await Assert.That(forced.Outcome).IsNotEqualTo(UpdateCheckOutcome.CooldownActive);
             await Assert.That(handler.CallCount).IsEqualTo(2);
@@ -426,12 +426,12 @@ public class UpdateCheckerTests
             FakeTimeProvider clock = new(Baseline);
             UpdateChecker checker = CreateChecker(handler, clock, dir);
 
-            UpdateCheckResult failed = await checker.CheckAsync(force: false);
+            UpdateCheckResult failed = await checker.CheckAsync(force: false).ConfigureAwait(true);
             await Assert.That(failed.Outcome).IsEqualTo(UpdateCheckOutcome.CheckFailed);
             await Assert.That(store.ReadLastCheck()).IsEqualTo(Baseline);
 
             clock.Advance(TimeSpan.FromSeconds(1));
-            UpdateCheckResult retry = await checker.CheckAsync(force: false);
+            UpdateCheckResult retry = await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(retry.Outcome).IsEqualTo(UpdateCheckOutcome.CooldownActive);
             await Assert.That(handler.CallCount).IsEqualTo(1);
@@ -452,7 +452,7 @@ public class UpdateCheckerTests
             StubHttpMessageHandler handler = new("""{"tag_name":"v0.1.0"}""");
             UpdateChecker checker = CreateChecker(handler, new FakeTimeProvider(Baseline), dir);
 
-            UpdateCheckResult result = await checker.CheckAsync(force: false);
+            UpdateCheckResult result = await checker.CheckAsync(force: false).ConfigureAwait(true);
 
             await Assert.That(result.Outcome).IsEqualTo(UpdateCheckOutcome.UpToDate);
             await Assert.That(handler.CallCount).IsEqualTo(1);

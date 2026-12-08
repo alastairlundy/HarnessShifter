@@ -38,7 +38,7 @@ public class ModelStepTests
         ModelStep step = new ModelStep(console, CreateCatalogFetcher(catalog), backend);
         console.EnqueueChoice("[skip]");
 
-        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: null);
+        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: null).ConfigureAwait(true);
 
         await Assert.That(selection.Model).IsNull();
     }
@@ -57,7 +57,7 @@ public class ModelStepTests
         ModelStep step = new ModelStep(console, CreateCatalogFetcher(catalog), backend);
         console.EnqueueChoice("gpt-4");
 
-        ModelSelection selection = await step.RunAsync(requiresModel: true, savedDefaultModel: null);
+        ModelSelection selection = await step.RunAsync(requiresModel: true, savedDefaultModel: null).ConfigureAwait(true);
 
         await Assert.That(selection.Model).IsEqualTo("gpt-4");
     }
@@ -76,7 +76,7 @@ public class ModelStepTests
         ModelStep step = new ModelStep(console, CreateCatalogFetcher(catalog), backend);
         console.EnqueueChoice("gpt-4");
 
-        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: "gpt-4");
+        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: "gpt-4").ConfigureAwait(true);
 
         await Assert.That(selection.Model).IsEqualTo("gpt-4");
     }
@@ -89,7 +89,7 @@ public class ModelStepTests
 
         ModelStep step = new ModelStep(console, fetchModels: null, backend);
 
-        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: "saved-model");
+        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: "saved-model").ConfigureAwait(true);
 
         await Assert.That(selection.Model).IsEqualTo("saved-model");
         await Assert.That(console.WrittenMessages.Count).IsGreaterThan(0);
@@ -104,7 +104,7 @@ public class ModelStepTests
         ModelStep step = new ModelStep(console, fetchModels: null, backend);
         console.EnqueueText("manual-model");
 
-        ModelSelection selection = await step.RunAsync(requiresModel: true, savedDefaultModel: null);
+        ModelSelection selection = await step.RunAsync(requiresModel: true, savedDefaultModel: null).ConfigureAwait(true);
 
         await Assert.That(selection.Model).IsEqualTo("manual-model");
     }
@@ -118,7 +118,7 @@ public class ModelStepTests
         ModelStep step = new ModelStep(console, fetchModels: null, backend);
         console.EnqueueChoice("[skip]");
 
-        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: null);
+        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: null).ConfigureAwait(true);
 
         await Assert.That(selection.Model).IsNull();
     }
@@ -133,7 +133,7 @@ public class ModelStepTests
         console.EnqueueChoice("[manual]");
         console.EnqueueText("my-custom-model");
 
-        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: null);
+        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: null).ConfigureAwait(true);
 
         await Assert.That(selection.Model).IsEqualTo("my-custom-model");
     }
@@ -147,7 +147,7 @@ public class ModelStepTests
         ModelStep step = new ModelStep(console, fetchModels: null, backend);
         console.EnqueueChoice("[skip]");
 
-        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: null);
+        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: null).ConfigureAwait(true);
 
         await Assert.That(selection.Model).IsNull();
     }
@@ -163,7 +163,7 @@ public class ModelStepTests
         ModelStep step = new ModelStep(console, failingFetcher, backend);
         console.EnqueueChoice("[skip]");
 
-        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: null);
+        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: null).ConfigureAwait(true);
 
         await Assert.That(selection.Model).IsNull();
         await Assert.That(console.ErrorMessages).IsNotEmpty();
@@ -187,7 +187,7 @@ public class ModelStepTests
         ModelStep step = new ModelStep(console, fetcher, backend);
         console.EnqueueChoice("claude-sonnet-5");
 
-        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: null);
+        ModelSelection selection = await step.RunAsync(requiresModel: false, savedDefaultModel: null).ConfigureAwait(true);
 
         await Assert.That(callCount).IsEqualTo(1);
         await Assert.That(observedProtocol).IsEqualTo(ProtocolKind.Anthropic);
@@ -216,7 +216,7 @@ public class ModelStepTests
         _ = await step.RunAsync(
             requiresModel: false,
             savedDefaultModel: null,
-            harnessProtocols: new HashSet<ProtocolKind> { ProtocolKind.Anthropic });
+            harnessProtocols: new HashSet<ProtocolKind> { ProtocolKind.Anthropic }).ConfigureAwait(true);
 
         PromptLogEntry prompt = console.Prompts[0];
 
@@ -255,7 +255,7 @@ public class ModelStepTests
         _ = await step.RunAsync(
             requiresModel: false,
             savedDefaultModel: null,
-            harnessProtocols: new HashSet<ProtocolKind> { ProtocolKind.OpenAiChat });
+            harnessProtocols: new HashSet<ProtocolKind> { ProtocolKind.OpenAiChat }).ConfigureAwait(true);
 
         PromptLogEntry prompt = console.Prompts[0];
 

@@ -151,7 +151,7 @@ public class HandoffEndToEndTests
                 Catalog(("openai", ["gpt-4o"])));
 
             (LaunchOutcome outcome, _) = await ConsoleOutputCapture.RunAsync(
-                () => flow.ExecuteAsync(Request("gpt-4o", cleanEnv: true)));
+                () => flow.ExecuteAsync(Request("gpt-4o", cleanEnv: true))).ConfigureAwait(true);
 
             await Assert.That(outcome is LaunchCompleted).IsTrue();
             ChildDump dump = ChildDump.Read(dumpPath);
@@ -199,7 +199,7 @@ public class HandoffEndToEndTests
             (LaunchFlow flow, tempDir, string dumpPath) = CreateFlow(
                 Catalog(("openai", ["gpt-4o"])));
 
-            LaunchOutcome outcome = await flow.ExecuteAsync(Request("gpt-4o"));
+            LaunchOutcome outcome = await flow.ExecuteAsync(Request("gpt-4o")).ConfigureAwait(true);
 
             await Assert.That(outcome is LaunchCompleted).IsTrue();
             ChildDump dump = ChildDump.Read(dumpPath);
@@ -230,7 +230,7 @@ public class HandoffEndToEndTests
             Catalog(("openai", ["gpt-4o"])));
         try
         {
-            LaunchOutcome outcome = await flow.ExecuteAsync(Request("gpt-4o"));
+            LaunchOutcome outcome = await flow.ExecuteAsync(Request("gpt-4o")).ConfigureAwait(true);
 
             await Assert.That(outcome is LaunchCompleted).IsTrue();
             ChildDump dump = ChildDump.Read(dumpPath);
@@ -253,7 +253,7 @@ public class HandoffEndToEndTests
         try
         {
             (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(
-                () => flow.ExecuteAsync(Request("local-model")));
+                () => flow.ExecuteAsync(Request("local-model"))).ConfigureAwait(true);
 
             await Assert.That(outcome is LaunchCompleted).IsTrue();
             await Assert.That(error).Contains("not in the models.dev catalog");

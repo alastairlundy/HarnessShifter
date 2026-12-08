@@ -119,7 +119,7 @@ public class LaunchFlowQualificationTests
         (LaunchFlow flow, string tempDir, QualifyingAdapter adapter) =
             CreateFlow(catalog, picker);
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("gpt-4o"));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("gpt-4o")).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(ModelOf(adapter.LastLaunch!.Launch)).IsEqualTo("openai/gpt-4o");
@@ -129,7 +129,7 @@ public class LaunchFlowQualificationTests
         // catalog layer both match on next launch.
         SettingsStore settingsStore = new(
             Path.Combine(tempDir, "settings"), new FakeSecureKeyStore());
-        LauncherSettings saved = await settingsStore.LoadAsync();
+        LauncherSettings saved = await settingsStore.LoadAsync().ConfigureAwait(true);
         await Assert.That(saved.Providers[0].DefaultModel).IsEqualTo("gpt-4o");
 
         // The lookup runs for a bare name: the fetch saves its snapshot
@@ -154,7 +154,7 @@ public class LaunchFlowQualificationTests
             CreateFlow(catalog, picker);
 
         LaunchOutcome outcome = await flow.ExecuteAsync(
-            Request("vendor/model-x", nonInteractive: true));
+            Request("vendor/model-x", nonInteractive: true)).ConfigureAwait(true);
 
         LaunchRefused refusal = (LaunchRefused)outcome;
         await Assert.That(refusal.Kind).IsEqualTo(LaunchRefusalKind.AmbiguousModel);
@@ -175,7 +175,7 @@ public class LaunchFlowQualificationTests
         ScriptedModelChoicePrompt picker = new();
         (LaunchFlow flow, _, QualifyingAdapter adapter) = CreateFlow(catalog, picker);
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("openai/gpt-4o"));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("openai/gpt-4o")).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(ModelOf(adapter.LastLaunch!.Launch)).IsEqualTo("openai/gpt-4o");
@@ -190,7 +190,7 @@ public class LaunchFlowQualificationTests
         (LaunchFlow flow, _, QualifyingAdapter adapter) = CreateFlow(catalog, picker);
 
         (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(
-            () => flow.ExecuteAsync(Request("local-model")));
+            () => flow.ExecuteAsync(Request("local-model"))).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(ModelOf(adapter.LastLaunch!.Launch)).IsEqualTo("local-model");
@@ -209,7 +209,7 @@ public class LaunchFlowQualificationTests
         ScriptedModelChoicePrompt picker = new("anthropic/gpt-4o");
         (LaunchFlow flow, _, QualifyingAdapter adapter) = CreateFlow(catalog, picker);
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("gpt-4o"));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("gpt-4o")).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(picker.CallCount).IsEqualTo(1);
@@ -229,7 +229,7 @@ public class LaunchFlowQualificationTests
         (LaunchFlow flow, _, QualifyingAdapter adapter) =
             CreateFlow(catalog, picker, terminalProbe: new FakeTerminalProbe());
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("gpt-4o", nonInteractive: true));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("gpt-4o", nonInteractive: true)).ConfigureAwait(true);
 
         LaunchRefused refusal = (LaunchRefused)outcome;
         await Assert.That(refusal.Kind).IsEqualTo(LaunchRefusalKind.AmbiguousModel);
@@ -255,7 +255,7 @@ public class LaunchFlowQualificationTests
         (LaunchFlow flow, _, QualifyingAdapter adapter) =
             CreateFlow(catalog, picker, terminalProbe: new FakeTerminalProbe(false));
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("gpt-4o", print: true));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("gpt-4o", print: true)).ConfigureAwait(true);
 
         LaunchRefused refusal = (LaunchRefused)outcome;
         await Assert.That(refusal.Kind).IsEqualTo(LaunchRefusalKind.AmbiguousModel);
@@ -276,7 +276,7 @@ public class LaunchFlowQualificationTests
         (LaunchFlow flow, _, QualifyingAdapter plain) =
             CreateFlow(catalog, picker, capability: false);
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("gpt-4o"));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("gpt-4o")).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(ModelOf(plain.LastLaunch!.Launch)).IsEqualTo("gpt-4o");
@@ -302,7 +302,7 @@ public class LaunchFlowQualificationTests
         (LaunchFlow flow, _, QualifyingAdapter adapter) =
             CreateFlow(catalog, picker, listedModels: [listed]);
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("unlisted-model"));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("unlisted-model")).ConfigureAwait(true);
 
         LaunchRefused refusal = (LaunchRefused)outcome;
         await Assert.That(refusal.Kind).IsEqualTo(LaunchRefusalKind.UnlistedModel);
@@ -332,7 +332,7 @@ public class LaunchFlowQualificationTests
         (LaunchFlow flow, _, QualifyingAdapter adapter) =
             CreateFlow(catalog, picker, listedModels: [listed]);
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("anthropic/gpt-4o"));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("anthropic/gpt-4o")).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(ModelOf(adapter.LastLaunch!.Launch)).IsEqualTo("anthropic/gpt-4o");

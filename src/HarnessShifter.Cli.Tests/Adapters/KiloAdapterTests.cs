@@ -81,14 +81,14 @@ public class KiloAdapterTests
     public async Task IsAvailable_returns_found_when_on_path()
     {
         KiloAdapter adapter = new KiloAdapter((_, _) => Task.FromResult(AvailabilityResult.Found));
-        await Assert.That(await adapter.IsAvailableAsync()).IsEqualTo(AvailabilityResult.Found);
+        await Assert.That(await adapter.IsAvailableAsync().ConfigureAwait(true)).IsEqualTo(AvailabilityResult.Found);
     }
 
     [Test]
     public async Task IsAvailable_returns_absent_when_not_on_path()
     {
         KiloAdapter adapter = new KiloAdapter((_, _) => Task.FromResult(AvailabilityResult.Absent));
-        await Assert.That(await adapter.IsAvailableAsync()).IsEqualTo(AvailabilityResult.Absent);
+        await Assert.That(await adapter.IsAvailableAsync().ConfigureAwait(true)).IsEqualTo(AvailabilityResult.Absent);
     }
 
     [Test]
@@ -97,7 +97,7 @@ public class KiloAdapterTests
         KiloAdapter adapter = new KiloAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.TargetFilePath).IsEqualTo("kilo");
         await Assert.That(plan.Process.EnvironmentVariables).ContainsKey("OPENAI_BASE_URL");
@@ -110,7 +110,7 @@ public class KiloAdapterTests
         KiloAdapter adapter = new KiloAdapter();
         ResolvedLaunch request = CreateRequest(ProtocolKind.Anthropic);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables).ContainsKey("ANTHROPIC_BASE_URL");
         await Assert.That(plan.Process.EnvironmentVariables).ContainsKey("ANTHROPIC_API_KEY");
@@ -127,7 +127,7 @@ public class KiloAdapterTests
             ProtocolKind.OpenAiResponses,
             baseUriText: "https://api.example.com/v1/responses");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["OPENAI_BASE_URL"])
             .IsEqualTo("https://api.example.com/v1");
@@ -139,7 +139,7 @@ public class KiloAdapterTests
         KiloAdapter adapter = new KiloAdapter();
         ResolvedLaunch request = CreateRequest(model: "claude-sonnet-5");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.ArgumentList).Contains("--model");
         await Assert.That(plan.Process.ArgumentList).Contains("openai-compatible/claude-sonnet-5");
@@ -167,7 +167,7 @@ public class KiloAdapterTests
         KiloAdapter adapter = new KiloAdapter();
         ResolvedLaunch request = CreateRequest(planner: planner, apiKey: "sk-canned");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["CANNED_BASE_URL"])
             .IsEqualTo("https://canned.example/v1");
@@ -195,7 +195,7 @@ public class KiloAdapterTests
             adHoc: true,
             planner: planner);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(planner.PlannedCalls.Count).IsEqualTo(1);
         await Assert.That(planner.PlannedCalls[0].Protocol).IsEqualTo(ProtocolKind.Anthropic);
@@ -219,7 +219,7 @@ public class KiloAdapterTests
         KiloAdapter adapter = new KiloAdapter();
         ResolvedLaunch request = CreateRequest(protocol: protocol);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         string[] baseUrlVariables =
         [
@@ -241,7 +241,7 @@ public class KiloAdapterTests
         KiloAdapter adapter = new KiloAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         // `kilo run` takes the message as its positional and its own
         // -m/--model flag, so the model moves into the run subcommand's
@@ -256,7 +256,7 @@ public class KiloAdapterTests
         KiloAdapter adapter = new KiloAdapter();
         ResolvedLaunch request = CreateRequest(reasoningLevel: "high");
 
-        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         // --variant is Kilo's standalone run-command selector: the level
         // never replaces or fuses with the model id.
@@ -271,7 +271,7 @@ public class KiloAdapterTests
         KiloAdapter adapter = new KiloAdapter();
         ResolvedLaunch request = CreateRequest(reasoningLevel: "high");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         // The TUI has no launch-time variant flag; even a carried level
         // must not reach its global argv.
@@ -286,8 +286,8 @@ public class KiloAdapterTests
         KiloAdapter adapter = new KiloAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan interactive = await adapter.PlanLaunchAsync(request);
-        LaunchPlan print = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan interactive = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
+        LaunchPlan print = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         await Assert.That(interactive.Process.ArgumentList)
             .IsEquivalentTo(["--model", "openai-compatible/gpt-5"]);

@@ -129,12 +129,12 @@ public class CatalogCacheTests
         CatalogCacheResult seeded = await CreateCache(
             filePath,
             new StubHttpMessageHandler(CatalogJson),
-            clock).GetCatalogAsync();
+            clock).GetCatalogAsync().ConfigureAwait(true);
 
         await Assert.That(seeded.Catalog).IsNotNull();
         await Assert.That(seeded.DegradedWarning).IsNull();
 
-        return await File.ReadAllTextAsync(filePath);
+        return await File.ReadAllTextAsync(filePath).ConfigureAwait(true);
     }
 
     [Test]
@@ -147,7 +147,7 @@ public class CatalogCacheTests
             StubHttpMessageHandler handler = new(CatalogJson);
             CatalogCache cache = CreateCache(filePath, handler, new FakeTimeProvider(Baseline));
 
-            CatalogCacheResult result = await cache.GetCatalogAsync();
+            CatalogCacheResult result = await cache.GetCatalogAsync().ConfigureAwait(true);
 
             await Assert.That(result.Catalog).IsNotNull();
             await Assert.That(result.DegradedWarning).IsNull();
@@ -169,7 +169,7 @@ public class CatalogCacheTests
         {
             string filePath = Path.Combine(dir, "models-dev-catalog.json");
             FakeTimeProvider clock = new(Baseline);
-            await SeedAsync(filePath, clock);
+            await SeedAsync(filePath, clock).ConfigureAwait(true);
 
             clock.Advance(CatalogCache.FreshnessWindow - TimeSpan.FromSeconds(1));
             StubHttpMessageHandler handler = new(
@@ -177,7 +177,7 @@ public class CatalogCacheTests
                 failure: new HttpRequestException("connection refused"));
             CatalogCache cache = CreateCache(filePath, handler, clock);
 
-            CatalogCacheResult result = await cache.GetCatalogAsync();
+            CatalogCacheResult result = await cache.GetCatalogAsync().ConfigureAwait(true);
 
             await Assert.That(result.Catalog).IsNotNull();
             await Assert.That(result.DegradedWarning).IsNull();
@@ -199,7 +199,7 @@ public class CatalogCacheTests
         {
             string filePath = Path.Combine(dir, "models-dev-catalog.json");
             FakeTimeProvider clock = new(Baseline);
-            await SeedAsync(filePath, clock);
+            await SeedAsync(filePath, clock).ConfigureAwait(true);
 
             // "Older than one hour" is stale; exactly one hour is not.
             clock.Advance(CatalogCache.FreshnessWindow);
@@ -208,7 +208,7 @@ public class CatalogCacheTests
                 failure: new HttpRequestException("connection refused"));
             CatalogCache cache = CreateCache(filePath, handler, clock);
 
-            CatalogCacheResult result = await cache.GetCatalogAsync();
+            CatalogCacheResult result = await cache.GetCatalogAsync().ConfigureAwait(true);
 
             await Assert.That(result.Catalog).IsNotNull();
             await Assert.That(result.DegradedWarning).IsNull();
@@ -228,13 +228,13 @@ public class CatalogCacheTests
         {
             string filePath = Path.Combine(dir, "models-dev-catalog.json");
             FakeTimeProvider clock = new(Baseline);
-            await SeedAsync(filePath, clock);
+            await SeedAsync(filePath, clock).ConfigureAwait(true);
 
             clock.Advance(CatalogCache.FreshnessWindow + TimeSpan.FromSeconds(1));
             StubHttpMessageHandler handler = new(CatalogJson);
             CatalogCache cache = CreateCache(filePath, handler, clock);
 
-            CatalogCacheResult result = await cache.GetCatalogAsync();
+            CatalogCacheResult result = await cache.GetCatalogAsync().ConfigureAwait(true);
 
             await Assert.That(result.Catalog).IsNotNull();
             await Assert.That(result.DegradedWarning).IsNull();
@@ -254,7 +254,7 @@ public class CatalogCacheTests
         {
             string filePath = Path.Combine(dir, "models-dev-catalog.json");
             FakeTimeProvider clock = new(Baseline);
-            string snapshotBefore = await SeedAsync(filePath, clock);
+            string snapshotBefore = await SeedAsync(filePath, clock).ConfigureAwait(true);
 
             clock.Advance(CatalogCache.FreshnessWindow + TimeSpan.FromSeconds(1));
             StubHttpMessageHandler handler = new(
@@ -262,7 +262,7 @@ public class CatalogCacheTests
                 failure: new HttpRequestException("connection refused"));
             CatalogCache cache = CreateCache(filePath, handler, clock);
 
-            CatalogCacheResult result = await cache.GetCatalogAsync();
+            CatalogCacheResult result = await cache.GetCatalogAsync().ConfigureAwait(true);
 
             // Degraded: no qualification this launch, warning surfaced.
             await Assert.That(result.Catalog).IsNull();
@@ -271,7 +271,7 @@ public class CatalogCacheTests
             // One fetch attempted, and the stale snapshot survives it
             // byte for byte.
             await Assert.That(handler.CallCount).IsEqualTo(1);
-            await Assert.That(await File.ReadAllTextAsync(filePath)).IsEqualTo(snapshotBefore);
+            await Assert.That(await File.ReadAllTextAsync(filePath).ConfigureAwait(true)).IsEqualTo(snapshotBefore);
         }
         finally
         {
@@ -291,7 +291,7 @@ public class CatalogCacheTests
                 failure: new HttpRequestException("connection refused"));
             CatalogCache cache = CreateCache(filePath, handler, new FakeTimeProvider(Baseline));
 
-            CatalogCacheResult result = await cache.GetCatalogAsync();
+            CatalogCacheResult result = await cache.GetCatalogAsync().ConfigureAwait(true);
 
             await Assert.That(result.Catalog).IsNull();
             await Assert.That(result.DegradedWarning).IsEqualTo(CatalogCache.DegradedWarning);
@@ -316,8 +316,8 @@ public class CatalogCacheTests
                 failure: new HttpRequestException("connection refused"));
             CatalogCache cache = CreateCache(filePath, handler, new FakeTimeProvider(Baseline));
 
-            CatalogCacheResult first = await cache.GetCatalogAsync();
-            CatalogCacheResult second = await cache.GetCatalogAsync();
+            CatalogCacheResult first = await cache.GetCatalogAsync().ConfigureAwait(true);
+            CatalogCacheResult second = await cache.GetCatalogAsync().ConfigureAwait(true);
 
             await Assert.That(first.Catalog).IsNull();
             await Assert.That(second.Catalog).IsNull();
@@ -340,8 +340,8 @@ public class CatalogCacheTests
             StubHttpMessageHandler handler = new(CatalogJson);
             CatalogCache cache = CreateCache(filePath, handler, new FakeTimeProvider(Baseline));
 
-            CatalogCacheResult first = await cache.GetCatalogAsync();
-            CatalogCacheResult second = await cache.GetCatalogAsync();
+            CatalogCacheResult first = await cache.GetCatalogAsync().ConfigureAwait(true);
+            CatalogCacheResult second = await cache.GetCatalogAsync().ConfigureAwait(true);
 
             await Assert.That(first.Catalog).IsNotNull();
             await Assert.That(second.Catalog).IsNotNull();
@@ -361,7 +361,7 @@ public class CatalogCacheTests
         {
             string filePath = Path.Combine(dir, "models-dev-catalog.json");
             FakeTimeProvider clock = new(Baseline);
-            await SeedAsync(filePath, clock);
+            await SeedAsync(filePath, clock).ConfigureAwait(true);
 
             // A fresh snapshot reads back from disk without touching the
             // transport, so what follows is purely the round trip.
@@ -370,7 +370,7 @@ public class CatalogCacheTests
                 failure: new HttpRequestException("connection refused"));
             CatalogCache reloaded = CreateCache(filePath, handler, clock);
 
-            CatalogCacheResult result = await reloaded.GetCatalogAsync();
+            CatalogCacheResult result = await reloaded.GetCatalogAsync().ConfigureAwait(true);
 
             await Assert.That(handler.CallCount).IsEqualTo(0);
             await Assert.That(result.Catalog).IsNotNull();
@@ -409,12 +409,12 @@ public class CatalogCacheTests
         try
         {
             string filePath = Path.Combine(dir, "models-dev-catalog.json");
-            await File.WriteAllTextAsync(filePath, "{ not json");
+            await File.WriteAllTextAsync(filePath, "{ not json").ConfigureAwait(true);
 
             StubHttpMessageHandler handler = new(CatalogJson);
             CatalogCache cache = CreateCache(filePath, handler, new FakeTimeProvider(Baseline));
 
-            CatalogCacheResult result = await cache.GetCatalogAsync();
+            CatalogCacheResult result = await cache.GetCatalogAsync().ConfigureAwait(true);
 
             await Assert.That(result.Catalog).IsNotNull();
             await Assert.That(result.DegradedWarning).IsNull();
@@ -453,7 +453,7 @@ public class CatalogCacheTests
             StubHttpMessageHandler handler = new(CatalogJson);
             CatalogCache cache = CreateCache(filePath, handler, new FakeTimeProvider(Baseline));
 
-            CatalogCacheResult result = await cache.GetCatalogAsync();
+            CatalogCacheResult result = await cache.GetCatalogAsync().ConfigureAwait(true);
 
             await Assert.That(result.Catalog).IsNotNull();
             await Assert.That(File.Exists(filePath)).IsTrue();
@@ -490,7 +490,7 @@ public class CatalogCacheTests
                 Path.Combine(dir, "models-dev-catalog.json"),
                 TimeSpan.FromMilliseconds(50));
 
-            CatalogCacheResult result = await cache.GetCatalogAsync();
+            CatalogCacheResult result = await cache.GetCatalogAsync().ConfigureAwait(true);
 
             await Assert.That(result.Catalog).IsNull();
             await Assert.That(result.DegradedWarning).IsEqualTo(CatalogCache.DegradedWarning);

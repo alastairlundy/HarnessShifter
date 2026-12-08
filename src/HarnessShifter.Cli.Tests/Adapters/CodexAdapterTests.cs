@@ -40,7 +40,7 @@ public class CodexAdapterTests
         return new CodexAdapter(
             (_, _) => Task.FromResult(
                 available ? AvailabilityResult.Found : AvailabilityResult.Absent),
-            name => name == "CODEX_HOME" ? codexHome : null);
+            name => string.Equals(name, "CODEX_HOME", StringComparison.Ordinal) ? codexHome : null);
     }
 
     private static ResolvedLaunch CreateRequest(
@@ -176,14 +176,14 @@ public class CodexAdapterTests
     public async Task IsAvailable_returns_found_when_on_path()
     {
         CodexAdapter adapter = CreateAdapter(codexHome: null);
-        await Assert.That(await adapter.IsAvailableAsync()).IsEqualTo(AvailabilityResult.Found);
+        await Assert.That(await adapter.IsAvailableAsync().ConfigureAwait(true)).IsEqualTo(AvailabilityResult.Found);
     }
 
     [Test]
     public async Task IsAvailable_returns_absent_when_not_on_path()
     {
         CodexAdapter adapter = CreateAdapter(codexHome: null, available: false);
-        await Assert.That(await adapter.IsAvailableAsync()).IsEqualTo(AvailabilityResult.Absent);
+        await Assert.That(await adapter.IsAvailableAsync().ConfigureAwait(true)).IsEqualTo(AvailabilityResult.Absent);
     }
 
     [Test]
@@ -193,7 +193,7 @@ public class CodexAdapterTests
         // success path, with no adapter or PATH stub involved.
         string command = OperatingSystem.IsWindows() ? "cmd" : "sh";
 
-        AvailabilityResult result = await CodexAdapter.DetectOnPath(command, CancellationToken.None);
+        AvailabilityResult result = await CodexAdapter.DetectOnPath(command, CancellationToken.None).ConfigureAwait(true);
 
         await Assert.That(result).IsEqualTo(AvailabilityResult.Found);
     }
@@ -202,7 +202,7 @@ public class CodexAdapterTests
     public async Task DetectOnPath_reports_absent_when_the_probe_runs_and_finds_nothing()
     {
         AvailabilityResult result = await CodexAdapter.DetectOnPath(
-            "harness-shifter-definitely-not-a-command", CancellationToken.None);
+            "harness-shifter-definitely-not-a-command", CancellationToken.None).ConfigureAwait(true);
 
         await Assert.That(result).IsEqualTo(AvailabilityResult.Absent);
     }
@@ -217,7 +217,7 @@ public class CodexAdapterTests
         using CancellationTokenSource cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        AvailabilityResult result = await CodexAdapter.DetectOnPath("cmd", cancellation.Token);
+        AvailabilityResult result = await CodexAdapter.DetectOnPath("cmd", cancellation.Token).ConfigureAwait(true);
 
         await Assert.That(result.Status).IsEqualTo(AvailabilityStatus.Unknown);
         await Assert.That(result.Cause).IsNotNull();
@@ -232,7 +232,7 @@ public class CodexAdapterTests
             CodexAdapter adapter = CreateAdapter(codexHome);
             ResolvedLaunch request = CreateRequest(apiKey: "sk-live");
 
-            LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+            LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
             await Assert.That(plan.ConfigurationActions.Count).IsEqualTo(1);
 
@@ -259,11 +259,11 @@ public class CodexAdapterTests
         (string tempDir, string codexHome, string configPath) = CreateCodexHome();
         try
         {
-            await File.WriteAllTextAsync(configPath, OriginalConfig);
+            await File.WriteAllTextAsync(configPath, OriginalConfig).ConfigureAwait(true);
             CodexAdapter adapter = CreateAdapter(codexHome);
             ResolvedLaunch request = CreateRequest(model: "gpt-5", baseUri: "https://api.example.com/v1/");
 
-            LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+            LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
             string content = ((ConfigFileWriteAction)plan.ConfigurationActions[0]).Content;
 
             // Exactly the added block plus the two top-level keys - everything else
@@ -297,7 +297,7 @@ public class CodexAdapterTests
             CodexAdapter adapter = CreateAdapter(codexHome);
             ResolvedLaunch request = CreateRequest(model: "gpt-5");
 
-            LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+            LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
             ConfigFileWriteAction write = (ConfigFileWriteAction)plan.ConfigurationActions[0];
 
             await Assert.That(File.Exists(configPath)).IsFalse();
@@ -329,7 +329,7 @@ public class CodexAdapterTests
             CodexAdapter adapter = CreateAdapter(codexHome);
             ResolvedLaunch request = CreateRequest(apiKey: apiKey);
 
-            LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+            LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
             await Assert.That(plan.ConfigurationActions.Count).IsEqualTo(1);
             // The shared emission's base-url variable still lands in the
@@ -360,7 +360,7 @@ public class CodexAdapterTests
             ResolvedLaunch request = CreateRequest(
                 model: "gpt-5", baseUri: "https://api.example.com/v1/responses");
 
-            LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+            LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
             string content = ((ConfigFileWriteAction)plan.ConfigurationActions[0]).Content;
 
             await Assert.That(content).Contains("base_url = \"https://api.example.com/v1\"");
@@ -383,7 +383,7 @@ public class CodexAdapterTests
             CodexAdapter adapter = CreateAdapter(codexHome);
             ResolvedLaunch request = CreateRequest(apiKey: null);
 
-            LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+            LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
             string content = ((ConfigFileWriteAction)plan.ConfigurationActions[0]).Content;
 
             await Assert.That(content.Contains("sk-test", StringComparison.Ordinal)).IsFalse();
@@ -413,7 +413,7 @@ public class CodexAdapterTests
                 wire_api = "responses"
 
                 """ + "\n";
-            await File.WriteAllTextAsync(configPath, userOwned.ReplaceLineEndings("\n"));
+            await File.WriteAllTextAsync(configPath, userOwned.ReplaceLineEndings("\n")).ConfigureAwait(true);
 
             CodexAdapter adapter = CreateAdapter(codexHome);
             ResolvedLaunch request = CreateRequest();
@@ -421,7 +421,7 @@ public class CodexAdapterTests
             LaunchRefusalException? caught = null;
             try
             {
-                await adapter.PlanLaunchAsync(request);
+                await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
             }
             catch (LaunchRefusalException exception)
             {
@@ -432,7 +432,7 @@ public class CodexAdapterTests
             await Assert.That(caught.Message).Contains("model_providers.harness-shifter");
             await Assert.That(caught.Message).Contains("remove or rename", StringComparison.Ordinal);
             // Refusal happens before any write: the user's file is untouched.
-            string after = await File.ReadAllTextAsync(configPath);
+            string after = await File.ReadAllTextAsync(configPath).ConfigureAwait(true);
             await Assert.That(after).IsEqualTo(userOwned.ReplaceLineEndings("\n"));
         }
         finally
@@ -447,14 +447,14 @@ public class CodexAdapterTests
         (string tempDir, string codexHome, string configPath) = CreateCodexHome();
         try
         {
-            await File.WriteAllTextAsync(configPath, "[[model_providers.harness-shifter]]\nname = \"Mine\"\n");
+            await File.WriteAllTextAsync(configPath, "[[model_providers.harness-shifter]]\nname = \"Mine\"\n").ConfigureAwait(true);
 
             CodexAdapter adapter = CreateAdapter(codexHome);
 
             LaunchRefusalException? caught = null;
             try
             {
-                await adapter.PlanLaunchAsync(CreateRequest());
+                await adapter.PlanLaunchAsync(CreateRequest()).ConfigureAwait(true);
             }
             catch (LaunchRefusalException exception)
             {
@@ -463,7 +463,7 @@ public class CodexAdapterTests
 
             await Assert.That(caught).IsNotNull();
             // Refusal happens before any write: the user's file is untouched.
-            await Assert.That(await File.ReadAllTextAsync(configPath))
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true))
                 .IsEqualTo("[[model_providers.harness-shifter]]\nname = \"Mine\"\n");
         }
         finally
@@ -480,14 +480,14 @@ public class CodexAdapterTests
         {
             await File.WriteAllTextAsync(
                 configPath,
-                "[model_providers]\nharness-shifter = { name = \"Mine\", wire_api = \"responses\" }\n");
+                "[model_providers]\nharness-shifter = { name = \"Mine\", wire_api = \"responses\" }\n").ConfigureAwait(true);
 
             CodexAdapter adapter = CreateAdapter(codexHome);
 
             LaunchRefusalException? caught = null;
             try
             {
-                await adapter.PlanLaunchAsync(CreateRequest());
+                await adapter.PlanLaunchAsync(CreateRequest()).ConfigureAwait(true);
             }
             catch (LaunchRefusalException exception)
             {
@@ -496,7 +496,7 @@ public class CodexAdapterTests
 
             await Assert.That(caught).IsNotNull();
             // Refusal happens before any write: the user's file is untouched.
-            await Assert.That(await File.ReadAllTextAsync(configPath))
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true))
                 .IsEqualTo("[model_providers]\nharness-shifter = { name = \"Mine\", wire_api = \"responses\" }\n");
         }
         finally
@@ -512,7 +512,7 @@ public class CodexAdapterTests
         // it lands in the harness-owned TOML block and as the
         // launch's one base-url environment variable, while the key stays
         // under this harness's env_key name - never the planner's slot.
-        (string tempDir, string codexHome, string configPath) = CreateCodexHome();
+        (string tempDir, string codexHome, _) = CreateCodexHome();
         try
         {
             FakeProtocolEmissionPlanner planner = new()
@@ -531,7 +531,7 @@ public class CodexAdapterTests
             CodexAdapter adapter = CreateAdapter(codexHome);
             ResolvedLaunch request = CreateRequest(apiKey: "sk-canned", planner: planner);
 
-            LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+            LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
             await Assert.That(plan.Process.EnvironmentVariables["CANNED_BASE_URL"])
                 .IsEqualTo("https://canned.example/v1");
@@ -568,7 +568,7 @@ public class CodexAdapterTests
                 adHoc: true,
                 planner: planner);
 
-            LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+            LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
             await Assert.That(planner.PlannedCalls.Count).IsEqualTo(1);
             await Assert.That(planner.PlannedCalls[0].Protocol).IsEqualTo(ProtocolKind.OpenAiResponses);
@@ -596,7 +596,7 @@ public class CodexAdapterTests
             CodexAdapter adapter = CreateAdapter(codexHome);
             ResolvedLaunch request = CreateRequest();
 
-            LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+            LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
             string[] baseUrlVariables =
             [
@@ -624,7 +624,7 @@ public class CodexAdapterTests
             CodexAdapter adapter = CreateAdapter(codexHome);
             ResolvedLaunch request = CreateRequest();
 
-            LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+            LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
             // `codex exec [PROMPT]` is the harness's one-shot subcommand; the
             // provider block still goes into the config write it always did.
@@ -649,14 +649,14 @@ public class CodexAdapterTests
             CodexAdapter adapter = CreateAdapter(codexHome);
             ResolvedLaunch request = CreateRequest();
 
-            LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+            LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
             // The TUI runs on codex's managed app-server daemon, so an
             // interactive launch plans the stop that forces a fresh one -
             // the only way this launch's key reaches that daemon at all.
             ProcessConfiguration? preLaunch = plan.PreLaunchProcess;
             await Assert.That(preLaunch).IsNotNull();
-            await Assert.That(preLaunch!.TargetFilePath).IsEqualTo("codex");
+            await Assert.That(preLaunch.TargetFilePath).IsEqualTo("codex");
             await Assert.That(preLaunch.ArgumentList)
                 .IsEquivalentTo(["app-server", "daemon", "stop"]);
             await Assert.That(preLaunch.WorkingDirectoryPath)
@@ -677,7 +677,7 @@ public class CodexAdapterTests
             CodexAdapter adapter = CreateAdapter(codexHome);
             ResolvedLaunch request = CreateRequest();
 
-            LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+            LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
             // `codex exec` runs embedded inside this launch's own process:
             // it reads the config and inherits the key either way, so
@@ -700,7 +700,7 @@ public class CodexAdapterTests
             CodexAdapter adapter = CreateAdapter(codexHome);
             ResolvedLaunch request = CreateRequest(reasoningLevel: "high");
 
-            LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+            LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
             // The installed CLI has no dedicated effort flag: -c and its
             // value are separate argv elements, and the value stays whole.
@@ -722,7 +722,7 @@ public class CodexAdapterTests
             CodexAdapter adapter = CreateAdapter(codexHome);
             ResolvedLaunch request = CreateRequest(reasoningLevel: "high");
 
-            LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+            LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
             await Assert.That(plan.Process.ArgumentList).IsEquivalentTo(
                 ["exec", "--skip-git-repo-check", "fix the failing test", "-c", "model_reasoning_effort=high"]);
@@ -742,8 +742,8 @@ public class CodexAdapterTests
             CodexAdapter adapter = CreateAdapter(codexHome);
             ResolvedLaunch request = CreateRequest();
 
-            LaunchPlan interactive = await adapter.PlanLaunchAsync(request);
-            LaunchPlan print = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+            LaunchPlan interactive = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
+            LaunchPlan print = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
             await Assert.That(interactive.Process.ArgumentList).IsEmpty();
             await Assert.That(interactive.Process.Arguments).IsEqualTo(string.Empty);

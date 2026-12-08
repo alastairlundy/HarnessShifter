@@ -82,14 +82,14 @@ public class CopilotCliAdapterTests
     public async Task IsAvailable_returns_found_when_on_path()
     {
         CopilotCliAdapter adapter = new CopilotCliAdapter((_, _) => Task.FromResult(AvailabilityResult.Found));
-        await Assert.That(await adapter.IsAvailableAsync()).IsEqualTo(AvailabilityResult.Found);
+        await Assert.That(await adapter.IsAvailableAsync().ConfigureAwait(true)).IsEqualTo(AvailabilityResult.Found);
     }
 
     [Test]
     public async Task IsAvailable_returns_absent_when_not_on_path()
     {
         CopilotCliAdapter adapter = new CopilotCliAdapter((_, _) => Task.FromResult(AvailabilityResult.Absent));
-        await Assert.That(await adapter.IsAvailableAsync()).IsEqualTo(AvailabilityResult.Absent);
+        await Assert.That(await adapter.IsAvailableAsync().ConfigureAwait(true)).IsEqualTo(AvailabilityResult.Absent);
     }
 
     [Test]
@@ -98,7 +98,7 @@ public class CopilotCliAdapterTests
         CopilotCliAdapter adapter = new CopilotCliAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.TargetFilePath).IsEqualTo("copilot");
         await Assert.That(plan.Process.EnvironmentVariables).ContainsKey("COPILOT_PROVIDER_BASE_URL");
@@ -111,7 +111,7 @@ public class CopilotCliAdapterTests
         CopilotCliAdapter adapter = new();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_TYPE"]).IsEqualTo("openai");
     }
@@ -128,7 +128,7 @@ public class CopilotCliAdapterTests
             ProtocolKind.OpenAiResponses,
             baseUriText: "https://api.example.com/v1/responses");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_BASE_URL"])
             .IsEqualTo("https://api.example.com/v1");
@@ -142,11 +142,9 @@ public class CopilotCliAdapterTests
     public async Task PlanLaunch_chat_completions_sets_the_wire_api_and_trims_the_suffixed_endpoint()
     {
         CopilotCliAdapter adapter = new CopilotCliAdapter();
-        ResolvedLaunch request = CreateRequest(
-            ProtocolKind.OpenAiChat,
-            baseUriText: "https://api.example.com/v1/chat/completions");
+        ResolvedLaunch request = CreateRequest(baseUriText: "https://api.example.com/v1/chat/completions");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_BASE_URL"])
             .IsEqualTo("https://api.example.com/v1");
@@ -160,7 +158,7 @@ public class CopilotCliAdapterTests
         CopilotCliAdapter adapter = new CopilotCliAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_BASE_URL"])
             .IsEqualTo("https://api.example.com/v1");
@@ -178,7 +176,7 @@ public class CopilotCliAdapterTests
             ProtocolKind.Anthropic,
             baseUriText: "https://api.example.com/v1/messages");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_BASE_URL"])
             .IsEqualTo("https://api.example.com/v1");
@@ -194,7 +192,7 @@ public class CopilotCliAdapterTests
         CopilotCliAdapter adapter = new CopilotCliAdapter();
         ResolvedLaunch request = CreateRequest(ProtocolKind.Anthropic);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_TYPE"]).IsEqualTo("anthropic");
     }
@@ -205,11 +203,9 @@ public class CopilotCliAdapterTests
         // A saved provider can point at the Go service root. Copilot appends
         // its own wire path, so the /openai/v1 prefix has to be there first.
         CopilotCliAdapter adapter = new CopilotCliAdapter();
-        ResolvedLaunch request = CreateRequest(
-            ProtocolKind.OpenAiChat,
-            baseUriText: "https://opencode.ai/inference/go/");
+        ResolvedLaunch request = CreateRequest(baseUriText: "https://opencode.ai/inference/go/");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_BASE_URL"])
             .IsEqualTo("https://opencode.ai/inference/go/openai/v1");
@@ -225,7 +221,7 @@ public class CopilotCliAdapterTests
             ProtocolKind.OpenAiResponses,
             baseUriText: "https://opencode.ai/inference/go");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_BASE_URL"])
             .IsEqualTo("https://opencode.ai/inference/go/openai/v1");
@@ -241,7 +237,7 @@ public class CopilotCliAdapterTests
             ProtocolKind.Anthropic,
             baseUriText: "https://opencode.ai/inference/go/");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_BASE_URL"])
             .IsEqualTo("https://opencode.ai/inference/go/anthropic");
@@ -258,7 +254,7 @@ public class CopilotCliAdapterTests
         ResolvedLaunch request = CreateRequest(
             baseUriText: "https://opencode.ai/inference");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_BASE_URL"])
             .IsEqualTo("https://opencode.ai/inference/openai/v1");
@@ -271,7 +267,7 @@ public class CopilotCliAdapterTests
         ResolvedLaunch request = CreateRequest(
             baseUriText: "https://opencode.ai/inference/go?key=abc");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_BASE_URL"])
             .IsEqualTo("https://opencode.ai/inference/go/openai/v1?key=abc");
@@ -283,7 +279,7 @@ public class CopilotCliAdapterTests
         CopilotCliAdapter adapter = new CopilotCliAdapter();
         ResolvedLaunch request = CreateRequest(apiKey: "test-key");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables).ContainsKey("COPILOT_PROVIDER_API_KEY");
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_API_KEY"]).IsEqualTo("test-key");
@@ -295,7 +291,7 @@ public class CopilotCliAdapterTests
         CopilotCliAdapter adapter = new CopilotCliAdapter();
         ResolvedLaunch request = CreateRequest(apiKey: null);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables).DoesNotContainKey("COPILOT_PROVIDER_API_KEY");
     }
@@ -306,7 +302,7 @@ public class CopilotCliAdapterTests
         CopilotCliAdapter adapter = new CopilotCliAdapter();
         ResolvedLaunch request = CreateRequest(model: "gpt-4o");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.ArgumentList).Contains("--model");
         await Assert.That(plan.Process.ArgumentList).Contains("gpt-4o");
@@ -318,7 +314,7 @@ public class CopilotCliAdapterTests
         CopilotCliAdapter adapter = new CopilotCliAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         List<ConfigFileWriteAction> fileWrites = [.. plan.ConfigurationActions.OfType<ConfigFileWriteAction>()];
         await Assert.That(fileWrites).IsEmpty();
@@ -347,7 +343,7 @@ public class CopilotCliAdapterTests
         CopilotCliAdapter adapter = new CopilotCliAdapter();
         ResolvedLaunch request = CreateRequest(planner: planner, apiKey: "sk-canned");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_BASE_URL"])
             .IsEqualTo("https://canned.example/v1");
@@ -381,7 +377,7 @@ public class CopilotCliAdapterTests
             adHoc: true,
             planner: planner);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(planner.PlannedCalls.Count).IsEqualTo(1);
         await Assert.That(planner.PlannedCalls[0].Protocol).IsEqualTo(ProtocolKind.Anthropic);
@@ -402,7 +398,7 @@ public class CopilotCliAdapterTests
         CopilotCliAdapter adapter = new CopilotCliAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         string[] baseUrlVariables =
         [
@@ -426,7 +422,7 @@ public class CopilotCliAdapterTests
         CopilotCliAdapter adapter = new CopilotCliAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         // -p/--prompt is this harness's documented non-interactive flag; the
         // model keeps its global slot beside it.
@@ -440,7 +436,7 @@ public class CopilotCliAdapterTests
         CopilotCliAdapter adapter = new CopilotCliAdapter();
         ResolvedLaunch request = CreateRequest(reasoningLevel: "high");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         // --reasoning-effort is the primary spelling; --effort is only an
         // alias this launcher never emits.
@@ -455,7 +451,7 @@ public class CopilotCliAdapterTests
         CopilotCliAdapter adapter = new CopilotCliAdapter();
         ResolvedLaunch request = CreateRequest(reasoningLevel: "high");
 
-        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         await Assert.That(plan.Process.ArgumentList).IsEquivalentTo(
             ["--model", "gpt-4", "-p", "fix the failing test", "--reasoning-effort", "high"]);
@@ -468,8 +464,8 @@ public class CopilotCliAdapterTests
         CopilotCliAdapter adapter = new CopilotCliAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan interactive = await adapter.PlanLaunchAsync(request);
-        LaunchPlan print = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan interactive = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
+        LaunchPlan print = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         await Assert.That(interactive.Process.ArgumentList).IsEquivalentTo(["--model", "gpt-4"]);
         await Assert.That(print.Process.ArgumentList)

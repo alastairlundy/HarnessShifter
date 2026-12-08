@@ -96,14 +96,14 @@ public class OpenCodeAdapterTests
     public async Task IsAvailable_returns_found_when_on_path()
     {
         OpenCodeAdapter adapter = new OpenCodeAdapter((_, _) => Task.FromResult(AvailabilityResult.Found));
-        await Assert.That(await adapter.IsAvailableAsync()).IsEqualTo(AvailabilityResult.Found);
+        await Assert.That(await adapter.IsAvailableAsync().ConfigureAwait(true)).IsEqualTo(AvailabilityResult.Found);
     }
 
     [Test]
     public async Task IsAvailable_returns_absent_when_not_on_path()
     {
         OpenCodeAdapter adapter = new OpenCodeAdapter((_, _) => Task.FromResult(AvailabilityResult.Absent));
-        await Assert.That(await adapter.IsAvailableAsync()).IsEqualTo(AvailabilityResult.Absent);
+        await Assert.That(await adapter.IsAvailableAsync().ConfigureAwait(true)).IsEqualTo(AvailabilityResult.Absent);
     }
 
     [Test]
@@ -112,7 +112,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.ConfigurationActions).IsEmpty();
         await Assert.That(plan.Process.TargetFilePath).IsEqualTo("opencode");
@@ -133,7 +133,7 @@ public class OpenCodeAdapterTests
             ProtocolKind.OpenAiResponses,
             baseUriText: "https://api.example.com/v1/responses");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["OPENAI_BASE_URL"])
             .IsEqualTo("https://api.example.com/v1");
@@ -147,11 +147,9 @@ public class OpenCodeAdapterTests
         // The segment drop is the openai-responses launch path's concern:
         // a chat launch keeps the endpoint exactly as configured.
         OpenCodeAdapter adapter = new OpenCodeAdapter();
-        ResolvedLaunch request = CreateRequest(
-            ProtocolKind.OpenAiChat,
-            baseUriText: "https://api.example.com/v1/responses");
+        ResolvedLaunch request = CreateRequest(baseUriText: "https://api.example.com/v1/responses");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["OPENAI_BASE_URL"])
             .IsEqualTo("https://api.example.com/v1/responses");
@@ -163,7 +161,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest(model: "mimo-v2.6-flash");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
         // opencode's built-in `openai` provider speaks Responses, so a chat
@@ -181,7 +179,7 @@ public class OpenCodeAdapterTests
             ProtocolKind.OpenAiResponses,
             baseUriText: "https://api.example.com/v1/responses");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
         await Assert.That(config).Contains("\"model\":\"openai/gpt-4\"");
@@ -196,7 +194,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
         await Assert.That(config).Contains("\"providers\":{");
@@ -211,7 +209,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest(ProtocolKind.Anthropic);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
         await Assert.That(config).Contains("\"model\":\"anthropic/gpt-4\"");
@@ -229,7 +227,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest(ProtocolKind.Anthropic, baseUriText: endpoint);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         const string expected = "https://opencode.ai/inference/go/anthropic/v1";
         await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_BASE_URL"])
@@ -247,7 +245,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest(protocol, baseUriText: "https://opencode.ai/inference/go/");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["OPENAI_BASE_URL"])
             .IsEqualTo("https://opencode.ai/inference/go/openai/v1");
@@ -261,7 +259,7 @@ public class OpenCodeAdapterTests
         ResolvedLaunch request = CreateRequest(
             ProtocolKind.Anthropic, baseUriText: "https://api.example.com/v1/messages");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_BASE_URL"])
             .IsEqualTo("https://api.example.com/v1");
@@ -275,7 +273,7 @@ public class OpenCodeAdapterTests
         ResolvedLaunch request = CreateRequest(
             ProtocolKind.Anthropic, baseUriText: "https://api.anthropic.com/v1");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_BASE_URL"])
             .IsEqualTo("https://api.anthropic.com/v1");
@@ -287,7 +285,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
         using JsonDocument document = JsonDocument.Parse(config!);
@@ -304,7 +302,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest(ProtocolKind.Anthropic);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables).ContainsKey("ANTHROPIC_BASE_URL");
         await Assert.That(plan.Process.EnvironmentVariables).ContainsKey("ANTHROPIC_API_KEY");
@@ -319,7 +317,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest(model: "claude-sonnet-5");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.Arguments).IsEqualTo("");
         string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
@@ -338,7 +336,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest(ProtocolKind.Anthropic, model: "claude-sonnet-5");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         string? config = plan.Process.EnvironmentVariables["OPENCODE_CONFIG_CONTENT"];
         await Assert.That(config).Contains("\"model\":\"anthropic/claude-sonnet-5\"");
@@ -352,7 +350,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest(model: null);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables).DoesNotContainKey("OPENCODE_CONFIG_CONTENT");
     }
@@ -363,7 +361,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest(apiKey: null);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables).DoesNotContainKey("OPENAI_API_KEY");
     }
@@ -390,7 +388,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest(planner: planner, apiKey: "sk-canned");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["CANNED_BASE_URL"])
             .IsEqualTo("https://canned.example/v1");
@@ -421,7 +419,7 @@ public class OpenCodeAdapterTests
             adHoc: true,
             planner: planner);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(planner.PlannedCalls.Count).IsEqualTo(1);
         await Assert.That(planner.PlannedCalls[0].Protocol).IsEqualTo(ProtocolKind.Anthropic);
@@ -446,7 +444,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest(protocol: protocol);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         string[] baseUrlVariables =
         [
@@ -469,7 +467,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         // `opencode run [message...]` is the harness's one-shot subcommand.
         await Assert.That(plan.Process.ArgumentList)
@@ -486,7 +484,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest(reasoningLevel: "high");
 
-        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         // --variant is a run-command flag: the model selector's fused
         // model#variant spelling stays unused.
@@ -503,7 +501,7 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest(reasoningLevel: "high");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         // The root/TUI command has no slot for the variant; a carried
         // level must not appear on its argv or in its model config.
@@ -519,8 +517,8 @@ public class OpenCodeAdapterTests
         OpenCodeAdapter adapter = new OpenCodeAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan interactive = await adapter.PlanLaunchAsync(request);
-        LaunchPlan print = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan interactive = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
+        LaunchPlan print = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         await Assert.That(interactive.Process.ArgumentList).IsEquivalentTo(["--standalone"]);
         await Assert.That(print.Process.ArgumentList)

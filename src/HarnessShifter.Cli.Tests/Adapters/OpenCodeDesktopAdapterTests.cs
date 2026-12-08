@@ -75,7 +75,7 @@ public class OpenCodeDesktopAdapterTests
         OpenCodeDesktopAdapter adapter = new OpenCodeDesktopAdapter();
         ResolvedLaunch request = CreateRequest(planner: planner, apiKey: "sk-canned");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["CANNED_BASE_URL"])
             .IsEqualTo("https://canned.example/v1");
@@ -103,7 +103,7 @@ public class OpenCodeDesktopAdapterTests
             ProtocolKind.OpenAiResponses,
             baseUriText: "https://api.example.com/v1/responses");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["OPENAI_BASE_URL"])
             .IsEqualTo("https://api.example.com/v1");
@@ -126,7 +126,7 @@ public class OpenCodeDesktopAdapterTests
             adHoc: true,
             planner: planner);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(planner.PlannedCalls.Count).IsEqualTo(1);
         await Assert.That(planner.PlannedCalls[0].Protocol).IsEqualTo(ProtocolKind.Anthropic);
@@ -150,7 +150,7 @@ public class OpenCodeDesktopAdapterTests
         OpenCodeDesktopAdapter adapter = new OpenCodeDesktopAdapter();
         ResolvedLaunch request = CreateRequest(protocol: protocol);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         string[] baseUrlVariables =
         [

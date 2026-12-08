@@ -82,14 +82,14 @@ public class PiAdapterTests
     public async Task IsAvailable_returns_found_when_on_path()
     {
         PiAdapter adapter = new PiAdapter((_, _) => Task.FromResult(AvailabilityResult.Found));
-        await Assert.That(await adapter.IsAvailableAsync()).IsEqualTo(AvailabilityResult.Found);
+        await Assert.That(await adapter.IsAvailableAsync().ConfigureAwait(true)).IsEqualTo(AvailabilityResult.Found);
     }
 
     [Test]
     public async Task IsAvailable_returns_absent_when_not_on_path()
     {
         PiAdapter adapter = new PiAdapter((_, _) => Task.FromResult(AvailabilityResult.Absent));
-        await Assert.That(await adapter.IsAvailableAsync()).IsEqualTo(AvailabilityResult.Absent);
+        await Assert.That(await adapter.IsAvailableAsync().ConfigureAwait(true)).IsEqualTo(AvailabilityResult.Absent);
     }
 
     [Test]
@@ -98,7 +98,7 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.TargetFilePath).IsEqualTo("pi");
         await Assert.That(plan.Process.EnvironmentVariables).ContainsKey("OPENAI_BASE_URL");
@@ -117,7 +117,7 @@ public class PiAdapterTests
             ProtocolKind.OpenAiResponses,
             baseUriText: "https://api.example.com/v1/responses");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["OPENAI_BASE_URL"])
             .IsEqualTo("https://api.example.com/v1");
@@ -129,7 +129,7 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest(ProtocolKind.Anthropic);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables).ContainsKey("ANTHROPIC_BASE_URL");
         await Assert.That(plan.Process.EnvironmentVariables).ContainsKey("ANTHROPIC_API_KEY");
@@ -141,7 +141,7 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest(model: "claude-sonnet-5");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.ArgumentList).Contains("--model");
         await Assert.That(plan.Process.ArgumentList).Contains("claude-sonnet-5");
@@ -153,7 +153,7 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest(model: null);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.ArgumentList).DoesNotContain("--model");
     }
@@ -164,7 +164,7 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         List<ConfigFileWriteAction> fileWrites = [.. plan.ConfigurationActions.OfType<ConfigFileWriteAction>()];
         await Assert.That(fileWrites).IsEmpty();
@@ -179,7 +179,7 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest(model: null);
 
-        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         await Assert.That(plan.Process.TargetFilePath).IsEqualTo("pi");
         await Assert.That(plan.Process.ArgumentList).IsEquivalentTo(["-p", "fix the failing test"]);
@@ -193,7 +193,7 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest(model: "claude-sonnet-5");
 
-        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         await Assert.That(plan.Process.ArgumentList)
             .IsEquivalentTo(["--model", "claude-sonnet-5", "-p", "fix the failing test"]);
@@ -208,7 +208,7 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "summarize the git history");
+        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "summarize the git history").ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables).ContainsKey("OPENAI_BASE_URL");
         await Assert.That(plan.Process.EnvironmentVariables).ContainsKey("OPENAI_API_KEY");
@@ -222,7 +222,7 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.ArgumentList).DoesNotContain("-p");
     }
@@ -233,7 +233,7 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest(model: null);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.TargetFilePath).IsEqualTo("pi");
     }
@@ -260,7 +260,7 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest(planner: planner, apiKey: "sk-canned");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["CANNED_BASE_URL"])
             .IsEqualTo("https://canned.example/v1");
@@ -288,7 +288,7 @@ public class PiAdapterTests
             adHoc: true,
             planner: planner);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(planner.PlannedCalls.Count).IsEqualTo(1);
         await Assert.That(planner.PlannedCalls[0].Protocol).IsEqualTo(ProtocolKind.Anthropic);
@@ -312,7 +312,7 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest(protocol: protocol);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         string[] baseUrlVariables =
         [
@@ -334,7 +334,7 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest(reasoningLevel: "high");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         // --thinking is the standalone flag in both modes; the
         // provider/model:level shorthand stays unused.
@@ -349,7 +349,7 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest(reasoningLevel: "high");
 
-        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         await Assert.That(plan.Process.ArgumentList).IsEquivalentTo(
             ["--model", "gpt-4", "-p", "fix the failing test", "--thinking", "high"]);
@@ -361,8 +361,8 @@ public class PiAdapterTests
         PiAdapter adapter = new PiAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan interactive = await adapter.PlanLaunchAsync(request);
-        LaunchPlan print = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan interactive = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
+        LaunchPlan print = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         await Assert.That(interactive.Process.ArgumentList).IsEquivalentTo(["--model", "gpt-4"]);
         await Assert.That(print.Process.ArgumentList)

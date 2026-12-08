@@ -72,7 +72,7 @@ new FakeTerminalProbe(),
         try
         {
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(
-                () => Task.FromResult(root.Parse("--version").Invoke()));
+                () => Task.FromResult(root.Parse("--version").Invoke())).ConfigureAwait(true);
 
             // Independent oracle: the attribute the build stamped on the
             // assembly from the csproj <Version>, not the value the factory
@@ -139,12 +139,12 @@ new FakeTerminalProbe(),
             ConsoleErrorCapture.Depth.Value = previous + 1;
             if (ownsGate)
             {
-                await ConsoleErrorCapture.Gate.WaitAsync();
+                await ConsoleErrorCapture.Gate.WaitAsync().ConfigureAwait(true);
             }
             int exitCode;
             try
             {
-                exitCode = await root.Parse([]).InvokeAsync();
+                exitCode = await root.Parse([]).InvokeAsync().ConfigureAwait(true);
             }
             finally
             {

@@ -148,7 +148,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("gui-agent", null, null, null, null, [], null));
+                new LaunchRequest("gui-agent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(completed.Payload).IsEqualTo(new CompletedPayload.ExitStatus(7));
@@ -171,7 +171,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("gui-agent", null, null, null, null, [], null));
+                new LaunchRequest("gui-agent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.HarnessUnavailable);
@@ -196,7 +196,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null, ConfirmRunning: true));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null, ConfirmRunning: true)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.ConfirmUnsupportedForHarness);
@@ -232,7 +232,7 @@ new FakeTerminalProbe(),
                 tempDir: tempDir);
 
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("gui-agent", null, null, null, null, [], null));
+                new LaunchRequest("gui-agent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.RunningInstanceUnconfirmed);
@@ -245,7 +245,7 @@ new FakeTerminalProbe(),
             // Stopped before anything ran or was written.
             await Assert.That(runner.RunCallCount).IsEqualTo(0);
             await Assert.That(runner.HandoffCallCount).IsEqualTo(0);
-            await Assert.That(await File.ReadAllTextAsync(configPath)).IsEqualTo(ConfigOriginal);
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true)).IsEqualTo(ConfigOriginal);
             await Assert.That(Directory.GetFiles(backupsDir, "*.json")).IsEmpty();
         }
         finally
@@ -274,7 +274,7 @@ new FakeTerminalProbe(),
                 tempDir: tempDir);
 
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("gui-agent", null, null, null, null, [], null));
+                new LaunchRequest("gui-agent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             // The non-interactive case is part of the refusal contract, not an
             // error: the terminal prompt declines without asking when no
@@ -286,7 +286,7 @@ new FakeTerminalProbe(),
             await Assert.That(prompt.PromptedMessages).Count().IsEqualTo(1);
             await Assert.That(runner.RunCallCount).IsEqualTo(0);
             await Assert.That(runner.HandoffCallCount).IsEqualTo(0);
-            await Assert.That(await File.ReadAllTextAsync(configPath)).IsEqualTo(ConfigOriginal);
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true)).IsEqualTo(ConfigOriginal);
             await Assert.That(Directory.GetFiles(backupsDir, "*.json")).IsEmpty();
         }
         finally
@@ -306,7 +306,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("gui-agent", null, null, null, null, [], null));
+                new LaunchRequest("gui-agent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(completed.Payload).IsEqualTo(new CompletedPayload.ExitStatus(7));
@@ -331,7 +331,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("gui-agent", null, null, null, null, [], null, ConfirmRunning: true));
+                new LaunchRequest("gui-agent", null, null, null, null, [], null, ConfirmRunning: true)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(completed.Payload).IsEqualTo(new CompletedPayload.ExitStatus(7));
@@ -361,7 +361,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("gui-agent", null, null, null, null, [], null));
+                new LaunchRequest("gui-agent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.GuiProviderUnsupported);
@@ -385,7 +385,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("gui-agent", null, null, null, "gpt-5", [], null));
+                new LaunchRequest("gui-agent", null, null, null, "gpt-5", [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.GuiProviderUnsupported);
@@ -421,7 +421,7 @@ new FakeTerminalProbe(),
                 tempDir: tempDir);
 
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("gui-agent", null, null, null, null, [], null));
+                new LaunchRequest("gui-agent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(completed.Payload).IsEqualTo(new CompletedPayload.ExitStatus(7));
@@ -434,7 +434,7 @@ new FakeTerminalProbe(),
             await Assert.That(
                     runner.LastPlan.ConfigurationActions.OfType<ConfigFileWriteAction>())
                 .Count().IsEqualTo(1);
-            await Assert.That(await File.ReadAllTextAsync(configPath)).IsEqualTo(ConfigOriginal);
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true)).IsEqualTo(ConfigOriginal);
             await Assert.That(Directory.GetFiles(backupsDir, "*.json")).IsEmpty();
         }
         finally
@@ -462,7 +462,7 @@ new FakeTerminalProbe(),
                 tempDir: tempDir);
 
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("gui-agent", null, null, null, null, ["config"], null));
+                new LaunchRequest("gui-agent", null, null, null, null, ["config"], null)).ConfigureAwait(true);
 
             // Fire-and-forget: the handoff happened, the blocking run never
             // did, and the payload is the detached process id.
@@ -472,7 +472,7 @@ new FakeTerminalProbe(),
             await Assert.That(runner.HandoffCallCount).IsEqualTo(1);
             await Assert.That(runner.RunCallCount).IsEqualTo(0);
             // Persisting kept the write durable and consumed its marker.
-            await Assert.That(await File.ReadAllTextAsync(configPath)).IsEqualTo(ModifiedConfig);
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true)).IsEqualTo(ModifiedConfig);
             await Assert.That(Directory.GetFiles(backupsDir, "*.json")).IsEmpty();
         }
         finally
@@ -498,7 +498,7 @@ new FakeTerminalProbe(),
                 tempDir: tempDir);
 
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("gui-agent", null, null, null, null, [], null));
+                new LaunchRequest("gui-agent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             // Blocking mode: the flow waited on the application, so the
             // payload is its exit status, and the finally restored.
@@ -509,7 +509,7 @@ new FakeTerminalProbe(),
             // The blocking GUI wait has no timeout: the launch routed through
             // the runner's unbounded member, not the CLI's default bounded run.
             await Assert.That(runner.NoTimeoutRunCallCount).IsEqualTo(1);
-            await Assert.That(await File.ReadAllTextAsync(configPath)).IsEqualTo(ConfigOriginal);
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true)).IsEqualTo(ConfigOriginal);
             await Assert.That(Directory.GetFiles(backupsDir, "*.json")).IsEmpty();
         }
         finally
@@ -538,14 +538,14 @@ new FakeTerminalProbe(),
                 tempDir: tempDir);
 
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("gui-agent", null, null, null, null, [], null));
+                new LaunchRequest("gui-agent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             // The restore guarantee is unchanged across the new branches:
             // the fault folds to the terminal failure, never leaks as an
             // exception, and the finally still restored.
             LaunchFailed failed = (LaunchFailed)outcome;
             await Assert.That(failed.Kind).IsEqualTo(LaunchFailureKind.Unexpected);
-            await Assert.That(await File.ReadAllTextAsync(configPath)).IsEqualTo(ConfigOriginal);
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true)).IsEqualTo(ConfigOriginal);
         }
         finally
         {
@@ -573,7 +573,7 @@ new FakeTerminalProbe(),
                 tempDir: tempDir);
 
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("gui-agent", null, null, null, null, ["config"], null));
+                new LaunchRequest("gui-agent", null, null, null, null, ["config"], null)).ConfigureAwait(true);
 
             // A detached start that never started folds like every other
             // runner fault: one typed failure, no leaked exception. The
@@ -584,7 +584,7 @@ new FakeTerminalProbe(),
             await Assert.That(failed.Kind).IsEqualTo(LaunchFailureKind.Unexpected);
             await Assert.That(runner.HandoffCallCount).IsEqualTo(1);
             await Assert.That(runner.RunCallCount).IsEqualTo(0);
-            await Assert.That(await File.ReadAllTextAsync(configPath)).IsEqualTo(ModifiedConfig);
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true)).IsEqualTo(ModifiedConfig);
             await Assert.That(Directory.GetFiles(backupsDir, "*.json")).IsEmpty();
         }
         finally

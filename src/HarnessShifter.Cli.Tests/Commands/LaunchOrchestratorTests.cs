@@ -71,7 +71,7 @@ public class LaunchOrchestratorTests
         // unexpected-fault prefix.
         const string message = "the flow composed this refusal message";
         (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-            LaunchOrchestrator.MapOutcomeAsync(new LaunchRefused(kind, message)));
+            LaunchOrchestrator.MapOutcomeAsync(new LaunchRefused(kind, message))).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo(expectedExitCode);
         await Assert.That(errorOutput).IsEqualTo(message + Environment.NewLine);
@@ -86,7 +86,7 @@ public class LaunchOrchestratorTests
     {
         const string message = "the flow composed this failure message";
         (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-            LaunchOrchestrator.MapOutcomeAsync(new LaunchFailed(kind, message)));
+            LaunchOrchestrator.MapOutcomeAsync(new LaunchFailed(kind, message))).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo(expectedExitCode);
         // Single-source prefix rule: only Unexpected may carry
@@ -101,7 +101,7 @@ public class LaunchOrchestratorTests
         const string message = "the runner exploded";
         (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
             LaunchOrchestrator.MapOutcomeAsync(
-                new LaunchFailed(LaunchFailureKind.Unexpected, message)));
+                new LaunchFailed(LaunchFailureKind.Unexpected, message))).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.ConfigRestoreFailure);
         await Assert.That(errorOutput).IsEqualTo($"Launch failed: {message}{Environment.NewLine}");
@@ -112,7 +112,7 @@ public class LaunchOrchestratorTests
     {
         (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
             LaunchOrchestrator.MapOutcomeAsync(
-                new LaunchCompleted(new CompletedPayload.ExitStatus(42))));
+                new LaunchCompleted(new CompletedPayload.ExitStatus(42)))).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo(42);
         // A completed launch prints nothing on stderr.
@@ -126,7 +126,7 @@ public class LaunchOrchestratorTests
         // 0, with no stderr line - there was no exit status to wait for.
         (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
             LaunchOrchestrator.MapOutcomeAsync(
-                new LaunchCompleted(new CompletedPayload.HandedOff(4242))));
+                new LaunchCompleted(new CompletedPayload.HandedOff(4242)))).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.Ok);
         await Assert.That(errorOutput).IsEqualTo(string.Empty);
@@ -143,7 +143,7 @@ public class LaunchOrchestratorTests
             // Wrapped in the capture gate: the "Unknown harness" stderr write
             // must not bleed into whoever holds Console.Error redirected.
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                orchestrator.RunAsync("NonExistentAgent", null, null, null, null, []));
+                orchestrator.RunAsync("NonExistentAgent", null, null, null, null, [])).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UnknownAgent);
             // The stderr line is the outcome's message, printed as-is.
@@ -176,7 +176,7 @@ public class LaunchOrchestratorTests
         try
         {
             int exitCode = await orchestrator.RunAsync(
-                "TestAgent", null, null, null, null, []);
+                "TestAgent", null, null, null, null, []).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.Ok);
             // Parsed flags reached the adapter as a resolved launch: the
@@ -219,7 +219,7 @@ public class LaunchOrchestratorTests
         try
         {
             int exitCode = await orchestrator.RunAsync(
-                "TestAgent", null, null, null, null, []);
+                "TestAgent", null, null, null, null, []).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(3);
         }
@@ -251,14 +251,14 @@ public class LaunchOrchestratorTests
         try
         {
             int exitCode = await orchestrator.RunAsync(
-                "TestAgent", null, null, null, "gpt-4", ["model"]);
+                "TestAgent", null, null, null, "gpt-4", ["model"]).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.Ok);
 
             // The parsed --persist tokens were carried in the request: the flow's model
             // persist ran after run and restore.
             string settingsDir = Path.Combine(tempDir, "settings");
-            LauncherSettings savedSettings = (await new SettingsStore(settingsDir).LoadAsync());
+            LauncherSettings savedSettings = (await new SettingsStore(settingsDir).LoadAsync().ConfigureAwait(true));
             await Assert.That(savedSettings.Providers[0].DefaultModel).IsEqualTo("gpt-4");
         }
         finally

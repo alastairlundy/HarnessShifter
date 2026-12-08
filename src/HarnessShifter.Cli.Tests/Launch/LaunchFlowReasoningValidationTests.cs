@@ -176,7 +176,7 @@ public class LaunchFlowReasoningValidationTests
             "pi", Catalog("openai", "gpt-5", "high", "medium"));
 
         (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
-            flow.ExecuteAsync(Request("pi", level: "low")));
+            flow.ExecuteAsync(Request("pi", level: "low"))).ConfigureAwait(true);
 
         LaunchRefused refusal = (LaunchRefused)outcome;
         await Assert.That(refusal.Kind).IsEqualTo(LaunchRefusalKind.InvalidReasoningLevel);
@@ -194,7 +194,7 @@ public class LaunchFlowReasoningValidationTests
         (LaunchFlow flow, RecordingRunner runner, _, RecordingAdapter adapter, _) = CreateFlow(
             "pi", Catalog("openai", "gpt-5", "high"));
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("pi", level: string.Empty));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("pi", level: string.Empty)).ConfigureAwait(true);
 
         LaunchRefused refusal = (LaunchRefused)outcome;
         await Assert.That(refusal.Kind).IsEqualTo(LaunchRefusalKind.InvalidReasoningLevel);
@@ -212,7 +212,7 @@ public class LaunchFlowReasoningValidationTests
             "kilo", Catalog("openai", "gpt-5", "high"));
 
         (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
-            flow.ExecuteAsync(Request("kilo", level: string.Empty)));
+            flow.ExecuteAsync(Request("kilo", level: string.Empty))).ConfigureAwait(true);
 
         LaunchRefused refusal = (LaunchRefused)outcome;
         await Assert.That(refusal.Kind).IsEqualTo(LaunchRefusalKind.InvalidReasoningLevel);
@@ -231,7 +231,7 @@ public class LaunchFlowReasoningValidationTests
             "claude-code", Catalog("openai", "gpt-5", "high"));
 
         LaunchOutcome outcome = await flow.ExecuteAsync(
-            Request("claude-code", model: "gpt-5", level: "ultracode"));
+            Request("claude-code", model: "gpt-5", level: "ultracode")).ConfigureAwait(true);
 
         LaunchRefused refusal = (LaunchRefused)outcome;
         await Assert.That(refusal.Kind).IsEqualTo(LaunchRefusalKind.InvalidReasoningLevel);
@@ -247,7 +247,7 @@ public class LaunchFlowReasoningValidationTests
             "codex", Catalog("anthropic", "claude-sonnet", "high"));
 
         LaunchOutcome outcome = await flow.ExecuteAsync(
-            Request("codex", model: "claude-sonnet", level: "max"));
+            Request("codex", model: "claude-sonnet", level: "max")).ConfigureAwait(true);
 
         LaunchRefused refusal = (LaunchRefused)outcome;
         await Assert.That(refusal.Kind).IsEqualTo(LaunchRefusalKind.InvalidReasoningLevel);
@@ -266,7 +266,7 @@ public class LaunchFlowReasoningValidationTests
             "codex", Catalog("anthropic", "claude-sonnet", "high", "max"));
 
         LaunchOutcome outcome = await flow.ExecuteAsync(
-            Request("codex", model: "claude-sonnet", level: "max"));
+            Request("codex", model: "claude-sonnet", level: "max")).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(adapter.LastLaunch!.ReasoningLevel).IsEqualTo("max");
@@ -279,7 +279,7 @@ public class LaunchFlowReasoningValidationTests
         (LaunchFlow flow, RecordingRunner runner, _, RecordingAdapter adapter, _) = CreateFlow(
             "codex", Catalog("openai", "gpt-5", "high"));
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("codex", level: "max"));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("codex", level: "max")).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(adapter.LastLaunch!.ReasoningLevel).IsEqualTo("max");
@@ -298,7 +298,7 @@ public class LaunchFlowReasoningValidationTests
             "codex", HostedCatalog("azure", "gpt-5", "openai/gpt-5", "low", "medium", "high"));
 
         LaunchOutcome outcome = await flow.ExecuteAsync(
-            Request("codex", model: "azure/gpt-5", level: level));
+            Request("codex", model: "azure/gpt-5", level: level)).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(adapter.LastLaunch!.ReasoningLevel).IsEqualTo(level);
@@ -313,7 +313,7 @@ public class LaunchFlowReasoningValidationTests
                 "anthropic/claude-sonnet-4-5", "low", "high"));
 
         LaunchOutcome outcome = await flow.ExecuteAsync(
-            Request("codex", model: "amazon-bedrock/anthropic.claude-sonnet-4-5", level: "max"));
+            Request("codex", model: "amazon-bedrock/anthropic.claude-sonnet-4-5", level: "max")).ConfigureAwait(true);
 
         LaunchRefused refusal = (LaunchRefused)outcome;
         await Assert.That(refusal.Kind).IsEqualTo(LaunchRefusalKind.InvalidReasoningLevel);
@@ -329,7 +329,7 @@ public class LaunchFlowReasoningValidationTests
             CreateFlow("pi", new AICatalog());
 
         (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
-            flow.ExecuteAsync(Request("pi", level: "high")));
+            flow.ExecuteAsync(Request("pi", level: "high"))).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(error).Contains("may not be supported");
@@ -344,7 +344,7 @@ public class LaunchFlowReasoningValidationTests
             "pi", Catalog("openai", "gpt-5", "high"));
 
         LaunchOutcome outcome = await flow.ExecuteAsync(
-            Request("pi", level: "high", print: true));
+            Request("pi", level: "high", print: true)).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(runner.Plans.Count).IsEqualTo(1);
@@ -359,7 +359,7 @@ public class LaunchFlowReasoningValidationTests
             "kilo", Catalog("openai", "gpt-5", "high"));
 
         (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
-            flow.ExecuteAsync(Request("kilo", level: "high")));
+            flow.ExecuteAsync(Request("kilo", level: "high"))).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(error).Contains("has no launch-time mechanism");
@@ -374,7 +374,7 @@ public class LaunchFlowReasoningValidationTests
             "opencode", Catalog("openai", "gpt-5", "high"));
 
         (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
-            flow.ExecuteAsync(Request("opencode", level: "high")));
+            flow.ExecuteAsync(Request("opencode", level: "high"))).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(error).Contains("has no launch-time mechanism");
@@ -389,7 +389,7 @@ public class LaunchFlowReasoningValidationTests
             "kilo", Catalog("openai", "gpt-5", "high"));
 
         (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
-            flow.ExecuteAsync(Request("kilo", level: "high", print: true)));
+            flow.ExecuteAsync(Request("kilo", level: "high", print: true))).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(error).DoesNotContain("has no launch-time mechanism");
@@ -402,14 +402,14 @@ public class LaunchFlowReasoningValidationTests
         (LaunchFlow flow, RecordingRunner runner, _, RecordingAdapter adapter, string tempDir) =
             CreateFlow("pi", Catalog("openai", "gpt-5", "high"), savedDefault: "high");
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("pi"));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("pi")).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(adapter.LastLaunch!.ReasoningLevel).IsEqualTo("high");
         await Assert.That(runner.Plans.Count).IsEqualTo(1);
 
         SettingsStore store = new(Path.Combine(tempDir, "settings"), new FakeSecureKeyStore());
-        await Assert.That((await store.LoadAsync()).DefaultReasoningLevel).IsEqualTo("high");
+        await Assert.That((await store.LoadAsync().ConfigureAwait(true)).DefaultReasoningLevel).IsEqualTo("high");
     }
 
     [Test]
@@ -418,7 +418,7 @@ public class LaunchFlowReasoningValidationTests
         (LaunchFlow flow, RecordingRunner runner, _, RecordingAdapter adapter, _) = CreateFlow(
             "pi", Catalog("openai", "gpt-5", "high"), savedDefault: "low");
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("pi", level: "high"));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("pi", level: "high")).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(adapter.LastLaunch!.ReasoningLevel).IsEqualTo("high");
@@ -430,7 +430,7 @@ public class LaunchFlowReasoningValidationTests
         (LaunchFlow flow, RecordingRunner runner, _, RecordingAdapter adapter, _) = CreateFlow(
             "pi", Catalog("openai", "gpt-5", "high"), savedDefault: "low");
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("pi"));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("pi")).ConfigureAwait(true);
 
         LaunchRefused refusal = (LaunchRefused)outcome;
         await Assert.That(refusal.Kind).IsEqualTo(LaunchRefusalKind.InvalidReasoningLevel);
@@ -445,7 +445,7 @@ public class LaunchFlowReasoningValidationTests
             RecordingAdapter adapter, _) = CreateFlow(
             "pi", Catalog("openai", "gpt-5", "high"), resolvesModelsInOwnCatalog: true);
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("pi", level: "high"));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("pi", level: "high")).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(repository.Calls).IsEqualTo(1);
@@ -460,7 +460,7 @@ public class LaunchFlowReasoningValidationTests
             RecordingAdapter adapter, _) =
             CreateFlow("pi", Catalog("openai", "gpt-5", "high"));
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("pi"));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("pi")).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(repository.Calls).IsEqualTo(0);
@@ -474,7 +474,7 @@ public class LaunchFlowReasoningValidationTests
             "pi", Catalog("openai", "gpt-5", "high"), catalogFails: true);
 
         (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
-            flow.ExecuteAsync(Request("pi", level: "high")));
+            flow.ExecuteAsync(Request("pi", level: "high"))).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(error).Contains(CatalogCache.DegradedWarning);
@@ -490,7 +490,7 @@ public class LaunchFlowReasoningValidationTests
             "kilo", Catalog("openai", "gpt-5", "high"));
 
         (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
-            flow.ExecuteAsync(Request("kilo", level: "high")));
+            flow.ExecuteAsync(Request("kilo", level: "high"))).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(repository.Calls).IsEqualTo(0);
@@ -505,7 +505,7 @@ public class LaunchFlowReasoningValidationTests
             "codex", Catalog("openai", "gpt-5", "high"), catalogFails: true);
 
         (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
-            flow.ExecuteAsync(Request("codex", level: "max")));
+            flow.ExecuteAsync(Request("codex", level: "max"))).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(error).Contains(CatalogCache.DegradedWarning);
@@ -519,7 +519,7 @@ public class LaunchFlowReasoningValidationTests
         (LaunchFlow flow, RecordingRunner runner, _, RecordingAdapter adapter, _) = CreateFlow(
             "codex", Catalog("openai", "gpt-5", "high"), catalogFails: true);
 
-        LaunchOutcome outcome = await flow.ExecuteAsync(Request("codex", level: "ultra"));
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("codex", level: "ultra")).ConfigureAwait(true);
 
         LaunchRefused refusal = (LaunchRefused)outcome;
         await Assert.That(refusal.Kind).IsEqualTo(LaunchRefusalKind.InvalidReasoningLevel);
@@ -535,7 +535,7 @@ public class LaunchFlowReasoningValidationTests
             "codex", new AICatalog());
 
         (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
-            flow.ExecuteAsync(Request("codex", level: "max")));
+            flow.ExecuteAsync(Request("codex", level: "max"))).ConfigureAwait(true);
 
         await Assert.That(outcome is LaunchCompleted).IsTrue();
         await Assert.That(error).Contains("may not be supported");

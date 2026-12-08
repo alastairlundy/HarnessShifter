@@ -157,7 +157,7 @@ public class ProviderCommandsTests
             });
 
             (int exitCode, _) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider switch work")));
+                Task.FromResult(InvokeProvider(store, "provider switch work"))).ConfigureAwait(true);
 
             await Assert.That(exitCode is not 0).IsTrue();
         }
@@ -182,11 +182,11 @@ public class ProviderCommandsTests
                     store,
                     "provider add work --endpoint https://api.work.example/v1 --protocol openai-chat",
                     keyStore,
-                    prompt)));
+                    prompt))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers.Count).IsEqualTo(1);
             await Assert.That(saved.Providers[0].Name).IsEqualTo("work");
             await Assert.That(saved.Providers[0].BaseUri).IsEqualTo(new Uri("https://api.work.example/v1"));
@@ -239,7 +239,7 @@ public class ProviderCommandsTests
 
             await Assert.That(exitCode).IsEqualTo(0);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers.Count).IsEqualTo(1);
             await Assert.That(saved.Providers[0].BaseUri).IsEqualTo(new Uri("https://new.example.com/v1"));
             await Assert.That(saved.Providers[0].DefaultProtocol).IsEqualTo(ProtocolKind.Anthropic);
@@ -271,12 +271,12 @@ public class ProviderCommandsTests
 
             await Assert.That(exitCode).IsEqualTo(0);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:work");
             await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsTrue();
             await Assert.That(keyStore.StoreCallCount).IsEqualTo(1);
 
-            string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath);
+            string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
             await Assert.That(fileBytes.Contains("harness-shifter-key:")).IsTrue();
             await Assert.That(fileBytes.Contains("my-secret-key")).IsFalse();
         }
@@ -328,12 +328,12 @@ public class ProviderCommandsTests
 
             await Assert.That(exitCode).IsEqualTo(0);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:work");
             await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsTrue();
             await Assert.That(prompt.CallCount).IsEqualTo(1);
 
-            string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath);
+            string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
             await Assert.That(fileBytes.Contains("harness-shifter-key:")).IsTrue();
             await Assert.That(fileBytes.Contains("prompted-secret")).IsFalse();
         }
@@ -363,16 +363,16 @@ public class ProviderCommandsTests
 
             await Assert.That(exitCode).IsEqualTo(0);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:work");
             await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsTrue();
-            string stored = await keyStore.RetrieveAsync("harness-shifter-key:work");
+            string stored = await keyStore.RetrieveAsync("harness-shifter-key:work").ConfigureAwait(true);
             await Assert.That(stored).IsEqualTo("env-secret-key");
             await Assert.That(keyStore.StoreCallCount).IsEqualTo(1);
             await Assert.That(prompt.CallCount).IsEqualTo(0);
 
             // The settings file holds the opaque reference, never the secret.
-            string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath);
+            string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
             await Assert.That(fileBytes.Contains("harness-shifter-key:")).IsTrue();
             await Assert.That(fileBytes.Contains("env-secret-key")).IsFalse();
         }
@@ -404,7 +404,7 @@ public class ProviderCommandsTests
                     "provider add work --endpoint https://api.work.example/v1 --protocol openai-chat --key inline-secret --key-env HG_WORK_KEY",
                     keyStore,
                     prompt,
-                    apiKeySource)));
+                    apiKeySource))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("--key-env");
@@ -439,7 +439,7 @@ public class ProviderCommandsTests
                     store,
                     $"provider add work --endpoint https://api.work.example/v1 --protocol openai-chat --key-env {variableName}",
                     keyStore,
-                    prompt)));
+                    prompt))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains(variableName);
@@ -462,7 +462,7 @@ public class ProviderCommandsTests
             SettingsStore store = CreateSettingsStore(tempDir);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider add work")));
+                Task.FromResult(InvokeProvider(store, "provider add work"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("provider add requires --endpoint and --protocol");
@@ -483,13 +483,13 @@ public class ProviderCommandsTests
             SettingsStore store = CreateSettingsStore(tempDir);
 
             (int endpointOnlyExit, string endpointOnlyError) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider add work --endpoint https://api.example.com/v1")));
+                Task.FromResult(InvokeProvider(store, "provider add work --endpoint https://api.example.com/v1"))).ConfigureAwait(true);
 
             await Assert.That(endpointOnlyExit).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(endpointOnlyError).Contains("--endpoint requires --protocol to be specified");
 
             (int protocolOnlyExit, string protocolOnlyError) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider add work --protocol openai-chat")));
+                Task.FromResult(InvokeProvider(store, "provider add work --protocol openai-chat"))).ConfigureAwait(true);
 
             await Assert.That(protocolOnlyExit).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(protocolOnlyError).Contains("--protocol requires --endpoint to be specified");
@@ -511,7 +511,7 @@ public class ProviderCommandsTests
             (int badUrlExit, string badUrlError) = await ConsoleErrorCapture.RunAsync(() =>
                 Task.FromResult(InvokeProvider(
                     store,
-                    "provider add work --endpoint not-a-url --protocol openai-chat")));
+                    "provider add work --endpoint not-a-url --protocol openai-chat"))).ConfigureAwait(true);
 
             await Assert.That(badUrlExit).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(badUrlError).Contains("Invalid endpoint 'not-a-url'");
@@ -519,7 +519,7 @@ public class ProviderCommandsTests
             (int badProtocolExit, string badProtocolError) = await ConsoleErrorCapture.RunAsync(() =>
                 Task.FromResult(InvokeProvider(
                     store,
-                    "provider add work --endpoint https://api.example.com/v1 --protocol grpc")));
+                    "provider add work --endpoint https://api.example.com/v1 --protocol grpc"))).ConfigureAwait(true);
 
             await Assert.That(badProtocolExit).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(badProtocolError).Contains("Invalid protocol 'grpc'");
@@ -541,14 +541,14 @@ public class ProviderCommandsTests
             SettingsStore store = CreateSettingsStore(tempDir, keyStore);
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{"providers":[{"name":"default","baseUri":"https://api.example.com/v1","protocol":0}],"defaultProvider":"default","schemaVersion":3}""");
+                """{"providers":[{"name":"default","baseUri":"https://api.example.com/v1","protocol":0}],"defaultProvider":"default","schemaVersion":3}""").ConfigureAwait(true);
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 Task.FromResult(InvokeProvider(
                     store,
                     "provider add new --endpoint https://api.new.example/v1 --protocol openai-chat --key sk-new",
-                    keyStore)));
+                    keyStore))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.ConfigRestoreFailure);
             await Assert.That(errorOutput).Contains("provider 'new'");
@@ -587,12 +587,12 @@ public class ProviderCommandsTests
                 Task.FromResult(InvokeProvider(
                     store,
                     "provider set-key work --key my-secret-key",
-                    keyStore)));
+                    keyStore))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("API key for provider 'work' saved.");
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:work");
             await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsTrue();
             await Assert.That(keyStore.StoreCallCount).IsEqualTo(1);
@@ -603,7 +603,7 @@ public class ProviderCommandsTests
             await Assert.That(saved.Providers[0].DefaultModel).IsEqualTo("GPT-4");
             await Assert.That(saved.DefaultProvider).IsEqualTo("work");
 
-            string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath);
+            string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
             await Assert.That(fileBytes.Contains("harness-shifter-key:work")).IsTrue();
             await Assert.That(fileBytes.Contains("my-secret-key")).IsFalse();
         }
@@ -636,7 +636,7 @@ public class ProviderCommandsTests
 
             await Assert.That(exitCode).IsEqualTo(0);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:work");
             await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsTrue();
             await Assert.That(prompt.CallCount).IsEqualTo(1);
@@ -710,14 +710,14 @@ public class ProviderCommandsTests
                     "provider set-key work --key-env HG_WORK_KEY",
                     keyStore,
                     prompt,
-                    apiKeySource)));
+                    apiKeySource))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("API key for provider 'work' saved.");
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:work");
-            string stored = await keyStore.RetrieveAsync("harness-shifter-key:work");
+            string stored = await keyStore.RetrieveAsync("harness-shifter-key:work").ConfigureAwait(true);
             await Assert.That(stored).IsEqualTo("rotated-secret");
             await Assert.That(keyStore.StoreCallCount).IsEqualTo(1);
             await Assert.That(prompt.CallCount).IsEqualTo(0);
@@ -728,7 +728,7 @@ public class ProviderCommandsTests
             await Assert.That(saved.Providers[0].DefaultModel).IsEqualTo("GPT-4");
             await Assert.That(saved.DefaultProvider).IsEqualTo("work");
 
-            string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath);
+            string fileBytes = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
             await Assert.That(fileBytes.Contains("harness-shifter-key:work")).IsTrue();
             await Assert.That(fileBytes.Contains("rotated-secret")).IsFalse();
         }
@@ -767,7 +767,7 @@ public class ProviderCommandsTests
                     "provider set-key work --key inline-secret --key-env HG_WORK_KEY",
                     keyStore,
                     prompt,
-                    apiKeySource)));
+                    apiKeySource))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("--key-env");
@@ -777,9 +777,9 @@ public class ProviderCommandsTests
             await Assert.That(prompt.CallCount).IsEqualTo(0);
             await Assert.That(readCount).IsEqualTo(0);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:work");
-            string stored = await keyStore.RetrieveAsync("harness-shifter-key:work");
+            string stored = await keyStore.RetrieveAsync("harness-shifter-key:work").ConfigureAwait(true);
             await Assert.That(stored).IsEqualTo("old-secret");
         }
         finally
@@ -812,7 +812,7 @@ public class ProviderCommandsTests
                     "provider set-key work --key-env HG_EMPTY_KEY",
                     keyStore,
                     prompt,
-                    apiKeySource)));
+                    apiKeySource))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("HG_EMPTY_KEY");
@@ -820,9 +820,9 @@ public class ProviderCommandsTests
             await Assert.That(keyStore.StoreCallCount).IsEqualTo(0);
             await Assert.That(prompt.CallCount).IsEqualTo(0);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:work");
-            string stored = await keyStore.RetrieveAsync("harness-shifter-key:work");
+            string stored = await keyStore.RetrieveAsync("harness-shifter-key:work").ConfigureAwait(true);
             await Assert.That(stored).IsEqualTo("old-secret");
         }
         finally
@@ -848,7 +848,7 @@ public class ProviderCommandsTests
             ScriptedKeyPrompt prompt = new ScriptedKeyPrompt(null);
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider set-key work", keyStore, prompt)));
+                Task.FromResult(InvokeProvider(store, "provider set-key work", keyStore, prompt))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("left unchanged");
@@ -856,7 +856,7 @@ public class ProviderCommandsTests
             await Assert.That(keyStore.StoreCallCount).IsEqualTo(0);
             await Assert.That(Fingerprint(store)).IsEqualTo(before);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].ApiKey).IsNull();
         }
         finally
@@ -879,7 +879,7 @@ public class ProviderCommandsTests
             });
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider set-key nope --key sk-x")));
+                Task.FromResult(InvokeProvider(store, "provider set-key nope --key sk-x"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UnknownProviderName);
             await Assert.That(errorOutput).Contains("unknown provider name 'nope'");
@@ -900,20 +900,20 @@ public class ProviderCommandsTests
             SettingsStore store = CreateSettingsStore(tempDir, keyStore);
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{"providers":[{"name":"work","baseUri":"https://api.work.example/v1","protocol":2,"defaultModel":"GPT-4"}],"defaultProvider":"work","schemaVersion":3}""");
+                """{"providers":[{"name":"work","baseUri":"https://api.work.example/v1","protocol":2,"defaultModel":"GPT-4"}],"defaultProvider":"work","schemaVersion":3}""").ConfigureAwait(true);
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 Task.FromResult(InvokeProvider(
                     store,
                     "provider set-key work --key sk-new",
-                    keyStore)));
+                    keyStore))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.ConfigRestoreFailure);
             await Assert.That(errorOutput).Contains("provider 'work'");
             await Assert.That(Fingerprint(store)).IsEqualTo(before);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].ApiKey).IsNull();
         }
         finally
@@ -946,12 +946,12 @@ public class ProviderCommandsTests
             });
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider clear-key work", keyStore)));
+                Task.FromResult(InvokeProvider(store, "provider clear-key work", keyStore))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("API key for provider 'work' cleared.");
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].ApiKey).IsNull();
             await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsFalse();
             await Assert.That(keyStore.DeleteCallCount).IsEqualTo(1);
@@ -984,7 +984,7 @@ public class ProviderCommandsTests
             string before = Fingerprint(store);
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider clear-key work", keyStore)));
+                Task.FromResult(InvokeProvider(store, "provider clear-key work", keyStore))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("nothing to clear");
@@ -1011,7 +1011,7 @@ public class ProviderCommandsTests
             });
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider clear-key nope")));
+                Task.FromResult(InvokeProvider(store, "provider clear-key nope"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UnknownProviderName);
             await Assert.That(errorOutput).Contains("unknown provider name 'nope'");
@@ -1033,18 +1033,18 @@ public class ProviderCommandsTests
             SettingsStore store = CreateSettingsStore(tempDir, keyStore);
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{"providers":[{"name":"work","baseUri":"https://api.work.example/v1","protocol":0,"apiKey":"harness-shifter-key:work"}],"defaultProvider":"work","schemaVersion":3}""");
+                """{"providers":[{"name":"work","baseUri":"https://api.work.example/v1","protocol":0,"apiKey":"harness-shifter-key:work"}],"defaultProvider":"work","schemaVersion":3}""").ConfigureAwait(true);
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider clear-key work", keyStore)));
+                Task.FromResult(InvokeProvider(store, "provider clear-key work", keyStore))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.ConfigRestoreFailure);
             await Assert.That(errorOutput).Contains("provider 'work'");
             await Assert.That(Fingerprint(store)).IsEqualTo(before);
             await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsTrue();
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].ApiKey).IsEqualTo("harness-shifter-key:work");
         }
         finally
@@ -1076,7 +1076,7 @@ public class ProviderCommandsTests
 
             await Assert.That(exitCode).IsEqualTo(0);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers.Count).IsEqualTo(1);
             await Assert.That(saved.Providers[0].Name).IsEqualTo("alpha");
             await Assert.That(keyStore.Contains("harness-shifter-key:beta")).IsFalse();
@@ -1097,11 +1097,11 @@ public class ProviderCommandsTests
             SettingsStore store = CreateSettingsStore(tempDir);
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{"providers":[{"name":"work","baseUri":"https://api.example.com/v1","protocol":0}],"defaultProvider":"work","schemaVersion":3}""");
+                """{"providers":[{"name":"work","baseUri":"https://api.example.com/v1","protocol":0}],"defaultProvider":"work","schemaVersion":3}""").ConfigureAwait(true);
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider remove work")));
+                Task.FromResult(InvokeProvider(store, "provider remove work"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
 
@@ -1127,11 +1127,11 @@ public class ProviderCommandsTests
             SettingsStore store = CreateSettingsStore(tempDir, keyStore);
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{"providers":[{"name":"alpha","baseUri":"https://alpha.example.com/v1","protocol":0,"apiKey":"harness-shifter-key:alpha"},{"name":"beta","baseUri":"https://beta.example.com/v1","protocol":0}],"defaultProvider":"alpha","schemaVersion":3}""");
+                """{"providers":[{"name":"alpha","baseUri":"https://alpha.example.com/v1","protocol":0,"apiKey":"harness-shifter-key:alpha"},{"name":"beta","baseUri":"https://beta.example.com/v1","protocol":0}],"defaultProvider":"alpha","schemaVersion":3}""").ConfigureAwait(true);
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider remove alpha", keyStore)));
+                Task.FromResult(InvokeProvider(store, "provider remove alpha", keyStore))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("it is the current default provider");
@@ -1164,7 +1164,7 @@ public class ProviderCommandsTests
             });
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider remove nope")));
+                Task.FromResult(InvokeProvider(store, "provider remove nope"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UnknownProviderName);
             await Assert.That(errorOutput).Contains("unknown provider name 'nope'");
@@ -1199,12 +1199,12 @@ public class ProviderCommandsTests
             });
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider remove beta", keyStore)));
+                Task.FromResult(InvokeProvider(store, "provider remove beta", keyStore))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.ConfigRestoreFailure);
             await Assert.That(errorOutput).Contains("provider 'beta'");
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers.Count).IsEqualTo(1);
             await Assert.That(saved.Providers[0].Name).IsEqualTo("alpha");
             // The orphaned store record is reported, not silently dropped.
@@ -1235,7 +1235,7 @@ public class ProviderCommandsTests
             string before = Fingerprint(store);
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider list")));
+                Task.FromResult(InvokeProvider(store, "provider list"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(Fingerprint(store)).IsEqualTo(before);
@@ -1268,7 +1268,7 @@ public class ProviderCommandsTests
             });
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider list")));
+                Task.FromResult(InvokeProvider(store, "provider list"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output.Contains("* ")).IsFalse();
@@ -1290,7 +1290,7 @@ public class ProviderCommandsTests
             SettingsStore store = CreateSettingsStore(tempDir);
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider list")));
+                Task.FromResult(InvokeProvider(store, "provider list"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("provider add");
@@ -1310,15 +1310,15 @@ public class ProviderCommandsTests
             SettingsStore store = CreateSettingsStore(tempDir);
             await File.WriteAllTextAsync(
                 store.SettingsFilePath,
-                """{ "backends": [], "defaultBackend": "", "schemaVersion": 4 }""");
-            string before = await File.ReadAllTextAsync(store.SettingsFilePath);
+                """{ "backends": [], "defaultBackend": "", "schemaVersion": 4 }""").ConfigureAwait(true);
+            string before = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider list")));
+                Task.FromResult(InvokeProvider(store, "provider list"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UnsupportedSettingsSchema);
             await Assert.That(errorOutput).Contains("unsupported settings schema version");
-            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath)).IsEqualTo(before);
+            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true)).IsEqualTo(before);
         }
         finally
         {
@@ -1348,7 +1348,7 @@ public class ProviderCommandsTests
 
             await Assert.That(exitCode).IsEqualTo(0);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers.Count).IsEqualTo(1);
             await Assert.That(saved.Providers[0].Name).IsEqualTo("work");
             await Assert.That(saved.Providers[0].BaseUri).IsEqualTo(new Uri("https://new.example.com/v1"));
@@ -1373,12 +1373,12 @@ public class ProviderCommandsTests
             });
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider model add work GPT-5 --protocol anthropic")));
+                Task.FromResult(InvokeProvider(store, "provider model add work GPT-5 --protocol anthropic"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("GPT-5");
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             ModelEntry entry = saved.Providers[0].Models.Single(m => m.Name == "GPT-5");
             await Assert.That(entry.Protocol).IsEqualTo(ProtocolKind.Anthropic);
         }
@@ -1405,7 +1405,7 @@ public class ProviderCommandsTests
 
             await Assert.That(exitCode).IsEqualTo(0);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             ModelEntry entry = saved.Providers[0].Models.Single(m => m.Name == "GPT-5");
             await Assert.That(entry.Protocol).IsNull();
             await Assert.That(entry.Endpoint).IsNull();
@@ -1432,12 +1432,12 @@ public class ProviderCommandsTests
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
                 Task.FromResult(InvokeProvider(
                     store,
-                    "provider model add work GPT-5 --endpoint https://per-model.example/v1")));
+                    "provider model add work GPT-5 --endpoint https://per-model.example/v1"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("GPT-5");
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             ModelEntry entry = saved.Providers[0].Models.Single(m => m.Name == "GPT-5");
             await Assert.That(entry.Endpoint).IsEqualTo(new Uri("https://per-model.example/v1"));
             // The endpoint flag is independent of the protocol override: no
@@ -1467,13 +1467,13 @@ public class ProviderCommandsTests
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 Task.FromResult(InvokeProvider(
                     store,
-                    "provider model add work GPT-5 --endpoint not-a-url")));
+                    "provider model add work GPT-5 --endpoint not-a-url"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("Invalid endpoint 'not-a-url'");
             await Assert.That(Fingerprint(store)).IsEqualTo(before);
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].Models).IsEmpty();
         }
         finally
@@ -1504,7 +1504,7 @@ public class ProviderCommandsTests
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider model add work GPT-5")));
+                Task.FromResult(InvokeProvider(store, "provider model add work GPT-5"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("already listed");
@@ -1530,7 +1530,7 @@ public class ProviderCommandsTests
             });
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider model add nope GPT-5")));
+                Task.FromResult(InvokeProvider(store, "provider model add nope GPT-5"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UnknownProviderName);
             await Assert.That(errorOutput).Contains("unknown provider name 'nope'");
@@ -1556,7 +1556,7 @@ public class ProviderCommandsTests
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider model add work GPT-5 --protocol grpc")));
+                Task.FromResult(InvokeProvider(store, "provider model add work GPT-5 --protocol grpc"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("Invalid protocol 'grpc'");
@@ -1592,12 +1592,12 @@ public class ProviderCommandsTests
             });
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider model remove work GPT-5")));
+                Task.FromResult(InvokeProvider(store, "provider model remove work GPT-5"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("GPT-5");
 
-            LauncherSettings saved = await store.LoadAsync();
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].Models.Count).IsEqualTo(1);
             await Assert.That(saved.Providers[0].Models[0].Name).IsEqualTo("GPT-4o");
         }
@@ -1628,7 +1628,7 @@ public class ProviderCommandsTests
             string before = Fingerprint(store);
 
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider model remove work GPT-9")));
+                Task.FromResult(InvokeProvider(store, "provider model remove work GPT-9"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("GPT-9");
@@ -1666,7 +1666,7 @@ public class ProviderCommandsTests
             string before = Fingerprint(store);
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider model list work")));
+                Task.FromResult(InvokeProvider(store, "provider model list work"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(Fingerprint(store)).IsEqualTo(before);
@@ -1709,7 +1709,7 @@ public class ProviderCommandsTests
             string before = Fingerprint(store);
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(InvokeProvider(store, "provider model list work")));
+                Task.FromResult(InvokeProvider(store, "provider model list work"))).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(Fingerprint(store)).IsEqualTo(before);
@@ -1736,7 +1736,7 @@ public class ProviderCommandsTests
         try
         {
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
-                Task.FromResult(root.Parse("provider --help").Invoke()));
+                Task.FromResult(root.Parse("provider --help").Invoke())).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(output).Contains("add");

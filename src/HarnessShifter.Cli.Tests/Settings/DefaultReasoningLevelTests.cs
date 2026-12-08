@@ -47,11 +47,11 @@ public class DefaultReasoningLevelTests
             SettingsStore store = new(tempDir);
             store.Save(SettingsWith("high"));
 
-            LauncherSettings loaded = await store.LoadAsync();
+            LauncherSettings loaded = await store.LoadAsync().ConfigureAwait(true);
 
             await Assert.That(loaded.DefaultReasoningLevel).IsEqualTo("high");
             using JsonDocument document = JsonDocument.Parse(
-                await File.ReadAllTextAsync(store.SettingsFilePath));
+                await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true));
             await Assert.That(
                     document.RootElement.GetProperty("defaultReasoningLevel").GetString())
                 .IsEqualTo("high");
@@ -81,9 +81,9 @@ public class DefaultReasoningLevelTests
                   "someFutureKey": "ignored",
                   "schemaVersion": 3
                 }
-                """);
+                """).ConfigureAwait(true);
 
-            LauncherSettings loaded = await store.LoadAsync();
+            LauncherSettings loaded = await store.LoadAsync().ConfigureAwait(true);
 
             await Assert.That(loaded.DefaultReasoningLevel).IsEqualTo("medium");
         }

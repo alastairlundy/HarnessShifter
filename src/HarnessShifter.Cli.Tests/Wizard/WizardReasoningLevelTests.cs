@@ -80,7 +80,7 @@ public class WizardReasoningLevelTests
 
     private static async Task<ReasoningOptionsLookup> SeedLookupAsync(string dir, AICatalog catalog)
     {
-        CatalogCacheResult seeded = await QualificationDeps.Cache(dir, catalog).GetCatalogAsync();
+        CatalogCacheResult seeded = await QualificationDeps.Cache(dir, catalog).GetCatalogAsync().ConfigureAwait(true);
         await Assert.That(seeded.Catalog).IsNotNull();
         return QualificationDeps.Lookup(dir);
     }
@@ -98,7 +98,7 @@ public class WizardReasoningLevelTests
         try
         {
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
-                cacheDir, CatalogWithEffort(ModelId, "low", "medium", "high"));
+                cacheDir, CatalogWithEffort(ModelId, "low", "medium", "high")).ConfigureAwait(true);
             TestConsole console = new TestConsole();
             IHarnessAdapter adapter = WizardTestHelper.CreateTestAdapter(
                 "ClaudeCode", requiresModel: true, commandName: "claude-code");
@@ -110,7 +110,7 @@ public class WizardReasoningLevelTests
             // No answer enqueued for the level: the first choice, "[none]", is
             // the default a bare Enter selects.
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsNull();
@@ -155,7 +155,7 @@ public class WizardReasoningLevelTests
         try
         {
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
-                cacheDir, CatalogWithEffort(ModelId, "low", "high"));
+                cacheDir, CatalogWithEffort(ModelId, "low", "high")).ConfigureAwait(true);
             TestConsole console = new TestConsole();
             IHarnessAdapter adapter = WizardTestHelper.CreateTestAdapter(
                 commandName, requiresModel: true, commandName: commandName);
@@ -165,7 +165,7 @@ public class WizardReasoningLevelTests
             console.EnqueueChoice(commandName);
             console.EnqueueText(ModelId);
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.AgentCommandName).IsEqualTo(commandName);
@@ -191,7 +191,7 @@ public class WizardReasoningLevelTests
         try
         {
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
-                cacheDir, CatalogWithEffort(ModelId, "low", "high"));
+                cacheDir, CatalogWithEffort(ModelId, "low", "high")).ConfigureAwait(true);
             TestConsole console = new TestConsole();
             IHarnessAdapter adapter = WizardTestHelper.CreateTestAdapter(
                 commandName, requiresModel: true, commandName: commandName);
@@ -201,7 +201,7 @@ public class WizardReasoningLevelTests
             console.EnqueueChoice(commandName);
             console.EnqueueText(ModelId);
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsNull();
@@ -225,7 +225,7 @@ public class WizardReasoningLevelTests
         try
         {
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
-                cacheDir, CatalogWithEffort(ModelId, "low", "medium", "high"));
+                cacheDir, CatalogWithEffort(ModelId, "low", "medium", "high")).ConfigureAwait(true);
             TestConsole console = new TestConsole();
             IHarnessAdapter adapter = WizardTestHelper.CreateTestAdapter(
                 "ClaudeCode", requiresModel: true, commandName: "claude-code");
@@ -238,7 +238,7 @@ public class WizardReasoningLevelTests
             console.EnqueueChoice("high");
 
             string before = Convert.ToBase64String(File.ReadAllBytes(store.SettingsFilePath));
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
             string after = Convert.ToBase64String(File.ReadAllBytes(store.SettingsFilePath));
 
             await Assert.That(result).IsNotNull();
@@ -277,7 +277,7 @@ public class WizardReasoningLevelTests
             console.EnqueueText(ModelId);
             console.EnqueueChoice("low");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("low");
@@ -308,7 +308,7 @@ public class WizardReasoningLevelTests
         try
         {
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
-                cacheDir, CatalogWithoutEffort(ModelId));
+                cacheDir, CatalogWithoutEffort(ModelId)).ConfigureAwait(true);
             TestConsole console = new TestConsole();
             IHarnessAdapter adapter = WizardTestHelper.CreateTestAdapter(
                 "ClaudeCode", requiresModel: true, commandName: "claude-code");
@@ -319,7 +319,7 @@ public class WizardReasoningLevelTests
             console.EnqueueText(ModelId);
             console.EnqueueText("verbatim-level");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("verbatim-level");
@@ -350,7 +350,7 @@ public class WizardReasoningLevelTests
             // prove that path; the launch-time validator still decides
             // whether the value is allowed.
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
-                cacheDir, CatalogWithEffort(ModelId, "low", "high"));
+                cacheDir, CatalogWithEffort(ModelId, "low", "high")).ConfigureAwait(true);
             TestConsole console = new TestConsole();
             IHarnessAdapter adapter = WizardTestHelper.CreateTestAdapter(
                 "ClaudeCode", requiresModel: true, commandName: "claude-code");
@@ -363,7 +363,7 @@ public class WizardReasoningLevelTests
             console.EnqueueChoice(ManualLevel);
             console.EnqueueText("ultracode");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("ultracode");
@@ -408,7 +408,7 @@ public class WizardReasoningLevelTests
             console.EnqueueText(ModelId);
             console.EnqueueText("typed-level");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("typed-level");
@@ -437,7 +437,7 @@ public class WizardReasoningLevelTests
             // validator would accept but the catalog never lists, so the
             // wizard offers it as its own choice line.
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
-                cacheDir, CatalogWithEffort(ModelId, "low", "high"));
+                cacheDir, CatalogWithEffort(ModelId, "low", "high")).ConfigureAwait(true);
             TestConsole console = new TestConsole();
             IHarnessAdapter adapter = WizardTestHelper.CreateTestAdapter(
                 "ClaudeCode", requiresModel: true, commandName: "claude-code");
@@ -449,7 +449,7 @@ public class WizardReasoningLevelTests
             console.EnqueueText(ModelId);
             console.EnqueueChoice("ultracode");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("ultracode");
@@ -478,7 +478,7 @@ public class WizardReasoningLevelTests
             // Claude Code pointed at an OpenAI-attributed model: ultracode
             // would be refused at launch, so the wizard does not offer it.
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
-                cacheDir, CatalogForProvider("openai", "gpt-5", "low", "high"));
+                cacheDir, CatalogForProvider("openai", "gpt-5", "low", "high")).ConfigureAwait(true);
             TestConsole console = new TestConsole();
             IHarnessAdapter adapter = WizardTestHelper.CreateTestAdapter(
                 "ClaudeCode", requiresModel: true, commandName: "claude-code");
@@ -490,7 +490,7 @@ public class WizardReasoningLevelTests
             console.EnqueueText("gpt-5");
             console.EnqueueChoice("high");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("high");
@@ -521,7 +521,7 @@ public class WizardReasoningLevelTests
             // mode, so it is offered and picking it carries it instead of
             // refusing the launch with exit 3.
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
-                cacheDir, CatalogWithEffort(ModelId, "high", "max"));
+                cacheDir, CatalogWithEffort(ModelId, "high", "max")).ConfigureAwait(true);
             TestConsole console = new TestConsole();
             IHarnessAdapter adapter = WizardTestHelper.CreateTestAdapter(
                 "Codex", requiresModel: true, commandName: "codex");
@@ -533,7 +533,7 @@ public class WizardReasoningLevelTests
             console.EnqueueText(ModelId);
             console.EnqueueChoice("max");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("max");
@@ -564,7 +564,7 @@ public class WizardReasoningLevelTests
             // offering a value the launch would refuse with exit 3. The
             // model's other listed values stay.
             ReasoningOptionsLookup lookup = await SeedLookupAsync(
-                cacheDir, CatalogWithEffort(ModelId, "low", "ultra"));
+                cacheDir, CatalogWithEffort(ModelId, "low", "ultra")).ConfigureAwait(true);
             TestConsole console = new TestConsole();
             IHarnessAdapter adapter = WizardTestHelper.CreateTestAdapter(
                 "Codex", requiresModel: true, commandName: "codex");
@@ -576,7 +576,7 @@ public class WizardReasoningLevelTests
             console.EnqueueText(ModelId);
             console.EnqueueChoice("low");
 
-            WizardResult? result = await pipeline.RunAsync();
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
 
             await Assert.That(result).IsNotNull();
             await Assert.That(result.ReasoningLevel).IsEqualTo("low");

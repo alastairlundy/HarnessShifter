@@ -128,7 +128,7 @@ public class SecureKeyStoreTests
         {
             string keysPath = Path.Combine(tempDir, "HarnessShifter-keys.json");
             const string originalContent = "{\"hgkey:default\":\"Y2lwaGVydGV4dA==\"}";
-            await File.WriteAllTextAsync(keysPath, originalContent);
+            await File.WriteAllTextAsync(keysPath, originalContent).ConfigureAwait(true);
 
             DpapiSecureKeyStore store = new(tempDir);
 
@@ -144,7 +144,7 @@ public class SecureKeyStoreTests
             SecureKeyStoreException? caught = null;
             try
             {
-                await store.RetrieveAsync(KeyReference.ForProvider("default"));
+                await store.RetrieveAsync(KeyReference.ForProvider("default")).ConfigureAwait(true);
             }
             catch (SecureKeyStoreException ex)
             {
@@ -153,7 +153,7 @@ public class SecureKeyStoreTests
 
             await Assert.That(caught).IsNotNull();
             await Assert.That(caught!.Message).Contains("migrate");
-            await Assert.That(await File.ReadAllTextAsync(keysPath)).IsEqualTo(originalContent);
+            await Assert.That(await File.ReadAllTextAsync(keysPath).ConfigureAwait(true)).IsEqualTo(originalContent);
             await Assert.That(Directory.GetFiles(tempDir, "*.tmp")).IsEmpty();
         }
         finally
@@ -176,13 +176,13 @@ public class SecureKeyStoreTests
             string keysPath = Path.Combine(tempDir, "HarnessShifter-keys.json");
             // Deliberately not real ciphertext: finding the migrated entry
             // makes this a decryption failure, not an absent-key miss.
-            await File.WriteAllTextAsync(keysPath, "{\"hgkey:default\":\"bm90LWEta2V5\"}");
+            await File.WriteAllTextAsync(keysPath, "{\"hgkey:default\":\"bm90LWEta2V5\"}").ConfigureAwait(true);
             DpapiSecureKeyStore store = new(tempDir);
 
             SecureKeyStoreException? caught = null;
             try
             {
-                await store.RetrieveAsync("hgkey:default");
+                await store.RetrieveAsync("hgkey:default").ConfigureAwait(true);
             }
             catch (SecureKeyStoreException ex)
             {
@@ -192,7 +192,7 @@ public class SecureKeyStoreTests
             await Assert.That(caught).IsNotNull();
             await Assert.That(caught!.IsAbsentKey).IsFalse();
             await Assert.That(caught.Message).Contains("could not be decrypted");
-            await Assert.That((await File.ReadAllTextAsync(keysPath)).Contains("hgkey:default")).IsFalse();
+            await Assert.That((await File.ReadAllTextAsync(keysPath).ConfigureAwait(true)).Contains("hgkey:default")).IsFalse();
         }
         finally
         {
@@ -212,12 +212,12 @@ public class SecureKeyStoreTests
         try
         {
             string keysPath = Path.Combine(tempDir, "HarnessShifter-keys.json");
-            await File.WriteAllTextAsync(keysPath, "{\"hgkey:default\":\"bm90LWEta2V5\"}");
+            await File.WriteAllTextAsync(keysPath, "{\"hgkey:default\":\"bm90LWEta2V5\"}").ConfigureAwait(true);
             DpapiSecureKeyStore store = new(tempDir);
 
-            await store.DeleteAsync("hgkey:default");
+            await store.DeleteAsync("hgkey:default").ConfigureAwait(true);
 
-            string after = await File.ReadAllTextAsync(keysPath);
+            string after = await File.ReadAllTextAsync(keysPath).ConfigureAwait(true);
             await Assert.That(after.Contains("hgkey:default")).IsFalse();
             await Assert.That(after.Contains("harness-shifter-key:default")).IsFalse();
         }
@@ -239,13 +239,13 @@ public class SecureKeyStoreTests
         try
         {
             DpapiSecureKeyStore store = new(tempDir);
-            await store.StoreAsync(KeyReference.ForProvider("default"), "sk-current");
-            await store.StoreAsync("hgkey:default", "sk-legacy");
+            await store.StoreAsync(KeyReference.ForProvider("default"), "sk-current").ConfigureAwait(true);
+            await store.StoreAsync("hgkey:default", "sk-legacy").ConfigureAwait(true);
 
-            string retrieved = await store.RetrieveAsync(KeyReference.ForProvider("default"));
+            string retrieved = await store.RetrieveAsync(KeyReference.ForProvider("default")).ConfigureAwait(true);
             await Assert.That(retrieved).IsEqualTo("sk-legacy");
 
-            string json = await File.ReadAllTextAsync(Path.Combine(tempDir, "HarnessShifter-keys.json"));
+            string json = await File.ReadAllTextAsync(Path.Combine(tempDir, "HarnessShifter-keys.json")).ConfigureAwait(true);
             Dictionary<string, string>? entries = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
             await Assert.That(entries).IsNotNull();
             await Assert.That(entries!).Count().IsEqualTo(1);
@@ -274,11 +274,11 @@ public class SecureKeyStoreTests
             DpapiSecureKeyStore store = new(tempDir);
 
             SecureKeyStoreException? storeFailure = await Capture(() =>
-                store.StoreAsync(KeyReference.ForProvider("default"), "sk-test"));
+                store.StoreAsync(KeyReference.ForProvider("default"), "sk-test")).ConfigureAwait(true);
             SecureKeyStoreException? loadFailure = await Capture(() =>
-                store.RetrieveAsync(KeyReference.ForProvider("default")));
+                store.RetrieveAsync(KeyReference.ForProvider("default"))).ConfigureAwait(true);
             SecureKeyStoreException? deleteFailure = await Capture(() =>
-                store.DeleteAsync(KeyReference.ForProvider("default")));
+                store.DeleteAsync(KeyReference.ForProvider("default"))).ConfigureAwait(true);
 
             await Assert.That(storeFailure).IsNotNull();
             await Assert.That(storeFailure!.Message).Contains("save to the platform credential store");
@@ -305,7 +305,7 @@ public class SecureKeyStoreTests
         {
             try
             {
-                await action();
+                await action().ConfigureAwait(true);
                 return null;
             }
             catch (SecureKeyStoreException ex)
@@ -350,8 +350,8 @@ public class SecureKeyStoreTests
     {
         FakeSecureKeyStore keyStore = new();
 
-        await keyStore.StoreAsync("harness-shifter-key:default", "sk-round-trip");
-        string retrieved = await keyStore.RetrieveAsync("harness-shifter-key:default");
+        await keyStore.StoreAsync("harness-shifter-key:default", "sk-round-trip").ConfigureAwait(true);
+        string retrieved = await keyStore.RetrieveAsync("harness-shifter-key:default").ConfigureAwait(true);
 
         await Assert.That(retrieved).IsEqualTo("sk-round-trip");
         await Assert.That(keyStore.StoreCallCount).IsEqualTo(1);
@@ -366,7 +366,7 @@ public class SecureKeyStoreTests
         Exception? caught = null;
         try
         {
-            await keyStore.RetrieveAsync("harness-shifter-key:absent");
+            await keyStore.RetrieveAsync("harness-shifter-key:absent").ConfigureAwait(true);
         }
         catch (SecureKeyStoreException ex)
         {
@@ -382,15 +382,15 @@ public class SecureKeyStoreTests
     public async Task Delete_is_idempotent()
     {
         FakeSecureKeyStore keyStore = new();
-        await keyStore.StoreAsync("harness-shifter-key:default", "sk-temp");
+        await keyStore.StoreAsync("harness-shifter-key:default", "sk-temp").ConfigureAwait(true);
 
-        await keyStore.DeleteAsync("harness-shifter-key:default");
-        await keyStore.DeleteAsync("harness-shifter-key:default");
+        await keyStore.DeleteAsync("harness-shifter-key:default").ConfigureAwait(true);
+        await keyStore.DeleteAsync("harness-shifter-key:default").ConfigureAwait(true);
 
         Exception? caught = null;
         try
         {
-            await keyStore.RetrieveAsync("harness-shifter-key:default");
+            await keyStore.RetrieveAsync("harness-shifter-key:default").ConfigureAwait(true);
         }
         catch (SecureKeyStoreException ex)
         {

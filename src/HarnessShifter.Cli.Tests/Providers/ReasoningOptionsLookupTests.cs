@@ -53,7 +53,7 @@ public class ReasoningOptionsLookupTests
             });
 
             ReasoningOptionsResult result = await Lookup(dir, fetched)
-                .GetFromAuthoritativeCatalogAsync("anthropic/claude-sonnet-4-5");
+                .GetFromAuthoritativeCatalogAsync("anthropic/claude-sonnet-4-5").ConfigureAwait(true);
 
             await Assert.That(result.DegradedWarning).IsNull();
             await Assert.That(result.Catalog).IsNotNull();

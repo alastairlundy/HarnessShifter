@@ -19,7 +19,7 @@ public class ProviderKeyResolverTests
     {
         FakeSecureKeyStore keyStore = new();
 
-        Provider resolved = await ProviderKeyResolver.ResolveAsync(Entry(null), keyStore);
+        Provider resolved = await ProviderKeyResolver.ResolveAsync(Entry(null), keyStore).ConfigureAwait(true);
 
         await Assert.That(resolved.ApiKey).IsNull();
         await Assert.That(keyStore.RetrieveCallCount).IsEqualTo(0);
@@ -32,7 +32,7 @@ public class ProviderKeyResolverTests
         keyStore.Seed("harness-shifter-key:default", "sk-stored");
         Provider entry = Entry("harness-shifter-key:default");
 
-        Provider resolved = await ProviderKeyResolver.ResolveAsync(entry, keyStore);
+        Provider resolved = await ProviderKeyResolver.ResolveAsync(entry, keyStore).ConfigureAwait(true);
 
         await Assert.That(resolved.ApiKey).IsEqualTo("sk-stored");
         // The settings-owned record keeps the reference; only the returned copy
@@ -48,7 +48,7 @@ public class ProviderKeyResolverTests
         Exception? caught = null;
         try
         {
-            await ProviderKeyResolver.ResolveAsync(Entry("harness-shifter-key:default"), keyStore);
+            await ProviderKeyResolver.ResolveAsync(Entry("harness-shifter-key:default"), keyStore).ConfigureAwait(true);
         }
         catch (SecureKeyStoreException ex)
         {
@@ -70,7 +70,7 @@ public class ProviderKeyResolverTests
         FakeSecureKeyStore keyStore = new();
         Provider entry = Entry("sk-legacy");
 
-        Provider resolved = await ProviderKeyResolver.ResolveAsync(entry, keyStore);
+        Provider resolved = await ProviderKeyResolver.ResolveAsync(entry, keyStore).ConfigureAwait(true);
 
         await Assert.That(resolved.ApiKey).IsEqualTo("sk-legacy");
         await Assert.That(keyStore.RetrieveCallCount).IsEqualTo(0);

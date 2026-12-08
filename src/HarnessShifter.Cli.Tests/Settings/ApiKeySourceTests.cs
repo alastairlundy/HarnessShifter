@@ -11,7 +11,7 @@ public class ApiKeySourceTests
         ApiKeySource source = new(name =>
         {
             readCount++;
-            return name == "HG_WORK_KEY" ? "env-secret" : null;
+            return string.Equals(name, "HG_WORK_KEY", StringComparison.Ordinal) ? "env-secret" : null;
         });
 
         ApiKeySourceResult result = source.Resolve(key: null, environmentVariableName: "HG_WORK_KEY");

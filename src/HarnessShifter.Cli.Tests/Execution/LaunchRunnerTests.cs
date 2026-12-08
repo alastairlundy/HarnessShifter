@@ -13,7 +13,7 @@ public class LaunchRunnerTests
         ProcessConfiguration config = ShellCommand("exit 42", outputRedirection: false);
         LaunchPlan plan = new LaunchPlan(config, []);
 
-        int exitCode = await runner.RunAsync(plan);
+        int exitCode = await runner.RunAsync(plan).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo(42);
     }
@@ -25,7 +25,7 @@ public class LaunchRunnerTests
         ProcessConfiguration config = ShellCommand("exit 0", outputRedirection: false);
         LaunchPlan plan = new LaunchPlan(config, []);
 
-        int exitCode = await runner.RunAsync(plan);
+        int exitCode = await runner.RunAsync(plan).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo(0);
     }
@@ -37,7 +37,7 @@ public class LaunchRunnerTests
         ProcessConfiguration config = ShellCommand("exit 0", outputRedirection: true);
         LaunchPlan plan = new LaunchPlan(config, []);
 
-        int exitCode = await runner.RunAsync(plan);
+        int exitCode = await runner.RunAsync(plan).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo(0);
     }
@@ -53,7 +53,7 @@ public class LaunchRunnerTests
         // process's Console.Out - "hello\n" here. Capture and discard it so
         // the echo cannot land inside a parallel capturing test's window
         // (see ConsoleOutputCapture on foreign output).
-        (int exitCode, string _) = await ConsoleOutputCapture.RunAsync(() => runner.RunAsync(plan));
+        (int exitCode, string _) = await ConsoleOutputCapture.RunAsync(() => runner.RunAsync(plan)).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo(0);
     }
@@ -69,7 +69,7 @@ public class LaunchRunnerTests
         ProcessConfiguration config = ShellCommand("exit 42", outputRedirection: false);
         LaunchPlan plan = new LaunchPlan(config, []);
 
-        int exitCode = await runner.RunInteractiveAsync(plan);
+        int exitCode = await runner.RunInteractiveAsync(plan).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo(42);
     }
@@ -112,7 +112,7 @@ public class LaunchRunnerTests
             : new ProcessConfiguration("/bin/sh") { ArgumentList = ["-c", "exit 42"], OutputRedirection = false, EnvironmentVariables = env };
         LaunchPlan plan = new LaunchPlan(config, []);
 
-        int exitCode = await runner.RunInteractiveAsync(plan);
+        int exitCode = await runner.RunInteractiveAsync(plan).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo(42);
     }
@@ -133,7 +133,7 @@ public class LaunchRunnerTests
                 [],
                 ShellCommand(MakeMarkerCommand(marker), outputRedirection: true));
 
-            int exitCode = await runner.RunInteractiveAsync(plan);
+            int exitCode = await runner.RunInteractiveAsync(plan).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(File.Exists(marker)).IsTrue();
@@ -159,7 +159,7 @@ public class LaunchRunnerTests
                 [],
                 ShellCommand(MakeMarkerCommand(marker), outputRedirection: true));
 
-            int exitCode = await runner.RunWithoutTimeoutAsync(plan);
+            int exitCode = await runner.RunWithoutTimeoutAsync(plan).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(File.Exists(marker)).IsTrue();
@@ -182,7 +182,7 @@ public class LaunchRunnerTests
             [],
             ShellCommand("exit 7", outputRedirection: true));
 
-        int exitCode = await runner.RunInteractiveAsync(plan);
+        int exitCode = await runner.RunInteractiveAsync(plan).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo(0);
     }

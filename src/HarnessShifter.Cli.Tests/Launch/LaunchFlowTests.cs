@@ -273,14 +273,14 @@ terminalProbe ?? new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("ConfigWriter", null, null, null, null, [], null));
+                new LaunchRequest("ConfigWriter", null, null, null, null, [], null)).ConfigureAwait(true);
 
             // The primary pin: the fault does not leak as an exception, and
             // the finally still restored the launcher-written config.
             LaunchFailed failed = (LaunchFailed)outcome;
             await Assert.That(failed.Kind).IsEqualTo(LaunchFailureKind.Unexpected);
             await Assert.That(failed.Message).IsEqualTo("runner exploded");
-            await Assert.That(await File.ReadAllTextAsync(configPath)).IsEqualTo(originalConfig);
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true)).IsEqualTo(originalConfig);
         }
         finally
         {
@@ -324,7 +324,7 @@ new FakeTerminalProbe(),
             QualificationDeps.Lookup(tempDir), QualificationDeps.Validator,
             new ScriptedModelChoicePrompt(), new ApiKeyScrubList());
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("ConfigWriter", null, null, null, null, [], null));
+                new LaunchRequest("ConfigWriter", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchFailed failed = (LaunchFailed)outcome;
             await Assert.That(failed.Kind).IsEqualTo(LaunchFailureKind.Unexpected);
@@ -347,7 +347,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -368,11 +368,11 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("ConfigWriter", null, null, null, null, ["config"], null));
+                new LaunchRequest("ConfigWriter", null, null, null, null, ["config"], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
-            await Assert.That(await File.ReadAllTextAsync(configPath)).IsEqualTo("{\"modified\":true}");
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true)).IsEqualTo("{\"modified\":true}");
         }
         finally
         {
@@ -390,14 +390,14 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("ConfigWriter", null, null, null, null, ["config"], null));
+                new LaunchRequest("ConfigWriter", null, null, null, null, ["config"], null)).ConfigureAwait(true);
 
             // The opt-out is honoured on the fault path too: the write is
             // durable by design, so the finally discards the marker instead
             // of restoring.
             LaunchFailed failed = (LaunchFailed)outcome;
             await Assert.That(failed.Kind).IsEqualTo(LaunchFailureKind.Unexpected);
-            await Assert.That(await File.ReadAllTextAsync(configPath)).IsEqualTo("{\"modified\":true}");
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true)).IsEqualTo("{\"modified\":true}");
             await Assert.That(Directory.GetFiles(Path.Combine(tempDir, "backups"), "*.json")).IsEmpty();
         }
         finally
@@ -422,7 +422,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("codex", null, null, null, "gpt-5", [], null));
+                new LaunchRequest("codex", null, null, null, "gpt-5", [], null)).ConfigureAwait(true);
 
             // The adapter's planning-time refusal never escapes as an
             // exception: it folds into the closed outcome family.
@@ -430,7 +430,7 @@ new FakeTerminalProbe(),
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.ProviderBlockConflict);
             await Assert.That(refused.Message).Contains("already defines a");
             // Refused before any write, so the user-owned file is untouched.
-            await Assert.That(await File.ReadAllTextAsync(configPath)).IsEqualTo(userOwnedConfig);
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true)).IsEqualTo(userOwnedConfig);
         }
         finally
         {
@@ -466,7 +466,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchFailed failed = (LaunchFailed)outcome;
             await Assert.That(failed.Kind).IsEqualTo(LaunchFailureKind.CredentialStoreAbsentKey);
@@ -504,7 +504,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchFailed failed = (LaunchFailed)outcome;
             await Assert.That(failed.Kind).IsEqualTo(LaunchFailureKind.CredentialStoreError);
@@ -529,7 +529,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, "gpt-5", ["model"], "sk-session"));
+                new LaunchRequest("TestAgent", null, null, null, "gpt-5", ["model"], "sk-session")).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -541,10 +541,10 @@ new FakeTerminalProbe(),
             // ...and the --persist model save never does: the settings file
             // keeps its reference/null key shape, never launch-time material.
             string settingsBytes = await File.ReadAllTextAsync(
-                Path.Combine(settingsDir, "HarnessShifter-launcher.json"));
+                Path.Combine(settingsDir, "HarnessShifter-launcher.json")).ConfigureAwait(true);
             await Assert.That(settingsBytes.Contains("sk-session")).IsFalse();
 
-            LauncherSettings saved = (await new SettingsStore(settingsDir).LoadAsync());
+            LauncherSettings saved = (await new SettingsStore(settingsDir).LoadAsync().ConfigureAwait(true));
             await Assert.That(saved.Providers[0].DefaultModel).IsEqualTo("gpt-5");
         }
         finally
@@ -567,12 +567,12 @@ new FakeTerminalProbe(),
             (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
                 flow.ExecuteAsync(
                     new LaunchRequest("TestAgent", null, null, null, null, ["reasoning"], null,
-                        ReasoningLevel: "high")));
+                        ReasoningLevel: "high"))).ConfigureAwait(true);
 
             await Assert.That(ExitStatusOf((LaunchCompleted)outcome)).IsEqualTo(0);
             await Assert.That(error).Contains("may not be supported");
 
-            LauncherSettings saved = await new SettingsStore(settingsDir).LoadAsync();
+            LauncherSettings saved = await new SettingsStore(settingsDir).LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo("high");
             // This is a launcher-settings write: no BackupService marker and no
             // self-heal involvement, unlike a harness config file write.
@@ -593,11 +593,11 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, ["reasoning"], null));
+                new LaunchRequest("TestAgent", null, null, null, null, ["reasoning"], null)).ConfigureAwait(true);
 
             await Assert.That(ExitStatusOf((LaunchCompleted)outcome)).IsEqualTo(0);
 
-            LauncherSettings saved = await new SettingsStore(settingsDir).LoadAsync();
+            LauncherSettings saved = await new SettingsStore(settingsDir).LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo(string.Empty);
         }
         finally
@@ -616,7 +616,7 @@ new FakeTerminalProbe(),
             runner: new CallbackLaunchRunner(async _ =>
             {
                 // A second writer changes settings while the harness runs.
-                LauncherSettings during = await concurrentStore!.LoadAsync();
+                LauncherSettings during = await concurrentStore!.LoadAsync().ConfigureAwait(true);
                 during = during with { DefaultReasoningLevel = "low" };
                 during.Providers.Add(new Provider
                 {
@@ -636,12 +636,12 @@ new FakeTerminalProbe(),
             (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
                 flow.ExecuteAsync(
                     new LaunchRequest("TestAgent", null, null, null, null,
-                        ["reasoning"], null, ReasoningLevel: "high")));
+                        ["reasoning"], null, ReasoningLevel: "high"))).ConfigureAwait(true);
 
             await Assert.That(ExitStatusOf((LaunchCompleted)outcome)).IsEqualTo(0);
             await Assert.That(error).Contains("may not be supported");
 
-            LauncherSettings saved = await new SettingsStore(settingsDir).LoadAsync();
+            LauncherSettings saved = await new SettingsStore(settingsDir).LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo("high");
             await Assert.That(saved.Providers.Select(b => b.Name)).Contains("added-during-run");
         }
@@ -660,7 +660,7 @@ new FakeTerminalProbe(),
             DefaultSettings("test-backend"),
             runner: new CallbackLaunchRunner(async _ =>
             {
-                LauncherSettings during = await concurrentStore!.LoadAsync();
+                LauncherSettings during = await concurrentStore!.LoadAsync().ConfigureAwait(true);
                 during = during with { DefaultReasoningLevel = "low" };
                 during.Providers.Add(new Provider
                 {
@@ -675,11 +675,11 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, "gpt-5", ["model"], null));
+                new LaunchRequest("TestAgent", null, null, null, "gpt-5", ["model"], null)).ConfigureAwait(true);
 
             await Assert.That(ExitStatusOf((LaunchCompleted)outcome)).IsEqualTo(0);
 
-            LauncherSettings saved = await new SettingsStore(settingsDir).LoadAsync();
+            LauncherSettings saved = await new SettingsStore(settingsDir).LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers[0].DefaultModel).IsEqualTo("gpt-5");
             await Assert.That(saved.Providers.Select(b => b.Name)).Contains("added-during-run");
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo("low");
@@ -704,12 +704,12 @@ new FakeTerminalProbe(),
             (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
                 flow.ExecuteAsync(
                     new LaunchRequest("TestAgent", null, null, null, "gpt-5",
-                        ["config", "model", "reasoning"], null, ReasoningLevel: "medium")));
+                        ["config", "model", "reasoning"], null, ReasoningLevel: "medium"))).ConfigureAwait(true);
 
             await Assert.That(ExitStatusOf((LaunchCompleted)outcome)).IsEqualTo(0);
             await Assert.That(error).Contains("may not be supported");
 
-            LauncherSettings saved = await new SettingsStore(settingsDir).LoadAsync();
+            LauncherSettings saved = await new SettingsStore(settingsDir).LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo("medium");
             await Assert.That(saved.Providers[0].DefaultModel).IsEqualTo("gpt-5");
         }
@@ -730,7 +730,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, "https://api.example.com/v1", null, null, [], null));
+                new LaunchRequest("TestAgent", null, "https://api.example.com/v1", null, null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.EndpointWithoutProtocol);
@@ -751,7 +751,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, "openai-chat", null, [], null));
+                new LaunchRequest("TestAgent", null, null, "openai-chat", null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.ProtocolWithoutEndpoint);
@@ -772,7 +772,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, "not-a-url", "openai-chat", null, [], null));
+                new LaunchRequest("TestAgent", null, "not-a-url", "openai-chat", null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.InvalidEndpoint);
@@ -795,7 +795,7 @@ new FakeTerminalProbe(),
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest("TestAgent", null,
                     "https://opencode.ai/inference/go/v1/anthropic/messages/",
-                    "anthropic", null, [], null));
+                    "anthropic", null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.AnthropicEndpointShape);
@@ -820,7 +820,7 @@ new FakeTerminalProbe(),
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest("claude-code", null, "https://api.example.com/v1",
-                    "anthropic", null, [], null));
+                    "anthropic", null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -841,7 +841,7 @@ new FakeTerminalProbe(),
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest("TestAgent", null, "https://api.example.com/v1",
-                    "anthropic", null, [], null));
+                    "anthropic", null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.AnthropicEndpointShape);
@@ -872,7 +872,7 @@ new FakeTerminalProbe(),
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest("copilot", null, "https://api.example.com/v1/messages",
-                    "anthropic", "claude-sonnet-4", [], null));
+                    "anthropic", "claude-sonnet-4", [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -902,7 +902,7 @@ new FakeTerminalProbe(),
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest("copilot", null, "https://opencode.ai/inference/go/messages",
-                    "anthropic", "claude-sonnet-4", [], null));
+                    "anthropic", "claude-sonnet-4", [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -927,7 +927,7 @@ new FakeTerminalProbe(),
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest("copilot", null, "https://api.example.com/messages/messages",
-                    "anthropic", "claude-sonnet-4", [], null));
+                    "anthropic", "claude-sonnet-4", [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.AnthropicEndpointShape);
@@ -959,7 +959,7 @@ new FakeTerminalProbe(),
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest("opencode", null, "https://opencode.ai/inference/go/",
-                    "anthropic", "mimo-v2.6-flash", [], null));
+                    "anthropic", "mimo-v2.6-flash", [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -992,7 +992,7 @@ new FakeTerminalProbe(),
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest("opencode", null, "https://api.anthropic.com/v1",
-                    "anthropic", "claude-sonnet-4", [], null));
+                    "anthropic", "claude-sonnet-4", [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1015,7 +1015,7 @@ new FakeTerminalProbe(),
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest("opencode", null, "https://api.example.com/messages/messages",
-                    "anthropic", "claude-sonnet-4", [], null));
+                    "anthropic", "claude-sonnet-4", [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.AnthropicEndpointShape);
@@ -1038,7 +1038,7 @@ new FakeTerminalProbe(),
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest("TestAgent", null, "https://api.example.com/v1",
-                    "openai-chat", null, [], null));
+                    "openai-chat", null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1058,7 +1058,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, "https://api.example.com/v1", "smoke-signal", null, [], null));
+                new LaunchRequest("TestAgent", null, "https://api.example.com/v1", "smoke-signal", null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.InvalidProtocol);
@@ -1080,7 +1080,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", "nope", null, null, null, [], null));
+                new LaunchRequest("TestAgent", "nope", null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.UnknownProviderName);
@@ -1102,7 +1102,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.DanglingDefaultProvider);
@@ -1141,7 +1141,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, "gpt-4", [], null));
+                new LaunchRequest("TestAgent", null, null, null, "gpt-4", [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.UnlistedModel);
@@ -1183,7 +1183,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.AbsentDefaultProvider);
@@ -1202,7 +1202,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.NoProvider);
@@ -1226,7 +1226,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("GhostHarness", null, null, null, null, [], null));
+                new LaunchRequest("GhostHarness", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.UnknownHarness);
@@ -1253,7 +1253,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.HarnessUnavailable);
@@ -1282,7 +1282,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.HarnessUnavailable);
@@ -1325,7 +1325,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.ProtocolNotSupported);
@@ -1352,14 +1352,14 @@ new FakeTerminalProbe(),
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest(
-                    "ConfigWriter", null, null, null, "gpt-5", ["model"], null));
+                    "ConfigWriter", null, null, null, "gpt-5", ["model"], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
             // Both post-conditions of one call: the restore put the original
             // config back, and the model landed in settings afterwards.
-            await Assert.That(await File.ReadAllTextAsync(configPath)).IsEqualTo(originalConfig);
-            LauncherSettings saved = (await new SettingsStore(settingsDir).LoadAsync());
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true)).IsEqualTo(originalConfig);
+            LauncherSettings saved = (await new SettingsStore(settingsDir).LoadAsync().ConfigureAwait(true));
             await Assert.That(saved.Providers[0].DefaultModel).IsEqualTo("gpt-5");
         }
         finally
@@ -1388,14 +1388,14 @@ new FakeTerminalProbe(),
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest(
-                    "ConfigWriter", null, null, null, "gpt-5", ["model"], null));
+                    "ConfigWriter", null, null, null, "gpt-5", ["model"], null)).ConfigureAwait(true);
 
             // The restore fault surfaces as the terminal fold, not a leak -
             // today's exit-7 parity - and it skips the model persist, which
             // is exactly what places restore before persist.
             LaunchFailed failed = (LaunchFailed)outcome;
             await Assert.That(failed.Kind).IsEqualTo(LaunchFailureKind.Unexpected);
-            LauncherSettings saved = (await new SettingsStore(settingsDir).LoadAsync());
+            LauncherSettings saved = (await new SettingsStore(settingsDir).LoadAsync().ConfigureAwait(true));
             await Assert.That(saved.Providers[0].DefaultModel).IsNull();
         }
         finally
@@ -1416,7 +1416,7 @@ new FakeTerminalProbe(),
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest(
-                    "TestAgent", null, "https://api.example.com/v1", "openai-chat", null, [], null));
+                    "TestAgent", null, "https://api.example.com/v1", "openai-chat", null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1451,7 +1451,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1476,7 +1476,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1504,7 +1504,7 @@ new FakeTerminalProbe(),
         {
             (LaunchOutcome outcome, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 flow.ExecuteAsync(
-                    new LaunchRequest("TestAgent", null, null, null, null, [], null)));
+                    new LaunchRequest("TestAgent", null, null, null, null, [], null))).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1529,7 +1529,7 @@ new FakeTerminalProbe(),
         {
             (LaunchOutcome outcome, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 flow.ExecuteAsync(
-                    new LaunchRequest("TestAgent", null, null, null, "gpt-4", [], null)));
+                    new LaunchRequest("TestAgent", null, null, null, "gpt-4", [], null))).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1553,7 +1553,7 @@ new FakeTerminalProbe(),
         {
             (LaunchOutcome outcome, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 flow.ExecuteAsync(
-                    new LaunchRequest("TestAgent", null, null, null, null, [], null)));
+                    new LaunchRequest("TestAgent", null, null, null, null, [], null))).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1597,7 +1597,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("codex", null, null, null, "gpt-5", [], null));
+                new LaunchRequest("codex", null, null, null, "gpt-5", [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1609,7 +1609,7 @@ new FakeTerminalProbe(),
             await Assert.That(envDuringLaunch).IsEqualTo("sk-codex");
 
             // Without persist-config the original file is restored on exit.
-            string finalContent = await File.ReadAllTextAsync(configPath);
+            string finalContent = await File.ReadAllTextAsync(configPath).ConfigureAwait(true);
             await Assert.That(finalContent).IsEqualTo(originalConfig);
             // No persisted marker is left behind either.
             await Assert.That(Directory.GetFiles(backupsDir, "*.json")).IsEmpty();
@@ -1638,7 +1638,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("codex", null, null, null, "gpt-5", [], null));
+                new LaunchRequest("codex", null, null, null, "gpt-5", [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1668,12 +1668,12 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("CODEX", null, null, null, "gpt-5", ["config"], null));
+                new LaunchRequest("CODEX", null, null, null, "gpt-5", ["config"], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
 
-            string content = await File.ReadAllTextAsync(configPath);
+            string content = await File.ReadAllTextAsync(configPath).ConfigureAwait(true);
             await Assert.That(content).Contains("[model_providers.harness-shifter]");
             await Assert.That(content).Contains("model_provider = \"harness-shifter\"");
             await Assert.That(Directory.GetFiles(backupsDir, "*.json")).IsEmpty();
@@ -1710,7 +1710,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1742,17 +1742,17 @@ new FakeTerminalProbe(),
                 System.Text.Encoding.UTF8.GetBytes(originalConfig),
                 Persisted: false);
             string leftoverPath = Path.Combine(backupsDir, "leftover.json");
-            await File.WriteAllTextAsync(leftoverPath, System.Text.Json.JsonSerializer.Serialize(record));
+            await File.WriteAllTextAsync(leftoverPath, System.Text.Json.JsonSerializer.Serialize(record)).ConfigureAwait(true);
 
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("codex", null, null, null, null, [], null));
+                new LaunchRequest("codex", null, null, null, null, [], null)).ConfigureAwait(true);
 
             // Self-heal runs before anything else, so the original config is
             // back even though the launch itself never reached the plan
             // (harness unavailable).
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.HarnessUnavailable);
-            string content = await File.ReadAllTextAsync(configPath);
+            string content = await File.ReadAllTextAsync(configPath).ConfigureAwait(true);
             await Assert.That(content).IsEqualTo(originalConfig);
             await Assert.That(File.Exists(leftoverPath)).IsFalse();
         }
@@ -1780,7 +1780,7 @@ new FakeTerminalProbe(),
         {
             // Agent lookup resolves the CommandName token case-insensitively.
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("CLAUDE-CODE", null, null, null, "claude-sonnet-5", [], null));
+                new LaunchRequest("CLAUDE-CODE", null, null, null, "claude-sonnet-5", [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1838,7 +1838,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("claude-code", null, null, null, null, [], null));
+                new LaunchRequest("claude-code", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1892,13 +1892,13 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, "gpt-4", ["model"], null));
+                new LaunchRequest("TestAgent", null, null, null, "gpt-4", ["model"], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
 
             string fileBytes = await File.ReadAllTextAsync(
-                Path.Combine(settingsDir, "HarnessShifter-launcher.json"));
+                Path.Combine(settingsDir, "HarnessShifter-launcher.json")).ConfigureAwait(true);
             // A later Save rewrites the at-rest reference; the
             // resolved secret never lands on disk.
             await Assert.That(fileBytes.Contains("harness-shifter-key:")).IsTrue();
@@ -1932,7 +1932,7 @@ new FakeTerminalProbe(),
                     "openai-chat",
                     "gpt-4",
                     [],
-                    "sk-wizard-only"));
+                    "sk-wizard-only")).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1983,7 +1983,7 @@ new FakeTerminalProbe(),
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest("TestAgent", null, null, null,
-                    null, [], "sk-explicit"));
+                    null, [], "sk-explicit")).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -1992,7 +1992,7 @@ new FakeTerminalProbe(),
             // The override is launch-copy-only: the stored entry keeps its
             // reference and the store keeps sk-stored under it.
             string fileBytes = await File.ReadAllTextAsync(
-                Path.Combine(settingsDir, "HarnessShifter-launcher.json"));
+                Path.Combine(settingsDir, "HarnessShifter-launcher.json")).ConfigureAwait(true);
             await Assert.That(fileBytes.Contains("harness-shifter-key:test-backend")).IsTrue();
             await Assert.That(fileBytes.Contains("sk-explicit")).IsFalse();
             await Assert.That(keyStore.Contains("harness-shifter-key:test-backend")).IsTrue();
@@ -2038,7 +2038,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", "secondary", null, null, null, [], null));
+                new LaunchRequest("TestAgent", "secondary", null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -2101,7 +2101,7 @@ new FakeTerminalProbe(),
                     "openai-chat",
                     null,
                     [],
-                    null));
+                    null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -2152,7 +2152,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", "secondary", null, null, "gpt-5", ["model"], null));
+                new LaunchRequest("TestAgent", "secondary", null, null, "gpt-5", ["model"], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -2160,7 +2160,7 @@ new FakeTerminalProbe(),
             // Persisting the model never re-points DefaultProvider: selecting
             // a backend per launch has no settings side effect beyond the
             // model.
-            LauncherSettings saved = (await new SettingsStore(settingsDir).LoadAsync());
+            LauncherSettings saved = (await new SettingsStore(settingsDir).LoadAsync().ConfigureAwait(true));
             await Assert.That(saved.DefaultProvider).IsEqualTo("primary");
             await Assert.That(saved.Providers.Single(b => b.Name == "secondary").DefaultModel)
                 .IsEqualTo("gpt-5");
@@ -2182,14 +2182,14 @@ new FakeTerminalProbe(),
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest(
-                    "TestAgent", null, "https://raw.example/v1", "openai-chat", "gpt-5", ["model"], null));
+                    "TestAgent", null, "https://raw.example/v1", "openai-chat", "gpt-5", ["model"], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
 
             // No stored entry exists to persist onto, so nothing is written -
             // an ad-hoc override never becomes a settings entry.
-            LauncherSettings saved = (await new SettingsStore(settingsDir).LoadAsync());
+            LauncherSettings saved = (await new SettingsStore(settingsDir).LoadAsync().ConfigureAwait(true));
             await Assert.That(saved.Providers).IsEmpty();
             await Assert.That(saved.DefaultProvider).IsEqualTo(string.Empty);
         }
@@ -2209,17 +2209,17 @@ new FakeTerminalProbe(),
         {
             string settingsPath = Path.Combine(settingsDir, "HarnessShifter-launcher.json");
             string rawJson = """{ "backends": [], "defaultBackend": "", "schemaVersion": 4 }""";
-            await File.WriteAllTextAsync(settingsPath, rawJson);
+            await File.WriteAllTextAsync(settingsPath, rawJson).ConfigureAwait(true);
 
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchFailed failed = (LaunchFailed)outcome;
             await Assert.That(failed.Kind).IsEqualTo(LaunchFailureKind.UnsupportedSettingsSchema);
             await Assert.That(failed.Message).Contains("unsupported settings schema version");
             await Assert.That(adapter.LastRequest).IsNull();
             await Assert.That(Directory.GetFiles(backupsDir)).IsEmpty();
-            await Assert.That(await File.ReadAllTextAsync(settingsPath)).IsEqualTo(rawJson);
+            await Assert.That(await File.ReadAllTextAsync(settingsPath).ConfigureAwait(true)).IsEqualTo(rawJson);
         }
         finally
         {
@@ -2253,17 +2253,17 @@ new FakeTerminalProbe(),
                   "defaultBackend": "default",
                   "schemaVersion": 1
                 }
-                """);
+                """).ConfigureAwait(true);
 
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
             await Assert.That(keyStore.StoreCallCount).IsEqualTo(1);
             await Assert.That(keyStore.Contains("harness-shifter-key:default")).IsTrue();
 
-            string fileBytes = await File.ReadAllTextAsync(settingsPath);
+            string fileBytes = await File.ReadAllTextAsync(settingsPath).ConfigureAwait(true);
             string expectedStamp = $"\"schemaVersion\": {LauncherSettings.CurrentSchemaVersion}";
             await Assert.That(fileBytes.Contains(expectedStamp)).IsTrue();
             await Assert.That(fileBytes.Contains("harness-shifter-key:default")).IsTrue();
@@ -2292,7 +2292,7 @@ new FakeTerminalProbe(),
 
             const string originalConfig = "# original config\n";
             string configPath = Path.Combine(tempDir, "harness-config.toml");
-            await File.WriteAllTextAsync(configPath, originalConfig);
+            await File.WriteAllTextAsync(configPath, originalConfig).ConfigureAwait(true);
 
             FakeSecureKeyStore keyStore = new FakeSecureKeyStore();
             BackupService backupService = new BackupService(backupsDir);
@@ -2311,7 +2311,7 @@ new FakeTerminalProbe(),
                   "defaultBackend": "work",
                   "schemaVersion": 2
                 }
-                """);
+                """).ConfigureAwait(true);
 
             LaunchFlow flow = new(
                 settingsStore,
@@ -2329,20 +2329,20 @@ new FakeTerminalProbe(),
                 QualificationDeps.Lookup(tempDir), QualificationDeps.Validator,
                 new ScriptedModelChoicePrompt(), new ApiKeyScrubList());
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("ConfigWriter", null, null, null, null, [], null));
+                new LaunchRequest("ConfigWriter", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
 
             // The migration converged the file, and the launch-time restore
             // (persist = none) did not undo it...
-            string settingsBytes = await File.ReadAllTextAsync(settingsStore.SettingsFilePath);
+            string settingsBytes = await File.ReadAllTextAsync(settingsStore.SettingsFilePath).ConfigureAwait(true);
             await Assert.That(settingsBytes.Contains(
                 $"\"schemaVersion\": {LauncherSettings.CurrentSchemaVersion}")).IsTrue();
             await Assert.That(settingsBytes.Contains("\"providers\"")).IsTrue();
 
             // ...while the config-action backup still restored as designed.
-            await Assert.That(await File.ReadAllTextAsync(configPath)).IsEqualTo(originalConfig);
+            await Assert.That(await File.ReadAllTextAsync(configPath).ConfigureAwait(true)).IsEqualTo(originalConfig);
 
             // Both markers are gone: the migration's by commit, the config's
             // by restore-at-exit.
@@ -2372,7 +2372,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("claude-code", null, null, null, null, [], null));
+                new LaunchRequest("claude-code", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.TerminalRequired);
@@ -2402,7 +2402,7 @@ new FakeTerminalProbe(),
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest(
                     "claude-code", null, null, null, null, [], null,
-                    Print: true, PrintPrompt: "fix the failing test"));
+                    Print: true, PrintPrompt: "fix the failing test")).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
@@ -2429,7 +2429,7 @@ new FakeTerminalProbe(),
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest(
                     "claude-code", null, null, null, null, [], null,
-                    Print: true, PrintPrompt: null));
+                    Print: true, PrintPrompt: null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.PrintPromptMissing);
@@ -2454,7 +2454,7 @@ new FakeTerminalProbe(),
             LaunchOutcome outcome = await flow.ExecuteAsync(
                 new LaunchRequest(
                     "TestAgent", null, null, null, null, [], null,
-                    Print: true, PrintPrompt: "hello"));
+                    Print: true, PrintPrompt: "hello")).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind)
@@ -2482,7 +2482,7 @@ new FakeTerminalProbe(),
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("TestAgent", null, null, null, null, [], null));
+                new LaunchRequest("TestAgent", null, null, null, null, [], null)).ConfigureAwait(true);
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);

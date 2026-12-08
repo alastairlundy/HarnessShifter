@@ -104,14 +104,14 @@ public class ClaudeCodeAdapterTests
     public async Task IsAvailable_returns_found_when_on_path()
     {
         ClaudeCodeAdapter adapter = CreateAdapter(available: true);
-        await Assert.That(await adapter.IsAvailableAsync()).IsEqualTo(AvailabilityResult.Found);
+        await Assert.That(await adapter.IsAvailableAsync().ConfigureAwait(true)).IsEqualTo(AvailabilityResult.Found);
     }
 
     [Test]
     public async Task IsAvailable_returns_absent_when_not_on_path()
     {
         ClaudeCodeAdapter adapter = CreateAdapter(available: false);
-        await Assert.That(await adapter.IsAvailableAsync()).IsEqualTo(AvailabilityResult.Absent);
+        await Assert.That(await adapter.IsAvailableAsync().ConfigureAwait(true)).IsEqualTo(AvailabilityResult.Absent);
     }
 
     [Test]
@@ -120,7 +120,7 @@ public class ClaudeCodeAdapterTests
         ClaudeCodeAdapter adapter = CreateAdapter();
         ResolvedLaunch request = CreateRequest(apiKey: null, model: null);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.TargetFilePath).IsEqualTo("claude");
         await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_BASE_URL"])
@@ -136,7 +136,7 @@ public class ClaudeCodeAdapterTests
             model: null,
             baseUri: "https://opencode.ai/inference/go/anthropic/v1/messages");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_BASE_URL"])
             .IsEqualTo("https://opencode.ai/inference/go/anthropic");
@@ -154,7 +154,7 @@ public class ClaudeCodeAdapterTests
             model: null,
             baseUri: "https://opencode.ai/inference/go/v1/anthropic/messages");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_BASE_URL"])
             .IsEqualTo("https://opencode.ai/inference/go/v1/anthropic/messages");
@@ -166,7 +166,7 @@ public class ClaudeCodeAdapterTests
         ClaudeCodeAdapter adapter = CreateAdapter();
         ResolvedLaunch request = CreateRequest(apiKey: "sk-live");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         // Token variable choice, locked: ANTHROPIC_AUTH_TOKEN carries the saved
         // key...
@@ -187,7 +187,7 @@ public class ClaudeCodeAdapterTests
         ClaudeCodeAdapter adapter = CreateAdapter();
         ResolvedLaunch request = CreateRequest(apiKey: apiKey, model: null);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         // No key saved means no token action at all - and no dummy value either:
         // the only configured variable is the base URL.
@@ -202,7 +202,7 @@ public class ClaudeCodeAdapterTests
         ClaudeCodeAdapter adapter = CreateAdapter();
         ResolvedLaunch request = CreateRequest(model: "claude-sonnet-5");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["ANTHROPIC_MODEL"])
             .IsEqualTo("claude-sonnet-5");
@@ -221,7 +221,7 @@ public class ClaudeCodeAdapterTests
         ClaudeCodeAdapter adapter = CreateAdapter();
         ResolvedLaunch request = CreateRequest(model: model);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables.ContainsKey("ANTHROPIC_MODEL"))
             .IsFalse();
@@ -234,7 +234,7 @@ public class ClaudeCodeAdapterTests
         ClaudeCodeAdapter adapter = CreateAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         List<ConfigFileWriteAction> fileWrites = [.. plan.ConfigurationActions.OfType<ConfigFileWriteAction>()];
         await Assert.That(fileWrites).IsEmpty();
@@ -271,7 +271,7 @@ public class ClaudeCodeAdapterTests
         ClaudeCodeAdapter adapter = CreateAdapter();
         ResolvedLaunch request = CreateRequest(apiKey: "sk-canned", planner: planner);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(plan.Process.EnvironmentVariables["CANNED_BASE_URL"])
             .IsEqualTo("https://canned.example/gateway");
@@ -292,7 +292,7 @@ public class ClaudeCodeAdapterTests
         ClaudeCodeAdapter adapter = CreateAdapter();
         ResolvedLaunch request = CreateRequest(model: "claude-sonnet-5");
 
-        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         // -p "<prompt>" is claude's own one-shot spelling; the prompt stays
         // one argv element whatever it contains.
@@ -319,7 +319,7 @@ public class ClaudeCodeAdapterTests
             adHoc: true,
             planner: planner);
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         await Assert.That(planner.PlannedCalls.Count).IsEqualTo(1);
         await Assert.That(planner.PlannedCalls[0].Protocol).IsEqualTo(ProtocolKind.Anthropic);
@@ -340,7 +340,7 @@ public class ClaudeCodeAdapterTests
         ClaudeCodeAdapter adapter = CreateAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         string[] baseUrlVariables =
         [
@@ -359,7 +359,7 @@ public class ClaudeCodeAdapterTests
         ClaudeCodeAdapter adapter = CreateAdapter();
         ResolvedLaunch request = CreateRequest(model: "claude-sonnet-5", reasoningLevel: "high");
 
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
         // The level is a standalone flag, never fused into the model id.
         await Assert.That(plan.Process.ArgumentList).IsEquivalentTo(["--effort", "high"]);
@@ -374,7 +374,7 @@ public class ClaudeCodeAdapterTests
         ClaudeCodeAdapter adapter = CreateAdapter();
         ResolvedLaunch request = CreateRequest(reasoningLevel: "high");
 
-        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         await Assert.That(plan.Process.ArgumentList)
             .IsEquivalentTo(["-p", "fix the failing test", "--effort", "high"]);
@@ -386,8 +386,8 @@ public class ClaudeCodeAdapterTests
         ClaudeCodeAdapter adapter = CreateAdapter();
         ResolvedLaunch request = CreateRequest();
 
-        LaunchPlan interactive = await adapter.PlanLaunchAsync(request);
-        LaunchPlan print = await adapter.PlanNonInteractiveAsync(request, "fix the failing test");
+        LaunchPlan interactive = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
+        LaunchPlan print = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
         await Assert.That(interactive.Process.ArgumentList).IsEmpty();
         await Assert.That(interactive.Process.Arguments).IsEqualTo(string.Empty);

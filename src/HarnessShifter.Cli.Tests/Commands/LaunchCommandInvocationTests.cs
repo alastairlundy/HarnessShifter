@@ -81,7 +81,7 @@ new FakeTerminalProbe(),
             });
         try
         {
-            int exitCode = await root.Parse("launch").InvokeAsync();
+            int exitCode = await root.Parse("launch").InvokeAsync().ConfigureAwait(true);
 
             await Assert.That(wizardCalled).IsTrue();
             await Assert.That(exitCode).IsEqualTo(17);
@@ -101,7 +101,7 @@ new FakeTerminalProbe(),
         try
         {
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                root.Parse("launch").InvokeAsync());
+                root.Parse("launch").InvokeAsync()).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("A harness identifier is required");
@@ -125,7 +125,7 @@ new FakeTerminalProbe(),
             // that parallel tests write into while captures are held.
             int exitCode = await root
                 .Parse("launch TestAgent --endpoint https://api.example.com/v1 --protocol openai-chat")
-                .InvokeAsync();
+                .InvokeAsync().ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             // The orchestrator actually ran: the parsed flags reached the adapter
@@ -158,7 +158,7 @@ new FakeTerminalProbe(),
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 root.Parse("launch TestAgent --confirm-running " +
                            "--endpoint https://api.example.com/v1 --protocol openai-chat")
-                    .InvokeAsync());
+                    .InvokeAsync()).ConfigureAwait(true);
 
             // The flag is consumed flow-side now: on a Kind=Cli harness it
             // surfaces as the misuse refusal, and reaching that refusal is
@@ -182,7 +182,7 @@ new FakeTerminalProbe(),
         try
         {
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                root.Parse("launch NoSuchAgent").InvokeAsync());
+                root.Parse("launch NoSuchAgent").InvokeAsync()).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UnknownAgent);
             await Assert.That(errorOutput).Contains("Unknown harness: NoSuchAgent");
@@ -214,7 +214,7 @@ new FakeTerminalProbe(),
         try
         {
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
-                root.Parse("launch TestAgent --provider nope").InvokeAsync());
+                root.Parse("launch TestAgent --provider nope").InvokeAsync()).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UnknownProviderName);
             await Assert.That(errorOutput).Contains("unknown provider name 'nope'");
@@ -241,7 +241,7 @@ new FakeTerminalProbe(),
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 root.Parse("launch TestAgent -p \"hello there\" " +
                            "--endpoint https://api.example.com/v1 --protocol openai-chat")
-                    .InvokeAsync());
+                    .InvokeAsync()).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("-p/--print");
@@ -263,7 +263,7 @@ new FakeTerminalProbe(),
             (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
                 root.Parse("launch TestAgent --print \"hello there\" " +
                            "--endpoint https://api.example.com/v1 --protocol openai-chat")
-                    .InvokeAsync());
+                    .InvokeAsync()).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
             await Assert.That(errorOutput).Contains("-p/--print");
@@ -288,7 +288,7 @@ new FakeTerminalProbe(),
             (int exitCode, string _) = await ConsoleErrorCapture.RunAsync(() =>
                 root.Parse("launch TestAgent -r high " +
                            "--endpoint https://api.example.com/v1 --protocol openai-chat")
-                    .InvokeAsync());
+                    .InvokeAsync()).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo(0);
             await Assert.That(adapter.LastRequest).IsNotNull();
@@ -313,7 +313,7 @@ new FakeTerminalProbe(),
                 root.Parse([
                     "launch", "TestAgent", "--reasoning", "",
                     "--endpoint", "https://api.example.com/v1", "--protocol", "openai-chat"
-                ]).InvokeAsync());
+                ]).InvokeAsync()).ConfigureAwait(true);
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UnknownAgent);
             await Assert.That(errorOutput).Contains("the reasoning level is empty");
