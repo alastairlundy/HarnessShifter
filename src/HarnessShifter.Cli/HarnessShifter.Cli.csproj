@@ -41,7 +41,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <InternalsVisibleTo Include="HarnessShifter.Launcher.Tests" />
+        <InternalsVisibleTo Include="HarnessShifter.Cli.Tests" />
     </ItemGroup>
 
     <ItemGroup>
