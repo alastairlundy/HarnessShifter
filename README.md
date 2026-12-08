@@ -751,10 +751,7 @@ Anthropic has no wire-API setting. Copilot's adapter drops a trailing
 `/chat/completions`, `/responses`, or `/messages` segment, because Copilot
 joins that path onto the base itself. It also expands an opencode.ai service
 root (`/inference` or `/inference/go`) to the API prefix for the chosen
-protocol (`/openai/v1` or `/anthropic`). An OpenCode Go endpoint
-(`https://opencode.ai/inference/go/...`) also gets a per-launch
-`x-opencode-session` id through `COPILOT_PROVIDER_HEADERS`: Go requires that
-header, and Copilot CLI has no native one of its own.
+protocol (`/openai/v1` or `/anthropic`).
 
 
 The wizard's model step appends `/models` to the configured path for its

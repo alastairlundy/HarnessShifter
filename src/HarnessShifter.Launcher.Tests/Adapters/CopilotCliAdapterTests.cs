@@ -214,8 +214,6 @@ public class CopilotCliAdapterTests
             .IsEqualTo("https://opencode.ai/inference/go/openai/v1");
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_WIRE_API"])
             .IsEqualTo("completions");
-        await Assert.That(plan.Process.EnvironmentVariables)
-            .ContainsKey("COPILOT_PROVIDER_HEADERS");
     }
 
     [Test]
@@ -250,12 +248,10 @@ public class CopilotCliAdapterTests
             .IsEqualTo("anthropic");
         await Assert.That(plan.Process.EnvironmentVariables)
             .DoesNotContainKey("COPILOT_PROVIDER_WIRE_API");
-        await Assert.That(plan.Process.EnvironmentVariables)
-            .ContainsKey("COPILOT_PROVIDER_HEADERS");
     }
 
     [Test]
-    public async Task PlanLaunch_payg_root_endpoint_gets_the_api_prefix_without_a_go_header()
+    public async Task PlanLaunch_payg_root_endpoint_gets_the_api_prefix()
     {
         CopilotCliAdapter adapter = new CopilotCliAdapter();
         ResolvedLaunch request = CreateRequest(
@@ -265,8 +261,6 @@ public class CopilotCliAdapterTests
 
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_BASE_URL"])
             .IsEqualTo("https://opencode.ai/inference/openai/v1");
-        await Assert.That(plan.Process.EnvironmentVariables)
-            .DoesNotContainKey("COPILOT_PROVIDER_HEADERS");
     }
 
     [Test]
@@ -280,54 +274,6 @@ public class CopilotCliAdapterTests
 
         await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_BASE_URL"])
             .IsEqualTo("https://opencode.ai/inference/go/openai/v1?key=abc");
-    }
-
-    [Test]
-    public async Task PlanLaunch_opencode_go_endpoint_sends_a_session_header()
-    {
-        // Go's gateway needs x-opencode-session on every conversation; without
-        // it Copilot's requests are rejected with HTTP 400. One launch is one
-        // conversation, so a fresh id per plan is the stable value.
-        CopilotCliAdapter adapter = new CopilotCliAdapter();
-        ResolvedLaunch request = CreateRequest(
-            ProtocolKind.OpenAiResponses,
-            baseUriText: "https://opencode.ai/inference/go/openai/v1/responses");
-
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
-
-        await Assert.That(plan.Process.EnvironmentVariables["COPILOT_PROVIDER_BASE_URL"])
-            .IsEqualTo("https://opencode.ai/inference/go/openai/v1");
-        string headers = plan.Process.EnvironmentVariables["COPILOT_PROVIDER_HEADERS"]!;
-        const string prefix = "x-opencode-session: ses_";
-        await Assert.That(headers.StartsWith(prefix, StringComparison.Ordinal)).IsTrue();
-        await Assert.That(Guid.TryParseExact(headers[prefix.Length..], "N", out _)).IsTrue();
-    }
-
-    [Test]
-    public async Task PlanLaunch_non_go_endpoint_does_not_send_a_session_header()
-    {
-        CopilotCliAdapter adapter = new CopilotCliAdapter();
-        ResolvedLaunch request = CreateRequest();
-
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
-
-        await Assert.That(plan.Process.EnvironmentVariables)
-            .DoesNotContainKey("COPILOT_PROVIDER_HEADERS");
-    }
-
-    [Test]
-    public async Task PlanLaunch_payg_opencode_endpoint_does_not_send_a_session_header()
-    {
-        // Only the /inference/go gateway requires the session header;
-        // pay-as-you-go /inference does not.
-        CopilotCliAdapter adapter = new CopilotCliAdapter();
-        ResolvedLaunch request = CreateRequest(
-            baseUriText: "https://opencode.ai/inference/openai/v1");
-
-        LaunchPlan plan = await adapter.PlanLaunchAsync(request);
-
-        await Assert.That(plan.Process.EnvironmentVariables)
-            .DoesNotContainKey("COPILOT_PROVIDER_HEADERS");
     }
 
     [Test]

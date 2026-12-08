@@ -147,28 +147,7 @@ public sealed class CopilotCliAdapter : IHarnessAdapter, INonInteractiveLaunchAd
             envVars["COPILOT_PROVIDER_API_KEY"] = apiKey;
         }
 
-        // OpenCode's Go gateway requires a stable session header on every
-        // conversation request; clients without a native one get HTTP 400.
-        // Copilot CLI has no native session header, but its env-var provider
-        // accepts COPILOT_PROVIDER_HEADERS, so supply one per launch. Other
-        // harnesses (Codex, Claude Code, Pi, ... ) are recognised by the
-        // gateway natively and need no such header.
-        if (IsOpenCodeGoEndpoint(baseUrl))
-        {
-            envVars["COPILOT_PROVIDER_HEADERS"] = $"x-opencode-session: ses_{Guid.NewGuid():N}";
-        }
-
         return envVars;
-    }
-
-    private static bool IsOpenCodeGoEndpoint(string baseUrl)
-    {
-        Uri uri = new(baseUrl);
-        string path = uri.AbsolutePath;
-
-        return uri.Host.Equals("opencode.ai", StringComparison.OrdinalIgnoreCase)
-            && (path.Equals("/inference/go", StringComparison.OrdinalIgnoreCase)
-                || path.StartsWith("/inference/go/", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
