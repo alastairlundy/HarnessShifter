@@ -16,7 +16,7 @@
     <ItemGroup>
         <!-- IVT targets assembly names; the launcher exe's assembly is `harness-shifter`. -->
         <InternalsVisibleTo Include="harness-shifter" />
-        <InternalsVisibleTo Include="HarnessShifter.Launcher.Tests" />
+        <InternalsVisibleTo Include="HarnessShifter.Cli.Tests" />
     </ItemGroup>
 
     <ItemGroup>
