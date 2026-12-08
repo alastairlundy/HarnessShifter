@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
+using HarnessShifter.Core.Update.Abstractions;
 
 namespace HarnessShifter.Core.Update;
 
@@ -12,7 +13,7 @@ namespace HarnessShifter.Core.Update;
 /// repeat invocations inside the window from reaching the unauthenticated
 /// rate limit.
 /// </summary>
-public sealed class UpdateChecker
+public sealed class UpdateChecker : IUpdateChecker
 {
     /// <summary>The cooldown window: within it a non-forced check makes no network call.</summary>
     public static readonly TimeSpan CooldownWindow = TimeSpan.FromMinutes(10);
