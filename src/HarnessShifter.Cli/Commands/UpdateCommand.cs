@@ -6,6 +6,7 @@
  */
 
 using HarnessShifter.Core.Update;
+using HarnessShifter.Core.Update.Abstractions;
 
 namespace HarnessShifter.Cli.Commands;
 
@@ -25,7 +26,7 @@ public sealed class UpdateCommand : Command
         Description = "Bypass the 10-minute cooldown and check immediately",
     };
 
-    private readonly UpdateChecker _checker;
+    private readonly IUpdateChecker _checker;
 
     /// <summary>
     /// Production wiring: the system clock, the per-OS config directory the settings file lives in, and this build's pinned version. Constructed
@@ -40,7 +41,7 @@ public sealed class UpdateCommand : Command
     {
     }
 
-    internal UpdateCommand(UpdateChecker checker)
+    internal UpdateCommand(IUpdateChecker checker)
         : base("update", "Check for a newer HarnessShifter release")
     {
         _checker = checker;
