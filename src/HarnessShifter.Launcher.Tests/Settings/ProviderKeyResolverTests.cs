@@ -1,5 +1,5 @@
-using HarnessShifter.Launcher.Core.Providers;
-using HarnessShifter.Launcher.Core.Settings.Security;
+using HarnessShifter.Core.Providers;
+using HarnessShifter.Core.Settings.Security;
 using HarnessShifter.Launcher.Tests.Fakes;
 
 namespace HarnessShifter.Launcher.Tests.Settings;

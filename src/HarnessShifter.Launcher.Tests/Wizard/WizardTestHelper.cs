@@ -1,7 +1,7 @@
 using CliInvoke.Core;
-using HarnessShifter.Launcher.Core.Adapters.Abstractions;
-using HarnessShifter.Launcher.Core.Providers;
-using HarnessShifter.Launcher.Core.Settings;
+using HarnessShifter.Core.Adapters.Abstractions;
+using HarnessShifter.Core.Providers;
+using HarnessShifter.Core.Settings;
 using HarnessShifter.Launcher.Tests.Fakes;
 
 namespace HarnessShifter.Launcher.Tests.Wizard;

@@ -1,5 +1,5 @@
-using HarnessShifter.Launcher.Wizard;
-using HarnessShifter.Launcher.Wizard.Models;
+using HarnessShifter.Cli.Wizard;
+using HarnessShifter.Cli.Wizard.Models;
 using Spectre.Console;
 
 namespace HarnessShifter.Launcher.Tests.Wizard;

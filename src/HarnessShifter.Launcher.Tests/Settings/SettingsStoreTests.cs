@@ -1,7 +1,7 @@
 using System.Text.Json;
-using HarnessShifter.Launcher.Core.Configuration;
-using HarnessShifter.Launcher.Core.Providers;
-using HarnessShifter.Launcher.Core.Settings;
+using HarnessShifter.Core.Configuration;
+using HarnessShifter.Core.Providers;
+using HarnessShifter.Core.Settings;
 using HarnessShifter.Launcher.Tests.Fakes;
 
 namespace HarnessShifter.Launcher.Tests.Settings;

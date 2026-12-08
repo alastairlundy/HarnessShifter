@@ -1,6 +1,6 @@
-using HarnessShifter.Launcher.Core.Adapters.Abstractions;
-using HarnessShifter.Launcher.Core.Launch;
-using HarnessShifter.Launcher.Core.Providers;
+using HarnessShifter.Core.Adapters.Abstractions;
+using HarnessShifter.Core.Launch;
+using HarnessShifter.Core.Providers;
 
 namespace HarnessShifter.Launcher.Tests.Launch;
 

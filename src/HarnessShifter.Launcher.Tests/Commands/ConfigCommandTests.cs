@@ -1,14 +1,16 @@
 using System.CommandLine;
-using HarnessShifter.Launcher.Commands;
-using HarnessShifter.Launcher.Core.Execution;
-using HarnessShifter.Launcher.Core.Launch;
-using HarnessShifter.Launcher.Core.Providers;
-using HarnessShifter.Launcher.Core.Settings;
-using HarnessShifter.Launcher.Input;
-using HarnessShifter.Launcher.Models;
+using HarnessShifter.Cli.Commands;
+using HarnessShifter.Core.Execution;
+using HarnessShifter.Core.Launch;
+using HarnessShifter.Core.Providers;
+using HarnessShifter.Core.Settings;
+using HarnessShifter.Cli.Input;
+using HarnessShifter.Cli.Models;
 using HarnessShifter.Launcher.Tests.Fakes;
 using HarnessShifter.Launcher.Tests.Wizard;
-using HarnessShifter.Launcher.Wizard.Abstractions;
+using HarnessShifter.Cli.Wizard.Abstractions;
+using HarnessShifter.Core.Execution.Abstractions;
+using HarnessShifter.Core.Launch.Abstractions;
 
 namespace HarnessShifter.Launcher.Tests.Commands;
 

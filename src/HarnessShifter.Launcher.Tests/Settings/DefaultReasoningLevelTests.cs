@@ -1,8 +1,8 @@
 using System.CommandLine;
 using System.Text.Json;
-using HarnessShifter.Launcher.Commands;
-using HarnessShifter.Launcher.Core.Providers;
-using HarnessShifter.Launcher.Core.Settings;
+using HarnessShifter.Cli.Commands;
+using HarnessShifter.Core.Providers;
+using HarnessShifter.Core.Settings;
 
 namespace HarnessShifter.Launcher.Tests.Settings;
 

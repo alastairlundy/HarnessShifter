@@ -1,7 +1,7 @@
-using HarnessShifter.Launcher.Core.Providers;
-using HarnessShifter.Launcher.Core.Providers.Models;
-using HarnessShifter.Launcher.Wizard;
-using HarnessShifter.Launcher.Wizard.Models;
+using HarnessShifter.Cli.Wizard;
+using HarnessShifter.Cli.Wizard.Models;
+using HarnessShifter.Core.Providers;
+using HarnessShifter.Core.Providers.Models;
 
 namespace HarnessShifter.Launcher.Tests.Wizard;
 

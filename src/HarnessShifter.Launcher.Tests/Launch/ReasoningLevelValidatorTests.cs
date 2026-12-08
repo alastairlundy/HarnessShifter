@@ -1,4 +1,4 @@
-using HarnessShifter.Launcher.Core.Launch;
+using HarnessShifter.Core.Launch;
 using ModelsDotDevSharp;
 
 namespace HarnessShifter.Launcher.Tests.Launch;

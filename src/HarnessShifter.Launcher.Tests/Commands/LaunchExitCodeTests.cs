@@ -1,5 +1,4 @@
-using HarnessShifter.Launcher.Commands;
-using HarnessShifter.Launcher.Models;
+using HarnessShifter.Cli.Models;
 
 // These tests pin the documented exit-code contract: the subject is an enum
 // cast to int by design, so TUnit's "do not assert on a constant" rule is a

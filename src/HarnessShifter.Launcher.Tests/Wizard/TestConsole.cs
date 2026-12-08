@@ -1,5 +1,5 @@
-using HarnessShifter.Launcher.Wizard.Abstractions;
-using HarnessShifter.Launcher.Wizard.Models;
+using HarnessShifter.Cli.Wizard.Abstractions;
+using HarnessShifter.Cli.Wizard.Models;
 
 namespace HarnessShifter.Launcher.Tests.Wizard;
 

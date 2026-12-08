@@ -13,8 +13,8 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\HarnessShifter.Launcher.Core\HarnessShifter.Launcher.Core.csproj" />
-        <ProjectReference Include="..\HarnessShifter.Launcher\HarnessShifter.Launcher.csproj" />
+        <ProjectReference Include="..\HarnessShifter.Core\HarnessShifter.Core.csproj" />
+        <ProjectReference Include="..\HarnessShifter.Cli\HarnessShifter.Cli.csproj" />
     </ItemGroup>
 
     <ItemGroup>

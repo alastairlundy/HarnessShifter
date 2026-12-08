@@ -1,4 +1,4 @@
-using HarnessShifter.Launcher.Core.Providers;
+using HarnessShifter.Core.Providers;
 
 namespace HarnessShifter.Launcher.Tests.Providers;
 

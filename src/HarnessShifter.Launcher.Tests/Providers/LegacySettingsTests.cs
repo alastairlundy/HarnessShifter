@@ -1,7 +1,7 @@
 using System.Text.Json;
-using HarnessShifter.Launcher.Core.Providers;
-using HarnessShifter.Launcher.Core.Serialization;
-using HarnessShifter.Launcher.Core.Settings;
+using HarnessShifter.Core.Providers;
+using HarnessShifter.Core.Serialization;
+using HarnessShifter.Core.Settings;
 
 // The legacy read model is deliberately obsolete (removed in the first
 // release after v1); this file is its test surface, so every reference to

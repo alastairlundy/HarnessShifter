@@ -1,6 +1,6 @@
 using System.CommandLine;
-using HarnessShifter.Launcher.Commands;
-using HarnessShifter.Launcher.Core.Providers;
+using HarnessShifter.Cli.Commands;
+using HarnessShifter.Core.Providers;
 
 namespace HarnessShifter.Launcher.Tests.Commands;
 

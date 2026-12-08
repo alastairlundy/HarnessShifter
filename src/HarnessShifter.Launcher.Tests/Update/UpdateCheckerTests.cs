@@ -1,5 +1,5 @@
 using System.Net;
-using HarnessShifter.Launcher.Core.Update;
+using HarnessShifter.Core.Update;
 using HarnessShifter.Launcher.Tests.Fakes;
 
 namespace HarnessShifter.Launcher.Tests.Update;

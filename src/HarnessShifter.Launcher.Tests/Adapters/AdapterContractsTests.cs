@@ -1,10 +1,11 @@
-using HarnessShifter.Launcher.Core;
-using HarnessShifter.Launcher.Core.Adapters;
-using HarnessShifter.Launcher.Core.Adapters.Abstractions;
-using HarnessShifter.Launcher.Core.Adapters.Helpers;
-using HarnessShifter.Launcher.Core.Providers;
-using HarnessShifter.Launcher.Core.Configuration;
-using HarnessShifter.Launcher.Core.Launch;
+using HarnessShifter.Core;
+using HarnessShifter.Core.Adapters;
+using HarnessShifter.Core.Adapters.Abstractions;
+using HarnessShifter.Core.Adapters.Helpers;
+using HarnessShifter.Core.Configuration;
+using HarnessShifter.Core.Launch;
+using HarnessShifter.Core.Providers;
+using HarnessShifter.Core.Providers.Abstractions;
 
 namespace HarnessShifter.Launcher.Tests.Adapters;
 

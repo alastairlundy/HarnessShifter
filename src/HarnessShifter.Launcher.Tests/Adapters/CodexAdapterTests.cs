@@ -1,10 +1,11 @@
 using CliInvoke.Core;
-using HarnessShifter.Launcher.Core.Adapters;
-using HarnessShifter.Launcher.Core.Adapters.Abstractions;
-using HarnessShifter.Launcher.Core.Providers;
-using HarnessShifter.Launcher.Core.Configuration;
-using HarnessShifter.Launcher.Core.Launch;
-using HarnessShifter.Launcher.Core.Toml;
+using HarnessShifter.Core.Adapters;
+using HarnessShifter.Core.Adapters.Abstractions;
+using HarnessShifter.Core.Configuration;
+using HarnessShifter.Core.Launch;
+using HarnessShifter.Core.Providers;
+using HarnessShifter.Core.Providers.Abstractions;
+using HarnessShifter.Core.Toml;
 using HarnessShifter.Launcher.Tests.Fakes;
 
 namespace HarnessShifter.Launcher.Tests.Adapters;

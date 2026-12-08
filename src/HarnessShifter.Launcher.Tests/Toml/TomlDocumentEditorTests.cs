@@ -1,4 +1,4 @@
-using HarnessShifter.Launcher.Core.Toml;
+using HarnessShifter.Core.Toml;
 
 namespace HarnessShifter.Launcher.Tests.Toml;
 

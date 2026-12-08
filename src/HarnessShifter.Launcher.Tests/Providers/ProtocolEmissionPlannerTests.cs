@@ -1,5 +1,6 @@
 using System.Reflection;
-using HarnessShifter.Launcher.Core.Providers;
+using HarnessShifter.Core.Providers;
+using HarnessShifter.Core.Providers.Abstractions;
 
 namespace HarnessShifter.Launcher.Tests.Providers;
 
@@ -145,13 +146,13 @@ public class ProtocolEmissionPlannerTests
         foreach (Type type in plannerTypes)
         {
             // One inward arrow into Core/Providers.
-            await Assert.That(type.Namespace).IsEqualTo("HarnessShifter.Launcher.Core.Providers");
+            await Assert.That(type.Namespace).IsEqualTo("HarnessShifter.Core.Providers");
 
             foreach (Type referenced in ReferencedTypes(type))
             {
                 await Assert.That(
                     (referenced.Namespace ?? string.Empty).StartsWith(
-                        "HarnessShifter.Launcher.Core.Adapters",
+                        "HarnessShifter.Core.Adapters",
                         StringComparison.Ordinal)).IsFalse();
             }
         }

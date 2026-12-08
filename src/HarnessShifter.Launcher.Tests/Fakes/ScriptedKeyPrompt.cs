@@ -1,5 +1,4 @@
-using HarnessShifter.Launcher.Commands;
-using HarnessShifter.Launcher.Input.Abstractions;
+using HarnessShifter.Cli.Input.Abstractions;
 
 namespace HarnessShifter.Launcher.Tests.Fakes;
 

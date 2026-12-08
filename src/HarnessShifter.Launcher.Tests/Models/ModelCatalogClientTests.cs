@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
-using HarnessShifter.Launcher.Core.Providers;
-using HarnessShifter.Launcher.Core.Providers.Models;
+using HarnessShifter.Core.Providers;
+using HarnessShifter.Core.Providers.Models;
 
 namespace HarnessShifter.Launcher.Tests.Models;
 

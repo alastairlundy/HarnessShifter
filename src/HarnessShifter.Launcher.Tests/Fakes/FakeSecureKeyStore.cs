@@ -1,4 +1,4 @@
-using HarnessShifter.Launcher.Core.Settings.Security;
+using HarnessShifter.Core.Settings.Security;
 
 namespace HarnessShifter.Launcher.Tests.Fakes;
 

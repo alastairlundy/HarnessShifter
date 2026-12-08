@@ -1,5 +1,5 @@
-using HarnessShifter.Launcher.Core.Launch;
-using HarnessShifter.Launcher.Core.Providers.Models;
+using HarnessShifter.Core.Launch;
+using HarnessShifter.Core.Providers.Models;
 using ModelsDotDevSharp;
 
 namespace HarnessShifter.Launcher.Tests.Fakes;

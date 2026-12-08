@@ -1,4 +1,4 @@
-using HarnessShifter.Launcher.Core.Settings;
+using HarnessShifter.Core.Settings;
 
 namespace HarnessShifter.Launcher.Tests.Settings;
 

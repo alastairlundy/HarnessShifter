@@ -1,0 +1,460 @@
+/*
+    HarnessShifter - Copyright (c) Alastair Lundy 2026
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this
+    file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+using HarnessShifter.Cli.Wizard;
+using HarnessShifter.Core.Execution.Abstractions;
+using HarnessShifter.Core.Launch.Abstractions;
+
+namespace HarnessShifter.Cli.Commands;
+
+public sealed class ConfigCommand : Command
+{
+    private readonly SettingsStore _settingsStore;
+    private readonly ISecureKeyStore _keyStore;
+    private readonly IConfirmationPrompt _confirmationPrompt;
+    private readonly ITerminalProbe _terminalProbe;
+
+    public ConfigCommand()
+        : this(
+            new SettingsStore(),
+            SecureKeyStoreFactory.Create(SettingsStore.GetPlatformConfigDirectory()),
+            new ChoiceConfirmationPrompt(new SpectreConsoleAbstraction()),
+            new TerminalProbe())
+    {
+    }
+
+    internal ConfigCommand(
+        SettingsStore settingsStore,
+        ISecureKeyStore keyStore,
+        IConfirmationPrompt confirmationPrompt,
+        ITerminalProbe terminalProbe)
+        : base("config", "Show and manage saved default configuration")
+    {
+        _settingsStore = settingsStore;
+        _keyStore = keyStore;
+        _confirmationPrompt = confirmationPrompt;
+        _terminalProbe = terminalProbe;
+
+        Add(CreateShowCommand());
+        Add(CreateGetCommand());
+        Add(CreateSetCommand());
+        Add(CreateClearCommand());
+        Add(CreateResetCommand());
+        Add(CreatePathCommand());
+    }
+
+    private Command CreateShowCommand()
+    {
+        Command command = new("show", "Display the current default provider configuration");
+
+        command.SetAction(async (result, cancellationToken) =>
+        {
+            (LauncherSettings settings, int loadExitCode) =
+                await TryLoadSettingsAsync(_settingsStore, cancellationToken).ConfigureAwait(true);
+            if (loadExitCode != 0)
+            {
+                return loadExitCode;
+            }
+
+            Provider? backend = ResolveDefaultProvider(settings);
+
+            if (backend is null)
+            {
+                Console.WriteLine("No default provider configured.");
+                if (settings.Providers.Count > 0)
+                {
+                    Console.WriteLine(
+                        $"Run '{ExecutableName.Value} config set defaultProvider <name>' to select one of the saved entries.");
+                }
+                else
+                {
+                    Console.WriteLine(
+                        $"Run '{ExecutableName.Value} provider add <name> --endpoint <url> --protocol <protocol>' " +
+                        "to create one.");
+                }
+
+                return 0;
+            }
+
+            Console.WriteLine($"Endpoint: {backend.BaseUri}");
+            Console.WriteLine($"Protocol: {FormatProtocol(backend.DefaultProtocol)}");
+            Console.WriteLine($"Saved key: {(string.IsNullOrEmpty(backend.ApiKey) ? "(not set)" : "(set)")}");
+            Console.WriteLine($"Default model: {backend.DefaultModel ?? "(not set)"}");
+            return 0;
+        });
+
+        return command;
+    }
+
+    private Command CreatePathCommand()
+    {
+        // Read-only by construction: the path is a property of the store, so
+        // the action never loads (and therefore never migrates or writes) the
+        // settings file, and reports only that location - never the
+        // credential-store one.
+        Command command = new("path", "Print the settings file path");
+        command.SetAction(_ =>
+        {
+            Console.WriteLine(_settingsStore.SettingsFilePath);
+            return 0;
+        });
+        return command;
+    }
+
+    private Command CreateGetCommand()
+    {
+        Argument<string> keyArg = new("key")
+        {
+            Description =
+                "The typed settings key: defaultProvider, defaultReasoningLevel, schemaVersion, " +
+                "providers, providers.<name>.endpoint, providers.<name>.protocol, " +
+                "or providers.<name>.defaultModel",
+        };
+
+        Command cmd = new("get", "Read a non-secret setting by its typed key") { keyArg };
+
+        cmd.SetAction(async (result, cancellationToken) =>
+        {
+            string key = result.GetRequiredValue(keyArg);
+
+            (LauncherSettings settings, int loadExitCode) =
+                await TryLoadSettingsAsync(_settingsStore, cancellationToken).ConfigureAwait(true);
+            if (loadExitCode != 0)
+            {
+                return loadExitCode;
+            }
+
+            ConfigKeyResult read = ConfigKeyResolver.Get(settings, key);
+            if (!read.IsSuccess)
+            {
+                await Console.Error.WriteLineAsync(read.Message).ConfigureAwait(true);
+                return ExitCodeFor(read.Failure);
+            }
+
+            Console.WriteLine(read.Value);
+            return 0;
+        });
+
+        return cmd;
+    }
+
+    private Command CreateSetCommand()
+    {
+        Argument<string> keyArg = new("key")
+        {
+            Description =
+                "The typed settings key: defaultProvider, defaultReasoningLevel, " +
+                "providers.<name>.endpoint, providers.<name>.protocol, or providers.<name>.defaultModel",
+        };
+        Argument<string> valueArg = new("value")
+        {
+            Description = "The new value for the key",
+        };
+
+        Command command = new("set", "Write a non-secret setting by its typed key") { keyArg, valueArg };
+
+        command.SetAction(async (result, cancellationToken) =>
+        {
+            string key = result.GetRequiredValue(keyArg);
+            string value = result.GetRequiredValue(valueArg);
+
+            (LauncherSettings settings, int loadExitCode) =
+                await TryLoadSettingsAsync(_settingsStore, cancellationToken).ConfigureAwait(true);
+            if (loadExitCode != 0)
+            {
+                return loadExitCode;
+            }
+
+            ConfigKeyResult write = ConfigKeyResolver.Set(settings, key, value);
+            if (!write.IsSuccess)
+            {
+                await Console.Error.WriteLineAsync(write.Message).ConfigureAwait(true);
+                return ExitCodeFor(write.Failure);
+            }
+
+            // The default-pointer write is idempotent: when the pointer already
+            // names this entry the file is left untouched.
+            if (!write.AlreadySatisfied)
+            {
+                if (write.Settings is not { } toSave)
+                {
+                    throw new InvalidOperationException("A successful config set must carry the settings snapshot to persist.");
+                }
+
+                _settingsStore.Save(toSave);
+            }
+
+            Console.WriteLine(write.Message);
+            return 0;
+        });
+
+        return command;
+    }
+
+    private Command CreateClearCommand()
+    {
+        Argument<string> keyArg = new("key")
+        {
+            Description = "The default to clear: defaultReasoningLevel, or defaultModel",
+        };
+        Argument<string?> providerArg = new("provider")
+        {
+            Description =
+                "For defaultModel, the provider whose default model to clear; " +
+                "omit to clear every provider's default model",
+            Arity = ArgumentArity.ZeroOrOne,
+        };
+
+        Command command = new("clear", "Clear a saved default without removing provider entries")
+        {
+            keyArg,
+            providerArg,
+        };
+
+        command.SetAction(async (result, cancellationToken) =>
+        {
+            string key = result.GetRequiredValue(keyArg);
+            string? provider = result.GetValue(providerArg);
+
+            (LauncherSettings settings, int loadExitCode) =
+                await TryLoadSettingsAsync(_settingsStore, cancellationToken).ConfigureAwait(true);
+            if (loadExitCode != 0)
+            {
+                return loadExitCode;
+            }
+
+            ConfigKeyResult clear = ConfigKeyResolver.Clear(settings, key, provider);
+            if (!clear.IsSuccess)
+            {
+                await Console.Error.WriteLineAsync(clear.Message).ConfigureAwait(true);
+                return ExitCodeFor(clear.Failure);
+            }
+
+            if (!clear.AlreadySatisfied)
+            {
+                if (clear.Settings is not { } toSave)
+                {
+                    throw new InvalidOperationException("A successful config clear must carry the settings snapshot to persist.");
+                }
+
+                _settingsStore.Save(toSave);
+            }
+
+            Console.WriteLine(clear.Message);
+            return 0;
+        });
+
+        return command;
+    }
+
+    private Command CreateResetCommand()
+    {
+        Option<bool> yesOption = new("--yes")
+        {
+            Description =
+                "Skip the Yes/No confirmation and wipe the saved configuration without a prompt",
+        };
+
+        Command command = new("reset", "Remove every saved provider, default, and stored key")
+        {
+            yesOption,
+        };
+
+        command.SetAction(async (result, cancellationToken) =>
+        {
+            bool skipConfirmation = result.GetValue(yesOption);
+
+            // A wipe is destructive: without an explicit --yes it is only
+            // offered where a person can answer the selection prompt. This
+            // gate runs before any settings load, so declining (or refusing)
+            // leaves the file - including any load-time migration - untouched.
+            if (!skipConfirmation && !_terminalProbe.IsInteractiveTerminal)
+            {
+                await Console.Error.WriteLineAsync(
+                    "config reset needs an interactive terminal to confirm. " +
+                    "Re-run with 'config reset --yes' to wipe the saved configuration without a prompt.")
+                    .ConfigureAwait(true);
+                return (int)LaunchExitCode.UsageError;
+            }
+
+            if (!skipConfirmation)
+            {
+                bool confirmed = await _confirmationPrompt.ConfirmAsync(
+                        "Reset all saved providers, defaults, and stored keys? This cannot be undone.",
+                        cancellationToken)
+                    .ConfigureAwait(true);
+                if (!confirmed)
+                {
+                    Console.WriteLine("Reset cancelled; nothing was changed.");
+                    return 0;
+                }
+            }
+
+            (LauncherSettings settings, int loadExitCode) =
+                await TryLoadSettingsAsync(_settingsStore, cancellationToken).ConfigureAwait(true);
+            if (loadExitCode != 0)
+            {
+                return loadExitCode;
+            }
+
+            return await WipeSettingsAsync(settings, cancellationToken).ConfigureAwait(true);
+        });
+
+        return command;
+    }
+
+    private async Task<int> WipeSettingsAsync(LauncherSettings settings, CancellationToken cancellationToken)
+    {
+        // Same semantics as 'provider remove': a stored reference is deleted
+        // while a legacy plaintext key has no record to remove, and a
+        // credential-store failure is reported but never blocks the wipe.
+        // Each failure keeps its provider and reference: once the settings
+        // are cleared below, the orphaned credential is otherwise gone from
+        // the file and unaddressable.
+        List<string> keyFailures = [];
+        foreach (Provider provider in settings.Providers)
+        {
+            if (!KeyReference.IsReference(provider.ApiKey))
+            {
+                continue;
+            }
+
+            string reference = KeyReference.ForProvider(provider.Name);
+            try
+            {
+                await _keyStore.DeleteAsync(reference, cancellationToken)
+                    .ConfigureAwait(true);
+            }
+            catch (SecureKeyStoreException ex)
+            {
+                keyFailures.Add(
+                    $"{ex.Message} Orphaned credential: provider '{provider.Name}', " +
+                    $"reference '{reference}'. Remove it manually.");
+            }
+        }
+
+        settings.Providers.Clear();
+        string? saveFailure = SaveWipedSettings(settings);
+        if (saveFailure is not null)
+        {
+            keyFailures.Add(saveFailure);
+        }
+        else
+        {
+            Console.WriteLine("Saved configuration reset.");
+        }
+
+        if (keyFailures.Count > 0)
+        {
+            await Console.Error.WriteLineAsync(
+                string.Join(Environment.NewLine, keyFailures)).ConfigureAwait(true);
+            return (int)LaunchExitCode.ConfigRestoreFailure;
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// Writes the wiped settings. An I/O or permission failure becomes a report
+    /// message instead of an exception. The stored keys are already deleted, so
+    /// a settings file that cannot be rewritten still lists their references.
+    /// The method returns null after Save writes the file; any other result
+    /// tells the caller to skip the success line.
+    /// </summary>
+    private string? SaveWipedSettings(LauncherSettings settings)
+    {
+        try
+        {
+            _settingsStore.Save(settings with
+            {
+                DefaultProvider = string.Empty,
+                DefaultReasoningLevel = string.Empty,
+            });
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return
+                $"Settings save failed: {ex.Message} The settings file may still " +
+                "reference credentials that were deleted.";
+        }
+    }
+
+    /// <summary>
+    /// Maps typed key failures to the documented exit-code contract: only the
+    /// default-pointer write has its own class (unknown provider name = 8);
+    /// every other addressing failure is a usage error (2).
+    /// </summary>
+    internal static int ExitCodeFor(ConfigKeyFailure failure) =>
+        failure == ConfigKeyFailure.UnknownProviderName
+            ? (int)LaunchExitCode.UnknownProviderName
+            : (int)LaunchExitCode.UsageError;
+
+    internal static async Task<(LauncherSettings Settings, int ExitCode)> TryLoadSettingsAsync(
+        SettingsStore settingsStore,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            LauncherSettings settings = await settingsStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+            return (settings, 0);
+        }
+        catch (UnsupportedSettingsSchemaException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return (new LauncherSettings(), (int)LaunchExitCode.UnsupportedSettingsSchema);
+        }
+        catch (SecureKeyStoreException ex)
+        {
+            await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(true);
+            return (new LauncherSettings(), (int)LaunchExitCode.ConfigRestoreFailure);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The load-time migration writes (backup marker, temp file,
+            // atomic move); an operational fault there is surfaced as a
+            // message - no stack trace - and mapped to the documented
+            // ConfigRestoreFailure rather than escaping as an unhandled
+            // exception with an exit code outside the contract.
+            await Console.Error.WriteLineAsync($"Settings load failed: {ex.Message}").ConfigureAwait(true);
+            return (new LauncherSettings(), (int)LaunchExitCode.ConfigRestoreFailure);
+        }
+    }
+
+    internal static Provider? ResolveDefaultProvider(LauncherSettings settings)
+    {
+        if (!string.IsNullOrEmpty(settings.DefaultProvider))
+        {
+            return settings.Providers.FirstOrDefault(b =>
+                string.Equals(b.Name, settings.DefaultProvider, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return settings.Providers.FirstOrDefault();
+    }
+
+    internal static void UpdateProvider(LauncherSettings settings, Provider updated)
+    {
+        int index = ConfigKeyResolver.IndexOfProvider(settings.Providers, updated.Name);
+
+        if (index >= 0)
+        {
+            settings.Providers[index] = updated;
+        }
+        else
+        {
+            settings.Providers.Add(updated);
+        }
+    }
+
+    private static string FormatProtocol(ProtocolKind protocol) => protocol switch
+    {
+        ProtocolKind.OpenAiChat => "openai-chat",
+        ProtocolKind.OpenAiResponses => "openai-responses",
+        ProtocolKind.Anthropic => "anthropic",
+        _ => protocol.ToString(),
+    };
+}

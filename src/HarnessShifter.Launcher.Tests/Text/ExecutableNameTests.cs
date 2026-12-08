@@ -1,4 +1,4 @@
-using HarnessShifter.Launcher.Core.Text;
+using HarnessShifter.Core.Text;
 
 namespace HarnessShifter.Launcher.Tests.Text;
 

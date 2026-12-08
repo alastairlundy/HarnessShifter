@@ -1,6 +1,6 @@
 <Solution>
-  <Project Path="HarnessShifter.Launcher/HarnessShifter.Launcher.csproj" />
-  <Project Path="HarnessShifter.Launcher.Core/HarnessShifter.Launcher.Core.csproj" />
   <Project Path="HarnessShifter.Launcher.Tests/HarnessShifter.Launcher.Tests.csproj" />
+  <Project Path="HarnessShifter.Cli/HarnessShifter.Cli.csproj" />
+  <Project Path="HarnessShifter.Core/HarnessShifter.Core.csproj" />
   <Project Path="HarnessShifter.Installer/HarnessShifter.Installer.wixproj" Type="b7dd6f7e-def8-4e67-b5b7-07ef123db6f0" />
 </Solution>

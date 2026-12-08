@@ -1,5 +1,5 @@
-using HarnessShifter.Launcher.Core.Providers;
-using HarnessShifter.Launcher.Core.Settings;
+using HarnessShifter.Core.Providers;
+using HarnessShifter.Core.Settings;
 
 namespace HarnessShifter.Launcher.Tests.Providers;
 

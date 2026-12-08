@@ -1,4 +1,4 @@
-using HarnessShifter.Launcher.Core.Providers.Models;
+using HarnessShifter.Core.Providers.Models;
 using HarnessShifter.Launcher.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;

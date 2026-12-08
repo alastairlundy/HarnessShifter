@@ -1,13 +1,13 @@
 using CliInvoke.Core;
-using HarnessShifter.Launcher.Core.Adapters;
-using HarnessShifter.Launcher.Core.Adapters.Abstractions;
-using HarnessShifter.Launcher.Core.Adapters.Helpers;
-using HarnessShifter.Launcher.Core.Configuration;
-using HarnessShifter.Launcher.Core.Execution;
-using HarnessShifter.Launcher.Core.Launch;
-using HarnessShifter.Launcher.Core.Providers;
-using HarnessShifter.Launcher.Core.Providers.Models;
-using HarnessShifter.Launcher.Core.Settings;
+using HarnessShifter.Core.Adapters;
+using HarnessShifter.Core.Adapters.Abstractions;
+using HarnessShifter.Core.Adapters.Helpers;
+using HarnessShifter.Core.Configuration;
+using HarnessShifter.Core.Execution;
+using HarnessShifter.Core.Launch;
+using HarnessShifter.Core.Providers;
+using HarnessShifter.Core.Providers.Models;
+using HarnessShifter.Core.Settings;
 using HarnessShifter.Launcher.Tests.Fakes;
 using ModelsDotDevSharp;
 
