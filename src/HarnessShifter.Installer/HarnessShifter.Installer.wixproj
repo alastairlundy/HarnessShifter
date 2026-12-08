@@ -82,7 +82,7 @@
       payload's implicit restore simply rewrites the shared assets file to the AOT shape,
       which plain builds and publishes are unaffected by.
     -->
-    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\HarnessShifter.Launcher\HarnessShifter.Launcher.csproj&quot; -c $(Configuration) -r $(InstallerRuntimeIdentifier) --self-contained true -p:PublishSingleFile=false -p:PublishAot=true -p:CopyOutputSymbolsToPublishDirectory=false -p:BaseOutputPath=&quot;$(LauncherBuildDir)bin/&quot; -p:IntermediateOutputPath=&quot;$(LauncherBuildDir)obj/&quot; -p:PublishDir=&quot;$(LauncherPublishDir)/&quot;" />
+    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\HarnessShifter.Cli\HarnessShifter.Cli.csproj&quot; -c $(Configuration) -r $(InstallerRuntimeIdentifier) --self-contained true -p:PublishSingleFile=false -p:PublishAot=true -p:CopyOutputSymbolsToPublishDirectory=false -p:BaseOutputPath=&quot;$(LauncherBuildDir)bin/&quot; -p:IntermediateOutputPath=&quot;$(LauncherBuildDir)obj/&quot; -p:PublishDir=&quot;$(LauncherPublishDir)/&quot;" />
 
     <!-- The release archives ship without symbols, so the staged payload must too. AOT
          publish can still stage referenced projects' pdbs (CopyOutputSymbolsToPublishDirectory
@@ -98,7 +98,7 @@
       Launcher csproj's pinned <Version> - the same source of truth the publish workflow's
       tag assertion checks against. It is never restated here.
     -->
-    <XmlPeek XmlInputPath="$(MSBuildProjectDirectory)\..\HarnessShifter.Launcher\HarnessShifter.Launcher.csproj"
+    <XmlPeek XmlInputPath="$(MSBuildProjectDirectory)\..\HarnessShifter.Cli\HarnessShifter.Cli.csproj"
              Query="/Project/PropertyGroup/Version/text()">
       <Output TaskParameter="Result" PropertyName="_LauncherVersion" />
     </XmlPeek>

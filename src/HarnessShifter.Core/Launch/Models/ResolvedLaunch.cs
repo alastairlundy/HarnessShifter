@@ -1,4 +1,3 @@
-using HarnessShifter.Core.Providers;
 using HarnessShifter.Core.Providers.Abstractions;
 
 namespace HarnessShifter.Core.Launch;

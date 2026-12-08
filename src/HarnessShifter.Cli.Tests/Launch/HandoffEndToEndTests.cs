@@ -1,6 +1,5 @@
 using CliInvoke.Core;
 using HarnessShifter.Cli.Tests.Fakes;
-using HarnessShifter.Core.Adapters;
 using HarnessShifter.Core.Adapters.Abstractions;
 using HarnessShifter.Core.Adapters.Helpers;
 using HarnessShifter.Core.Configuration;

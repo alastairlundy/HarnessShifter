@@ -2,7 +2,6 @@ using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
 using HarnessShifter.Core.Serialization;
-using HarnessShifter.Core.Text;
 
 namespace HarnessShifter.Core.Settings.Security;
 

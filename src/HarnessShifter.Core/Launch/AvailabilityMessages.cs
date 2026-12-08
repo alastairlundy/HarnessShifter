@@ -1,5 +1,3 @@
-using HarnessShifter.Core.Adapters.Abstractions;
-
 namespace HarnessShifter.Core.Launch;
 
 /// <summary>

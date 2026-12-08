@@ -1,9 +1,7 @@
 using CliInvoke;
-using HarnessShifter.Core.Adapters.Abstractions;
 using HarnessShifter.Core.Adapters.Helpers;
 using HarnessShifter.Core.Configuration;
 using HarnessShifter.Core.Launch;
-using HarnessShifter.Core.Providers;
 
 namespace HarnessShifter.Core.Adapters;
 

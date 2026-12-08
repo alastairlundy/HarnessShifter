@@ -1,4 +1,3 @@
-using HarnessShifter.Core.Execution;
 using HarnessShifter.Core.Execution.Abstractions;
 
 namespace HarnessShifter.Cli.Tests.Fakes;

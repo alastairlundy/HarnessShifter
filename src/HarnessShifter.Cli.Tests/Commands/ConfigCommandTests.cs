@@ -1,7 +1,5 @@
 using System.CommandLine;
 using HarnessShifter.Cli.Commands;
-using HarnessShifter.Core.Execution;
-using HarnessShifter.Core.Launch;
 using HarnessShifter.Core.Providers;
 using HarnessShifter.Core.Settings;
 using HarnessShifter.Cli.Input;

@@ -3,13 +3,11 @@ using HarnessShifter.Cli.Tests.Fakes;
 using HarnessShifter.Core.Adapters;
 using HarnessShifter.Core.Adapters.Abstractions;
 using HarnessShifter.Core.Configuration;
-using HarnessShifter.Core.Execution;
 using HarnessShifter.Core.Execution.Abstractions;
 using HarnessShifter.Core.Launch;
 using HarnessShifter.Core.Providers;
 using HarnessShifter.Core.Providers.Models;
 using HarnessShifter.Core.Settings;
-using HarnessShifter.Core.Settings.Security;
 using HarnessShifter.Core.Launch.Abstractions;
 using ModelsDotDevSharp;
 

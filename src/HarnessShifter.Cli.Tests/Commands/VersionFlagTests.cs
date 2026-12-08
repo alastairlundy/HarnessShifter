@@ -3,7 +3,6 @@ using System.Reflection;
 using HarnessShifter.Cli.Commands;
 using HarnessShifter.Cli.Tests.Fakes;
 using HarnessShifter.Core.Configuration;
-using HarnessShifter.Core.Execution;
 using HarnessShifter.Core.Execution.Abstractions;
 using HarnessShifter.Core.Launch;
 using HarnessShifter.Core.Providers;

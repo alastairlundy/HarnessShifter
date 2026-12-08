@@ -1,9 +1,7 @@
 using System.Text.Json;
 using CliInvoke;
-using HarnessShifter.Core.Adapters.Abstractions;
 using HarnessShifter.Core.Adapters.Helpers;
 using HarnessShifter.Core.Launch;
-using HarnessShifter.Core.Providers;
 using HarnessShifter.Core.Serialization;
 
 namespace HarnessShifter.Core.Adapters;

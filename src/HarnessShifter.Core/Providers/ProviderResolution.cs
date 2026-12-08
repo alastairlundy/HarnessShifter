@@ -1,5 +1,4 @@
 using HarnessShifter.Core.Settings;
-using HarnessShifter.Core.Text;
 
 namespace HarnessShifter.Core.Providers;
 

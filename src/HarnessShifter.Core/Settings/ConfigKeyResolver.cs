@@ -1,6 +1,3 @@
-using HarnessShifter.Core.Providers;
-using HarnessShifter.Core.Text;
-
 namespace HarnessShifter.Core.Settings;
 
 /// <summary>

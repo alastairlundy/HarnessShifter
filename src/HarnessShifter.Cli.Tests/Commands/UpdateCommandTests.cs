@@ -2,7 +2,6 @@ using System.CommandLine;
 using System.Net;
 using HarnessShifter.Cli.Commands;
 using HarnessShifter.Core.Configuration;
-using HarnessShifter.Core.Execution;
 using HarnessShifter.Core.Launch;
 using HarnessShifter.Core.Providers;
 using HarnessShifter.Core.Providers.Models;

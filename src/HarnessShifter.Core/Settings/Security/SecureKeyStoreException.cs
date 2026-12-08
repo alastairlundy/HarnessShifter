@@ -1,5 +1,3 @@
-using HarnessShifter.Core.Text;
-
 namespace HarnessShifter.Core.Settings.Security;
 
 /// <summary>
