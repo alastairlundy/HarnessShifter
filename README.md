@@ -13,16 +13,6 @@ HarnessShifter is a command-line launcher for agent harnesses. Point it at an Op
 
 ## Install
 
-### WinGet (Windows)
-
-```bash
-winget install AlastairLundy.HarnessShifter
-```
-
-> **Pending first submission.** This package is not in WinGet's official source (`microsoft/winget-pkgs`) yet, so the command above will not find anything until the manifest for the first release is submitted and accepted. Use the MSI installer or an archive below until then.
-
-Once the manifest is accepted, it lives in WinGet's official source (`microsoft/winget-pkgs`) and pins a per-user scope, so installs and upgrades need no elevation. The installer binaries themselves are hosted on this repository's releases; the source carries only the manifest that points at them.
-
 ### MSI installer (Windows)
 
 | Architecture | Installer |
@@ -30,7 +20,7 @@ Once the manifest is accepted, it lives in WinGet's official source (`microsoft/
 | Windows x64 | `harness-shifter-win-x64.msi` |
 | Windows ARM64 | `harness-shifter-win-arm64.msi` |
 
-Download the one for your architecture from [GitHub Releases](https://github.com/alastairlundy/HarnessShifter/releases) and run it. Installed that way, it defaults to per-machine: Program Files, with a UAC prompt. To install for the current user's account instead, pass the per-user switch:
+Download the one for your architecture from [GitHub Releases](https://github.com/alastairlundy/HarnessShifter/releases) and run it. It defaults to per-machine: Program Files, with a UAC prompt. To install for the current user's account instead, pass the per-user switch:
 
 ```bash
 msiexec /i harness-shifter-win-x64.msi ALLUSERS=2 MSIINSTALLPERUSER=1
