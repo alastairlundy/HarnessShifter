@@ -41,6 +41,40 @@ public static class CanonicalMessage
         return builder.ToString();
     }
 
+    /// <summary>
+    /// Reads the message text from a string content value or from the
+    /// concatenation of the <c>text</c> parts in array content. Classifiers
+    /// and canonical forms use the same extraction.
+    /// </summary>
+    public static string ContentText(JsonElement message)
+    {
+        if (!TryReadProperty(message, "content", out JsonElement content))
+        {
+            return string.Empty;
+        }
+
+        if (content.ValueKind == JsonValueKind.String)
+        {
+            return content.GetString() ?? string.Empty;
+        }
+
+        if (content.ValueKind != JsonValueKind.Array)
+        {
+            return string.Empty;
+        }
+
+        var builder = new StringBuilder();
+        foreach (JsonElement part in content.EnumerateArray())
+        {
+            if (TryReadString(part, "text", out string text))
+            {
+                builder.Append(text);
+            }
+        }
+
+        return builder.ToString();
+    }
+
     /// <summary>Hashes a canonical form with SHA-256 and returns lowercase hex.</summary>
     public static string Hash(string canonicalForm)
     {
@@ -86,34 +120,7 @@ public static class CanonicalMessage
         return false;
     }
 
-    private static string CanonicalizeContent(JsonElement message)
-    {
-        if (!TryReadProperty(message, "content", out JsonElement content))
-        {
-            return string.Empty;
-        }
-
-        if (content.ValueKind == JsonValueKind.String)
-        {
-            return content.GetString() ?? string.Empty;
-        }
-
-        if (content.ValueKind != JsonValueKind.Array)
-        {
-            return string.Empty;
-        }
-
-        var builder = new StringBuilder();
-        foreach (JsonElement part in content.EnumerateArray())
-        {
-            if (TryReadString(part, "text", out string text))
-            {
-                builder.Append(text);
-            }
-        }
-
-        return builder.ToString();
-    }
+    private static string CanonicalizeContent(JsonElement message) => ContentText(message);
 
     private static string CanonicalizeToolCalls(JsonElement message)
     {
