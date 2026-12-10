@@ -27,6 +27,7 @@ Harnesses worth considering for future support, not yet committed work:
 - [ ] DeepAgents
 - [ ] Junie CLI
 - [ ] DeepSeek Harness
+- [ ] Claude Desktop
 
 ## Install discovery
 
