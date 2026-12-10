@@ -34,6 +34,9 @@ public sealed class EvidenceLog
 
         /// <summary>Registration removed chains when it would exceed the node cap.</summary>
         Eviction,
+
+        /// <summary>A caller deleted every chain of a session identifier.</summary>
+        Delete,
     }
 
     private readonly Lock _writeLock = new();
@@ -165,6 +168,7 @@ public sealed class EvidenceLog
         TreeEvent.Extend => "extend",
         TreeEvent.Fork => "fork",
         TreeEvent.Eviction => "eviction",
+        TreeEvent.Delete => "delete",
         _ => throw new ArgumentOutOfRangeException(nameof(treeEvent)),
     };
 }

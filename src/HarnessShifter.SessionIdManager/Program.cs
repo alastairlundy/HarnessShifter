@@ -55,6 +55,7 @@ public partial class Program
 
         app.MapGet(HealthPath, () => Results.Ok(new { status = "ok" }));
         app.MapDecisionEndpoint();
+        app.MapSessionEndpoints();
         return app;
     }
 

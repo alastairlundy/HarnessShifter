@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 
 namespace HarnessShifter.SessionIdManager.Core.Sessions;
@@ -78,6 +79,87 @@ public sealed class SessionFlow
             0,
             messageHashes.Count == 0 ? string.Empty : messageHashes[^1]);
         return DecideCore(messageHashes, kind, context, timestamp, systemPromptHash, startingUserHash, metadata);
+    }
+
+    /// <summary>
+    /// Reads the metadata of a registered session. Returns false for an
+    /// identifier the tree does not own, which covers unknown and auxiliary
+    /// identifiers. Chain hashes come from the tree; the remaining fields come
+    /// from the state this class keeps for the session.
+    /// </summary>
+    public bool TryGetMetadata(string sessionId, [NotNullWhen(true)] out SessionMetadata? metadata)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(sessionId);
+        metadata = null;
+        SessionState? state = FindState(sessionId);
+        if (state is null || !_tree.Contains(sessionId))
+        {
+            return false;
+        }
+
+        List<string> chainHashes = [];
+        foreach (PrefixTree.ChainEntry entry in _tree.List())
+        {
+            if (string.Equals(entry.SessionId, sessionId, StringComparison.Ordinal))
+            {
+                chainHashes.Add(entry.HistoryHash);
+            }
+        }
+
+        int messageCount = 0;
+        foreach (ChainRecord chain in state.Chains)
+        {
+            if (_tree.FindChain(chain.Hashes) is not null)
+            {
+                messageCount += chain.Hashes.Length;
+            }
+        }
+
+        metadata = new SessionMetadata(
+            sessionId,
+            state.CreatedAtUtc,
+            state.LastActivityUtc,
+            messageCount,
+            state.Context.Harness,
+            state.Context.Agent,
+            chainHashes);
+        return true;
+    }
+
+    /// <summary>
+    /// Deletes every tree chain of a session identifier and drops the state
+    /// this class keeps for it. Returns false when no chain was registered.
+    /// The caller holds the host lock across the delete.
+    /// </summary>
+    public bool Delete(string sessionId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(sessionId);
+        SessionState? state = FindState(sessionId);
+        if (!_tree.Delete(sessionId))
+        {
+            return false;
+        }
+
+        if (state is not null)
+        {
+            _sessions.Remove(state);
+        }
+
+        TreeEvent(EvidenceLog.TreeEvent.Delete, sessionId, DateTimeOffset.UtcNow);
+        return true;
+    }
+
+    private SessionState? FindState(string sessionId)
+    {
+        foreach (SessionState state in _sessions)
+        {
+            if (string.Equals(state.SessionId, sessionId, StringComparison.Ordinal))
+            {
+                return state;
+            }
+        }
+
+        return null;
     }
 
     private SessionDecision DecideCore(
@@ -344,10 +426,13 @@ public sealed class SessionFlow
             Context = context;
             SystemPromptHash = systemPromptHash;
             StartingUserHash = startingUserHash;
+            CreatedAtUtc = lastActivityUtc;
             LastActivityUtc = lastActivityUtc;
         }
 
         public string SessionId { get; }
+
+        public DateTimeOffset CreatedAtUtc { get; }
 
         public SessionContext Context { get; }
 
@@ -357,7 +442,7 @@ public sealed class SessionFlow
 
         public DateTimeOffset LastActivityUtc { get; set; }
 
-        private List<ChainRecord> Chains { get; } = [];
+        internal List<ChainRecord> Chains { get; } = [];
 
         public void AddChain(string[] hashes) => Chains.Add(new ChainRecord(hashes, ChainKey(hashes)));
 
