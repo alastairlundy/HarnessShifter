@@ -1,5 +1,6 @@
 using System.Net;
 using HarnessShifter.SessionIdManager.Core.Sessions;
+using HarnessShifter.SessionIdManager.Endpoints;
 
 WebApplication app = Program.CreateApp(args);
 app.Run();
@@ -53,6 +54,7 @@ public partial class Program
         }
 
         app.MapGet(HealthPath, () => Results.Ok(new { status = "ok" }));
+        app.MapDecisionEndpoint();
         return app;
     }
 
