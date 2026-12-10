@@ -14,17 +14,28 @@ namespace HarnessShifter.SessionIdManager.Core.Sessions;
 public sealed class SessionFlow
 {
     private const char ChainSeparator = '\u001F';
+    private static readonly string[] LimitFieldNames =
+    [
+        "max_tokens",
+        "max_completion_tokens",
+        "max_output_tokens",
+    ];
     private readonly PrefixTree _tree;
     private readonly ServiceSettings _settings;
+    private readonly EvidenceLog? _log;
     private readonly List<SessionState> _sessions = [];
 
-    /// <summary>Creates a decision entry point over <paramref name="tree"/>.</summary>
-    public SessionFlow(PrefixTree tree, ServiceSettings settings)
+    /// <summary>
+    /// Creates a decision entry point over <paramref name="tree"/>. An evidence
+    /// log adds decision and tree events; without one the flow emits nothing.
+    /// </summary>
+    public SessionFlow(PrefixTree tree, ServiceSettings settings, EvidenceLog? log = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(settings);
         _tree = tree;
         _settings = settings;
+        _log = log;
     }
 
     /// <summary>
@@ -41,7 +52,8 @@ public sealed class SessionFlow
         DateTimeOffset? timestamp = null)
     {
         ReadHistory(request, out string[] hashes, out string systemPromptHash, out string startingUserHash);
-        return Decide(hashes, kind, context, timestamp, systemPromptHash, startingUserHash);
+        DecisionMetadata metadata = ReadMetadata(request, hashes);
+        return DecideCore(hashes, kind, context, timestamp, systemPromptHash, startingUserHash, metadata);
     }
 
     /// <summary>
@@ -60,36 +72,82 @@ public sealed class SessionFlow
         string? startingUserHash = null)
     {
         ArgumentNullException.ThrowIfNull(messageHashes);
+        DecisionMetadata metadata = new(
+            messageHashes.Count,
+            0,
+            0,
+            messageHashes.Count == 0 ? string.Empty : messageHashes[^1]);
+        return DecideCore(messageHashes, kind, context, timestamp, systemPromptHash, startingUserHash, metadata);
+    }
+
+    private SessionDecision DecideCore(
+        IReadOnlyList<string> messageHashes,
+        RequestKind kind,
+        SessionContext context,
+        DateTimeOffset? timestamp,
+        string? systemPromptHash,
+        string? startingUserHash,
+        DecisionMetadata metadata)
+    {
         DateTimeOffset now = timestamp ?? DateTimeOffset.UtcNow;
         string freshId = SessionIdMinter.Mint();
 
+        SessionDecision decision;
         if (kind == RequestKind.Auxiliary)
         {
-            return new SessionDecision(freshId, RequestKind.Auxiliary, false);
+            TreeEvent(EvidenceLog.TreeEvent.Mint, freshId, now);
+            decision = new SessionDecision(freshId, RequestKind.Auxiliary, false);
         }
-
-        if (messageHashes.Count == 0)
+        else if (messageHashes.Count == 0)
         {
-            return new SessionDecision(freshId, RequestKind.Conversation, true);
+            TreeEvent(EvidenceLog.TreeEvent.Mint, freshId, now);
+            decision = new SessionDecision(freshId, RequestKind.Conversation, true);
+        }
+        else
+        {
+            decision = DecideConversation(messageHashes, context, systemPromptHash, startingUserHash, now, freshId);
         }
 
+        _log?.WriteDecision(
+            now,
+            decision.Kind,
+            decision.SessionId,
+            decision.Forked,
+            metadata.MessageCount,
+            metadata.TextLength,
+            metadata.LimitValue,
+            metadata.HistoryHash);
+        return decision;
+    }
+
+    private SessionDecision DecideConversation(
+        IReadOnlyList<string> messageHashes,
+        SessionContext context,
+        string? systemPromptHash,
+        string? startingUserHash,
+        DateTimeOffset now,
+        string freshId)
+    {
         string[] hashes = [.. messageHashes];
         string chainKey = ChainKey(hashes);
         SessionContext declared = Normalize(context);
+        _tree.FindLongestPrefix(hashes, out int matchedCount);
 
         SessionState? exact = FindExact(chainKey, declared, systemPromptHash, startingUserHash);
         if (exact is not null)
         {
             RecordDecision(exact, now);
+            TreeEvent(EvidenceLog.TreeEvent.Match, exact.SessionId, now);
             return new SessionDecision(exact.SessionId, RequestKind.Conversation, false);
         }
 
-        SessionState? continued = FindDivergence(hashes, declared, systemPromptHash, now);
+        SessionState? continued = FindDivergence(hashes, declared, systemPromptHash, now, matchedCount);
         if (continued is not null)
         {
             continued.AddChain(hashes);
             _tree.Register(hashes, continued.SessionId, now);
             RecordDecision(continued, now);
+            TreeEvent(EvidenceLog.TreeEvent.Extend, continued.SessionId, now);
             return new SessionDecision(continued.SessionId, RequestKind.Conversation, false);
         }
 
@@ -97,8 +155,12 @@ public sealed class SessionFlow
         created.AddChain(hashes);
         _tree.Register(hashes, freshId, now);
         _sessions.Add(created);
+        TreeEvent(matchedCount > 0 ? EvidenceLog.TreeEvent.Fork : EvidenceLog.TreeEvent.Mint, freshId, now);
         return new SessionDecision(freshId, RequestKind.Conversation, true);
     }
+
+    private void TreeEvent(EvidenceLog.TreeEvent treeEvent, string sessionId, DateTimeOffset timestamp) =>
+        _log?.WriteTreeEvent(treeEvent, timestamp, sessionId, _tree.NodeCount, _tree.NodeCap, 0);
 
     private SessionState? FindExact(
         string chainKey,
@@ -130,9 +192,9 @@ public sealed class SessionFlow
         string[] hashes,
         SessionContext context,
         string? systemPromptHash,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        int matchedCount)
     {
-        _tree.FindLongestPrefix(hashes, out int matchedCount);
         if (matchedCount == 0 || matchedCount == hashes.Length)
         {
             return null;
@@ -163,6 +225,47 @@ public sealed class SessionFlow
     {
         _tree.RecordActivity(state.SessionId, now);
         state.LastActivityUtc = now;
+    }
+
+    private static DecisionMetadata ReadMetadata(JsonElement request, IReadOnlyList<string> hashes)
+    {
+        int textLength = 0;
+        if (request.ValueKind == JsonValueKind.Object
+            && request.TryGetProperty("messages", out JsonElement messages)
+            && messages.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement message in messages.EnumerateArray())
+            {
+                textLength += CanonicalMessage.ContentText(message).Length;
+            }
+        }
+
+        return new DecisionMetadata(
+            hashes.Count,
+            textLength,
+            ReadLimitValue(request),
+            hashes.Count == 0 ? string.Empty : hashes[^1]);
+    }
+
+    private static int ReadLimitValue(JsonElement request)
+    {
+        if (request.ValueKind != JsonValueKind.Object)
+        {
+            return 0;
+        }
+
+        foreach (string fieldName in LimitFieldNames)
+        {
+            if (request.TryGetProperty(fieldName, out JsonElement value)
+                && value.ValueKind == JsonValueKind.Number
+                && value.TryGetInt32(out int limit)
+                && limit > 0)
+            {
+                return limit;
+            }
+        }
+
+        return 0;
     }
 
     private static void ReadHistory(
@@ -303,6 +406,12 @@ public sealed class SessionFlow
             return found;
         }
     }
+
+    private readonly record struct DecisionMetadata(
+        int MessageCount,
+        int TextLength,
+        int LimitValue,
+        string HistoryHash);
 
     private sealed record ChainRecord(string[] Hashes, string Key);
 }

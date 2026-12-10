@@ -10,6 +10,7 @@ namespace HarnessShifter.SessionIdManager.Core.Sessions;
 public sealed class PrefixTree
 {
     private readonly int _nodeCap;
+    private readonly EvidenceLog? _log;
     private readonly PrefixTreeNode _root = new(string.Empty, string.Empty, DateTimeOffset.MinValue);
     private Dictionary<string, PrefixTreeNode> RootChildren => _root.ChildNodes;
     private readonly LinkedList<PrefixTreeNode> _evictionQueue = new();
@@ -21,11 +22,15 @@ public sealed class PrefixTree
         new(ReferenceEqualityComparer.Instance);
     private int _nodeCount;
 
-    /// <summary>Creates a tree with an optional node cap, excluding the root sentinel.</summary>
-    public PrefixTree(int nodeCap = ServiceSettings.DefaultNodeCap)
+    /// <summary>
+    /// Creates a tree with an optional node cap, excluding the root sentinel.
+    /// An evidence log adds eviction entries; without one the tree emits nothing.
+    /// </summary>
+    public PrefixTree(int nodeCap = ServiceSettings.DefaultNodeCap, EvidenceLog? log = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(nodeCap, 1);
         _nodeCap = nodeCap;
+        _log = log;
     }
 
     /// <summary>The configured node cap, excluding the root sentinel.</summary>
@@ -72,12 +77,13 @@ public sealed class PrefixTree
         while (true)
         {
             WalkResult walk = Walk(messageHashes);
-            if (_nodeCount + walk.MissingNodes <= _nodeCap || _evictionQueue.Count == 0)
+            int capPressure = _nodeCount + walk.MissingNodes - _nodeCap;
+            if (capPressure <= 0 || _evictionQueue.Count == 0)
             {
                 return RegisterWalk(walk, messageHashes, sessionId, activity);
             }
 
-            EvictOldestRootChild();
+            EvictOldestRootChild(capPressure, activity);
         }
     }
 
@@ -269,13 +275,21 @@ public sealed class PrefixTree
         return chains;
     }
 
-    private void EvictOldestRootChild()
+    private void EvictOldestRootChild(int capPressure, DateTimeOffset timestamp)
     {
         LinkedListNode<PrefixTreeNode> oldest = _evictionQueue.First
             ?? throw new InvalidOperationException("No chain is registered to evict.");
         foreach (Chain chain in _chainsByRootChild[oldest.Value].ToArray())
         {
+            string sessionId = chain.SessionId;
             RemoveChain(chain);
+            _log?.WriteTreeEvent(
+                EvidenceLog.TreeEvent.Eviction,
+                timestamp,
+                sessionId,
+                _nodeCount,
+                _nodeCap,
+                capPressure);
         }
     }
 
