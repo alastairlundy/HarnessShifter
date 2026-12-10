@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+        <!-- This project is a scaffold until the domain tests land. MTP reports
+             exit code 8 for a run with zero tests, so suppress just that code
+             to keep the solution's test run green in the meantime. -->
+        <TestingPlatformCommandLineArguments>--ignore-exit-code 8</TestingPlatformCommandLineArguments>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Meziantou.Analyzer">
+          <PrivateAssets>all</PrivateAssets>
+          <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="TUnit" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\HarnessShifter.SessionIdManager.Core\HarnessShifter.SessionIdManager.Core.csproj" />
+        <ProjectReference Include="..\HarnessShifter.SessionIdManager\HarnessShifter.SessionIdManager.csproj" />
+    </ItemGroup>
+
+</Project>
