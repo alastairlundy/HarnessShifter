@@ -73,4 +73,26 @@ The OpenCode-operated model service whose client contract requires a stable per-
 
 ## Session identifier
 
-The stable per-conversation identifier a coding-agent client supplies, or a third-party proxy mints on its behalf, that OpenCode Go uses for routing and cache reuse. HarnessShifter does not provide a proxy and does not mint this identifier.
+The stable per-conversation identifier a coding-agent client supplies, or a third-party proxy mints on its behalf, that OpenCode Go uses for routing and cache reuse. HarnessShifter does not provide a proxy; the Session ID manager service mints identifiers on a caller's behalf.
+
+## Conversation
+
+A sequence of related requests exchanged with an AI inference API that forms one ongoing exchange. Every request in a conversation carries the same Session identifier, and each new conversation carries a different one.
+
+## Session
+
+The grouping behind a Session identifier: the Conversation whose requests all share that identifier.
+
+## Auxiliary request
+
+A request that belongs to no Conversation — a short one-shot such as title generation — carrying a minted Session identifier that joins no Session.
+
+## Unwind
+
+Changing a prior message in an existing Conversation and resending from that point; the Session is kept and its Session identifier is unchanged.
+_Avoid_: edit, rollback, rewind
+
+## Fork
+
+A user action that moves an existing Conversation to a new Session, so the conversation continues under a newly minted Session identifier.
+_Avoid_: branch, split, clone
