@@ -35,7 +35,7 @@ public partial class Program
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton<SessionTreeLock>();
         builder.Services.AddSingleton(provider =>
-            new EvidenceLog(provider.GetRequiredService<ServiceSettings>()));
+            new EvidenceLog(provider.GetRequiredService<ServiceSettings>(), configDirectory));
         builder.Services.AddSingleton(provider =>
             new PrefixTree(
                 provider.GetRequiredService<ServiceSettings>().NodeCap,

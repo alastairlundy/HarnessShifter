@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HarnessShifter.SessionIdManager.Core.Sessions;
+using Microsoft.AspNetCore.Routing.Patterns;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
 
 namespace HarnessShifter.SessionIdManager.Endpoints;
@@ -23,7 +25,23 @@ public static class DecisionEndpoint
     {
         ArgumentNullException.ThrowIfNull(app);
         ServiceSettings settings = app.Services.GetRequiredService<ServiceSettings>();
-        app.MapPost(settings.EndpointPath, HandleAsync);
+        try
+        {
+            app.MapPost(settings.EndpointPath, HandleAsync);
+        }
+        catch (RoutePatternException exception)
+        {
+            // Settings validation rejects malformed templates, but the host
+            // must never fail to start over one: fall back to the default
+            // route. (Settings warning for the bad value is logged by the
+            // host at startup.)
+            app.Logger.LogWarning(
+                exception,
+                "Invalid decision endpoint path '{EndpointPath}'; using default '{DefaultPath}'.",
+                settings.EndpointPath,
+                ServiceSettings.DefaultEndpointPath);
+            app.MapPost(ServiceSettings.DefaultEndpointPath, HandleAsync);
+        }
     }
 
     private static async Task<IResult> HandleAsync(

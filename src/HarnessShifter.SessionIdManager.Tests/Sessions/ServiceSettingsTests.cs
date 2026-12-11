@@ -140,6 +140,29 @@ public class ServiceSettingsTests
     }
 
     [Test]
+    public async Task Malformed_endpoint_templates_fall_back_instead_of_crashing_the_host()
+    {
+        string directory = CreateTempDir();
+        try
+        {
+            string path = ServiceSettings.GetConfigFilePath(directory);
+            foreach (string template in new[] { "/{unbalanced", "/decide path", "/decide?", "/decide//sub", "/{}" })
+            {
+                File.WriteAllText(path, $$"""{"endpointPath":"{{template}}"}""");
+
+                ServiceSettings settings = ServiceSettings.Load(directory);
+
+                await Assert.That(settings.EndpointPath).IsEqualTo(ServiceSettings.DefaultEndpointPath);
+                await Assert.That(settings.Warnings.Any(warning => warning.Contains("endpointPath", StringComparison.Ordinal))).IsTrue();
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Test]
     public async Task Malformed_or_non_object_config_falls_back_with_a_warning()
     {
         string directory = CreateTempDir();

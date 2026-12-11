@@ -283,14 +283,18 @@ terminalProbe ?? new FakeTerminalProbe(),
         };
         string sessionDir = Directory.CreateTempSubdirectory("hshifter-session-flow-").FullName;
         int starts = 0;
+        bool answering = false;
         SessionServiceLauncher sessionLauncher = new(
             sessionDir,
             processStarter: _ =>
             {
                 starts++;
+                answering = true;
                 return 4321;
             },
-            healthProbe: (_, _) => Task.FromResult(false));
+            healthProbe: (_, _) => Task.FromResult(answering),
+            startupTimeout: TimeSpan.FromSeconds(2),
+            startupPollInterval: TimeSpan.FromMilliseconds(10));
         string? tempDir = null;
 
         try
@@ -353,6 +357,111 @@ terminalProbe ?? new FakeTerminalProbe(),
             await Assert.That(probes).IsEqualTo(0);
             await Assert.That(starts).IsEqualTo(0);
             await Assert.That(error.Contains("Session service")).IsFalse();
+        }
+        finally
+        {
+            if (tempDir is not null)
+            {
+                Directory.Delete(tempDir, true);
+            }
+
+            Directory.Delete(sessionDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_with_unstartable_session_service_warns_and_still_launches()
+    {
+        LauncherSettings settings = DefaultSettings() with
+        {
+            Providers =
+            [
+                new Provider
+                {
+                    Name = "default",
+                    BaseUri = new Uri("https://api.default.com/v1"),
+                    DefaultProtocol = ProtocolKind.OpenAiChat,
+                    SessionHeader = "X-Session-Id",
+                },
+            ],
+        };
+        string sessionDir = Directory.CreateTempSubdirectory("hshifter-session-flow-").FullName;
+        SessionServiceLauncher sessionLauncher = new(
+            sessionDir,
+            processStarter: _ => throw new System.ComponentModel.Win32Exception("No such file or directory"),
+            healthProbe: (_, _) => Task.FromResult(false));
+        string? tempDir = null;
+
+        try
+        {
+            (LaunchFlow flow, tempDir, _, _) = CreateFlow(
+                new TestHarnessAdapter("TestAgent"), settings, sessionServiceLauncher: sessionLauncher);
+
+            (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
+                flow.ExecuteAsync(
+                    new LaunchRequest("TestAgent", null, null, null, null, [], null)));
+
+            await Assert.That(ExitStatusOf((LaunchCompleted)outcome)).IsEqualTo(0);
+            await Assert.That(error).Contains("could not be started");
+            await Assert.That(error.Contains("Session service base URL:")).IsFalse();
+        }
+        finally
+        {
+            if (tempDir is not null)
+            {
+                Directory.Delete(tempDir, true);
+            }
+
+            Directory.Delete(sessionDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_with_invalid_stored_session_header_skips_the_service()
+    {
+        LauncherSettings settings = DefaultSettings() with
+        {
+            Providers =
+            [
+                new Provider
+                {
+                    Name = "default",
+                    BaseUri = new Uri("https://api.default.com/v1"),
+                    DefaultProtocol = ProtocolKind.OpenAiChat,
+                    SessionHeader = "X Bad:Header\nInjected",
+                },
+            ],
+        };
+        string sessionDir = Directory.CreateTempSubdirectory("hshifter-session-flow-").FullName;
+        int probes = 0;
+        int starts = 0;
+        SessionServiceLauncher sessionLauncher = new(
+            sessionDir,
+            processStarter: _ =>
+            {
+                starts++;
+                return 4321;
+            },
+            healthProbe: (_, _) =>
+            {
+                probes++;
+                return Task.FromResult(false);
+            });
+        string? tempDir = null;
+
+        try
+        {
+            (LaunchFlow flow, tempDir, _, _) = CreateFlow(
+                new TestHarnessAdapter("TestAgent"), settings, sessionServiceLauncher: sessionLauncher);
+
+            (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
+                flow.ExecuteAsync(
+                    new LaunchRequest("TestAgent", null, null, null, null, [], null)));
+
+            await Assert.That(ExitStatusOf((LaunchCompleted)outcome)).IsEqualTo(0);
+            await Assert.That(probes).IsEqualTo(0);
+            await Assert.That(starts).IsEqualTo(0);
+            await Assert.That(error).Contains("Ignoring invalid configured session header name");
         }
         finally
         {

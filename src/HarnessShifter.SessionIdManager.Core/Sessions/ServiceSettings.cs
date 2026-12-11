@@ -73,7 +73,11 @@ public sealed record ServiceSettings
     [JsonPropertyName(LoggingEnabledKey)]
     public bool LoggingEnabled { get; init; } = DefaultLoggingEnabled;
 
-    /// <summary>Path of the evidence log sink.</summary>
+    /// <summary>
+    /// Path of the evidence log sink. A relative value is anchored to the
+    /// config directory by the sink, not resolved against the working
+    /// directory of the detached service process.
+    /// </summary>
     [JsonPropertyName(LogSinkPathKey)]
     public string LogSinkPath { get; init; } = DefaultLogSinkPath;
 
@@ -257,14 +261,88 @@ public sealed record ServiceSettings
         if (value.ValueKind == JsonValueKind.String)
         {
             string? text = value.GetString();
-            if (!string.IsNullOrEmpty(text) && text.StartsWith('/'))
+            if (IsValidEndpointPath(text))
             {
-                return text;
+                return text!;
             }
         }
 
         Warn(warnings, key, value, fallback);
         return fallback;
+    }
+
+    // A bad value must never stop the service, so anything the host's route
+    // parser would reject (unbalanced or empty template parameters,
+    // whitespace, query/fragment markers, empty segments) falls back here
+    // instead of throwing at MapPost time.
+    private static bool IsValidEndpointPath(string? text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.StartsWith('/'))
+        {
+            return false;
+        }
+
+        if (text.Any(character =>
+            char.IsWhiteSpace(character) || char.IsControl(character) || character is '?' or '#'))
+        {
+            return false;
+        }
+
+        if (text.Length > 1 && text.Contains("//", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        int parameterStart = -1;
+        for (int index = 0; index < text.Length; index++)
+        {
+            char character = text[index];
+            if (character == '{')
+            {
+                if (parameterStart >= 0)
+                {
+                    return false;
+                }
+
+                parameterStart = index + 1;
+            }
+            else if (character == '}')
+            {
+                if (parameterStart < 0
+                    || !IsValidRouteParameter(text.AsSpan(parameterStart, index - parameterStart)))
+                {
+                    return false;
+                }
+
+                parameterStart = -1;
+            }
+        }
+
+        return parameterStart < 0;
+    }
+
+    private static bool IsValidRouteParameter(ReadOnlySpan<char> parameter)
+    {
+        // Template forms: {name}, {name?}, {*name}, {name:constraint}, {name:constraint?}
+        ReadOnlySpan<char> span = parameter.Trim();
+        if (span.StartsWith("*"))
+        {
+            span = span[1..];
+        }
+
+        if (span.EndsWith("?"))
+        {
+            span = span[..^1];
+        }
+
+        int separator = span.IndexOf(':');
+        ReadOnlySpan<char> name = separator >= 0 ? span[..separator] : span;
+        if (name.IsEmpty || !name.ToString().All(character => char.IsLetterOrDigit(character) || character == '_'))
+        {
+            return false;
+        }
+
+        return separator < 0 || !span[(separator + 1)..].IsEmpty;
     }
 
     private static void Warn(List<string> warnings, string key, JsonElement value, string fallback) =>

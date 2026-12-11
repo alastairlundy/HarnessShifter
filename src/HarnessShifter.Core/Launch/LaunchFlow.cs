@@ -580,15 +580,43 @@ public sealed class LaunchFlow
             // so the output says so instead of implying the header is in use.
             if (sessionProvider?.SessionHeader is { Length: > 0 } sessionHeader)
             {
-                await _sessionServiceLauncher.EnsureRunningAsync(ct).ConfigureAwait(false);
+                if (!SessionHeaderValidator.IsValid(sessionHeader))
+                {
+                    // Stored settings are hand-editable, so the config-set
+                    // validation cannot be assumed here. An invalid name is
+                    // ignored (never echoed back: it could carry newlines).
+                    await Console.Error.WriteLineAsync(
+                        "Ignoring invalid configured session header name; continuing without it.")
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    bool running = await _sessionServiceLauncher
+                        .EnsureRunningAsync(ct)
+                        .ConfigureAwait(false);
 
-                await Console.Error.WriteLineAsync(
-                    $"Session service base URL: {_sessionServiceLauncher.BaseUri}").ConfigureAwait(false);
-                await Console.Error.WriteLineAsync(
-                    $"Session header name: {sessionHeader}").ConfigureAwait(false);
-                await Console.Error.WriteLineAsync(
-                    "Harness-side session consultation is future work; this launch does not send the header.")
-                    .ConfigureAwait(false);
+                    if (running)
+                    {
+                        await Console.Error.WriteLineAsync(
+                            $"Session service base URL: {_sessionServiceLauncher.BaseUri}").ConfigureAwait(false);
+                        await Console.Error.WriteLineAsync(
+                            $"Session header name: {sessionHeader}").ConfigureAwait(false);
+                        await Console.Error.WriteLineAsync(
+                            "Harness-side session consultation is future work; this launch does not send the header.")
+                            .ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        // The optional service could not be started (missing
+                        // executable, port in use, crashed on startup). The
+                        // header is not sent in this release either way, so
+                        // warn and continue the launch instead of failing it.
+                        await Console.Error.WriteLineAsync(
+                            $"Session service could not be started at {_sessionServiceLauncher.BaseUri}; " +
+                            "continuing without it.")
+                            .ConfigureAwait(false);
+                    }
+                }
             }
 
             bool persistConfig = request.Persist.Contains("config", StringComparer.OrdinalIgnoreCase);

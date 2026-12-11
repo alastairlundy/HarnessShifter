@@ -86,6 +86,33 @@ public class HostProgramTests
     }
 
     [Test]
+    public async Task Malformed_endpoint_path_falls_back_and_the_host_still_starts()
+    {
+        string directory = CreateTempDir();
+        File.WriteAllText(
+            ServiceSettings.GetConfigFilePath(directory),
+            """{"endpointPath":"/{unbalanced"}""");
+
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        try
+        {
+            await app.StartAsync().ConfigureAwait(false);
+
+            ServiceSettings settings = app.Services.GetRequiredService<ServiceSettings>();
+            await Assert.That(settings.EndpointPath).IsEqualTo(ServiceSettings.DefaultEndpointPath);
+
+            using HttpClient client = NewClient(app);
+            HttpResponseMessage response = await client.GetAsync(Program.HealthPath).ConfigureAwait(false);
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        }
+        finally
+        {
+            await app.DisposeAsync().ConfigureAwait(false);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Test]
     public async Task Invalid_config_warns_and_keeps_defaults_without_blocking_startup()
     {
         string directory = CreateTempDir();

@@ -221,6 +221,27 @@ public class EvidenceLogTests
     }
 
     [Test]
+    public async Task Relative_sink_path_resolves_against_the_config_directory_not_the_working_directory()
+    {
+        string directory = CreateTempDir();
+        try
+        {
+            ServiceSettings settings = new() { LoggingEnabled = true, LogSinkPath = "evidence.ndjson" };
+            EvidenceLog log = new(settings, directory);
+
+            log.WriteDecision(Start, RequestKind.Conversation, "ses_123", true, 3, 42, 16, "abc123");
+
+            string anchored = Path.Combine(directory, "evidence.ndjson");
+            await Assert.That(File.Exists(anchored)).IsTrue();
+            await Assert.That(ReadEntries(anchored).Length).IsEqualTo(1);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Test]
     public async Task No_message_content_or_raw_request_text_reaches_the_log()
     {
         const string SecretText = "TOP_SECRET_PROMPT_marker_4f21";

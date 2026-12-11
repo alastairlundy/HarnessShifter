@@ -14,7 +14,6 @@ namespace HarnessShifter.SessionIdManager.Core.Sessions;
 /// </summary>
 public sealed class SessionFlow
 {
-    private const char ChainSeparator = '\u001F';
     private static readonly string[] LimitFieldNames =
     [
         "max_tokens",
@@ -92,8 +91,16 @@ public sealed class SessionFlow
         ArgumentException.ThrowIfNullOrEmpty(sessionId);
         metadata = null;
         SessionState? state = FindState(sessionId);
-        if (state is null || !_tree.Contains(sessionId))
+        if (state is null)
         {
+            return false;
+        }
+
+        if (!_tree.Contains(sessionId) || !state.PruneDeadChains(_tree))
+        {
+            // The tree no longer owns this session (evicted or deleted
+            // chains): drop the retained state instead of leaking it.
+            _sessions.Remove(state);
             return false;
         }
 
@@ -135,14 +142,18 @@ public sealed class SessionFlow
     {
         ArgumentException.ThrowIfNullOrEmpty(sessionId);
         SessionState? state = FindState(sessionId);
-        if (!_tree.Delete(sessionId))
-        {
-            return false;
-        }
+        bool deleted = _tree.Delete(sessionId);
 
+        // Drop retained state even when the tree had nothing left to delete
+        // (its chains were evicted): the state is dead either way.
         if (state is not null)
         {
             _sessions.Remove(state);
+        }
+
+        if (!deleted)
+        {
+            return false;
         }
 
         TreeEvent(EvidenceLog.TreeEvent.Delete, sessionId, DateTimeOffset.UtcNow);
@@ -211,11 +222,16 @@ public sealed class SessionFlow
         string freshId)
     {
         string[] hashes = [.. messageHashes];
-        string chainKey = ChainKey(hashes);
         SessionContext declared = Normalize(context);
+
+        // Drop sessions whose chains the tree evicted since the last
+        // decision; without this the retained list grows without bound
+        // for the life of the (never stopped) service.
+        PruneDeadSessions();
+
         _tree.FindLongestPrefix(hashes, out int matchedCount);
 
-        SessionState? exact = FindExact(chainKey, declared, systemPromptHash, startingUserHash);
+        SessionState? exact = FindExact(hashes, declared, systemPromptHash, startingUserHash);
         if (exact is not null)
         {
             RecordDecision(exact, now);
@@ -229,6 +245,10 @@ public sealed class SessionFlow
             continued.AddChain(hashes);
             _tree.Register(hashes, continued.SessionId, now);
             RecordDecision(continued, now);
+
+            // Registration may have evicted other sessions' root children.
+            PruneDeadSessions();
+
             TreeEvent(EvidenceLog.TreeEvent.Extend, continued.SessionId, now);
             return new SessionDecision(continued.SessionId, RequestKind.Conversation, false);
         }
@@ -237,6 +257,10 @@ public sealed class SessionFlow
         created.AddChain(hashes);
         _tree.Register(hashes, freshId, now);
         _sessions.Add(created);
+
+        // Registration may have evicted other sessions' root children.
+        PruneDeadSessions();
+
         TreeEvent(matchedCount > 0 ? EvidenceLog.TreeEvent.Fork : EvidenceLog.TreeEvent.Mint, freshId, now);
         return new SessionDecision(freshId, RequestKind.Conversation, true);
     }
@@ -244,8 +268,19 @@ public sealed class SessionFlow
     private void TreeEvent(EvidenceLog.TreeEvent treeEvent, string sessionId, DateTimeOffset timestamp) =>
         _log?.WriteTreeEvent(treeEvent, timestamp, sessionId, _tree.NodeCount, _tree.NodeCap, 0);
 
+    private void PruneDeadSessions()
+    {
+        for (int index = _sessions.Count - 1; index >= 0; index--)
+        {
+            if (!_sessions[index].PruneDeadChains(_tree))
+            {
+                _sessions.RemoveAt(index);
+            }
+        }
+    }
+
     private SessionState? FindExact(
-        string chainKey,
+        IReadOnlyList<string> hashes,
         SessionContext context,
         string? systemPromptHash,
         string? startingUserHash)
@@ -256,7 +291,7 @@ public sealed class SessionFlow
             if (!SameContext(state.Context, context)
                 || !SameHistoryValue(state.SystemPromptHash, systemPromptHash)
                 || !SameHistoryValue(state.StartingUserHash, startingUserHash)
-                || !state.HasExactChain(chainKey, _tree))
+                || !state.HasExactChain(hashes, _tree))
             {
                 continue;
             }
@@ -282,14 +317,14 @@ public sealed class SessionFlow
             return null;
         }
 
-        string prefixKey = ChainKey(hashes.Take(matchedCount));
+        string[] prefix = hashes.Take(matchedCount).ToArray();
         SessionState? best = null;
         foreach (SessionState state in _sessions)
         {
             if (!SameContext(state.Context, context)
                 || !SameHistoryValue(state.SystemPromptHash, systemPromptHash)
                 || now - state.LastActivityUtc > _settings.UnwindWindow
-                || !state.HasChainWithPrefix(prefixKey, _tree))
+                || !state.HasChainWithPrefix(prefix, _tree))
             {
                 continue;
             }
@@ -411,8 +446,6 @@ public sealed class SessionFlow
     private static bool SameHistoryValue(string? stored, string? incoming) =>
         stored is null || incoming is null || string.Equals(stored, incoming, StringComparison.Ordinal);
 
-    private static string ChainKey(IEnumerable<string> hashes) => string.Join(ChainSeparator, hashes);
-
     private sealed class SessionState
     {
         public SessionState(
@@ -444,14 +477,32 @@ public sealed class SessionFlow
 
         internal List<ChainRecord> Chains { get; } = [];
 
-        public void AddChain(string[] hashes) => Chains.Add(new ChainRecord(hashes, ChainKey(hashes)));
+        public void AddChain(string[] hashes) => Chains.Add(new ChainRecord(hashes));
 
-        public bool HasExactChain(string key, PrefixTree tree)
+        // Drops every chain the tree no longer owns (evicted root children,
+        // deletions) and reports whether any live chain remains. Segment-wise
+        // hash comparison only: joining hashes into one string key would let
+        // a hash that is a string-prefix of another (or contains the
+        // separator) forge a prefix/exact match.
+        public bool PruneDeadChains(PrefixTree tree)
+        {
+            for (int index = Chains.Count - 1; index >= 0; index--)
+            {
+                if (tree.FindChain(Chains[index].Hashes) is null)
+                {
+                    Chains.RemoveAt(index);
+                }
+            }
+
+            return Chains.Count > 0;
+        }
+
+        public bool HasExactChain(IReadOnlyList<string> hashes, PrefixTree tree)
         {
             for (int index = Chains.Count - 1; index >= 0; index--)
             {
                 ChainRecord chain = Chains[index];
-                if (!string.Equals(chain.Key, key, StringComparison.Ordinal))
+                if (!chain.Hashes.SequenceEqual(hashes, StringComparer.Ordinal))
                 {
                     continue;
                 }
@@ -467,13 +518,14 @@ public sealed class SessionFlow
             return false;
         }
 
-        public bool HasChainWithPrefix(string prefixKey, PrefixTree tree)
+        public bool HasChainWithPrefix(IReadOnlyList<string> prefix, PrefixTree tree)
         {
             bool found = false;
             for (int index = Chains.Count - 1; index >= 0; index--)
             {
                 ChainRecord chain = Chains[index];
-                if (!chain.Key.StartsWith(prefixKey, StringComparison.Ordinal))
+                if (chain.Hashes.Length < prefix.Count
+                    || !chain.Hashes.Take(prefix.Count).SequenceEqual(prefix, StringComparer.Ordinal))
                 {
                     continue;
                 }
@@ -498,5 +550,5 @@ public sealed class SessionFlow
         int LimitValue,
         string HistoryHash);
 
-    private sealed record ChainRecord(string[] Hashes, string Key);
+    private sealed record ChainRecord(string[] Hashes);
 }

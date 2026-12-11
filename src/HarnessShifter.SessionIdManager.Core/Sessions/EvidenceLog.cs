@@ -44,17 +44,43 @@ public sealed class EvidenceLog
     private readonly string _sinkPath;
     private readonly Func<string, Stream> _openSink;
 
-    /// <summary>Creates a sink from the service settings. Logging defaults to off.</summary>
-    public EvidenceLog(ServiceSettings settings)
+    /// <summary>
+    /// Creates a sink from the service settings. Logging defaults to off.
+    /// A relative sink path is anchored to <paramref name="configDirectory"/>
+    /// (or the per-OS config directory when omitted), never to the process
+    /// working directory: the service is started detached by the launcher,
+    /// so its cwd is wherever the invoking terminal happened to be.
+    /// </summary>
+    public EvidenceLog(ServiceSettings settings, string? configDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         _enabled = settings.LoggingEnabled;
-        _sinkPath = settings.LogSinkPath;
+        _sinkPath = ResolveSinkPath(settings.LogSinkPath, configDirectory);
         _openSink = static path => new FileStream(
             path,
             FileMode.Append,
             FileAccess.Write,
             FileShare.ReadWrite);
+    }
+
+    private static string ResolveSinkPath(string sinkPath, string? configDirectory)
+    {
+        if (string.IsNullOrEmpty(sinkPath) || Path.IsPathRooted(sinkPath))
+        {
+            return sinkPath ?? string.Empty;
+        }
+
+        string directory = configDirectory ?? ServiceSettings.GetPlatformConfigDirectory();
+        try
+        {
+            return Path.GetFullPath(Path.Combine(directory, sinkPath));
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            // An unusable path keeps its raw form; writes fail best-effort
+            // in Append instead of taking the host down at construction.
+            return sinkPath;
+        }
     }
 
     internal EvidenceLog(bool enabled, string sinkPath, Func<string, Stream> openSink)

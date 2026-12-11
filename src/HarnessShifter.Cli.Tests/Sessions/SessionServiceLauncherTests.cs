@@ -18,15 +18,22 @@ public class SessionServiceLauncherTests
                 started = configuration;
                 return 4321;
             },
-            healthProbe: (_, _) => Task.FromResult(false));
+            healthProbe: (_, _) => Task.FromResult(false),
+            startupTimeout: TimeSpan.FromMilliseconds(200),
+            startupPollInterval: TimeSpan.FromMilliseconds(10));
 
         try
         {
-            await launcher.EnsureRunningAsync().ConfigureAwait(true);
+            bool running = await launcher.EnsureRunningAsync().ConfigureAwait(true);
 
+            // The fake service never answers, so the start is reported as
+            // not running (without throwing) after the startup timeout.
+            await Assert.That(running).IsFalse();
             await Assert.That(started).IsNotNull();
             await Assert.That(started!.TargetFilePath).IsEqualTo("hshifter-sessionid-manager");
             await Assert.That(started.OutputRedirection).IsFalse();
+            await Assert.That(started.ArgumentList).Contains("--urls");
+            await Assert.That(started.ArgumentList).Contains("http://127.0.0.1:8420");
         }
         finally
         {
@@ -78,14 +85,37 @@ public class SessionServiceLauncherTests
 
         try
         {
-            await launcher.EnsureRunningAsync().ConfigureAwait(true);
-            await launcher.EnsureRunningAsync().ConfigureAwait(true);
+            bool first = await launcher.EnsureRunningAsync().ConfigureAwait(true);
+            bool second = await launcher.EnsureRunningAsync().ConfigureAwait(true);
 
+            await Assert.That(first).IsTrue();
+            await Assert.That(second).IsTrue();
             await Assert.That(starts).IsEqualTo(1);
             await Assert.That(typeof(SessionServiceLauncher)
                 .GetMethods(BindingFlags.Public | BindingFlags.Instance)
                 .Any(method => method.Name.Contains("Stop", StringComparison.Ordinal)
                     || method.Name.Contains("Kill", StringComparison.Ordinal))).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Test]
+    public async Task EnsureRunningAsync_reports_false_instead_of_throwing_when_the_executable_is_missing()
+    {
+        string directory = Directory.CreateTempSubdirectory("hshifter-session-launcher-").FullName;
+        SessionServiceLauncher launcher = new(
+            directory,
+            processStarter: _ => throw new System.ComponentModel.Win32Exception("No such file or directory"),
+            healthProbe: (_, _) => Task.FromResult(false));
+
+        try
+        {
+            bool running = await launcher.EnsureRunningAsync().ConfigureAwait(true);
+
+            await Assert.That(running).IsFalse();
         }
         finally
         {

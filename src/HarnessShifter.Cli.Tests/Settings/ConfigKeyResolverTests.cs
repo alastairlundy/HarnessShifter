@@ -292,6 +292,27 @@ public class ConfigKeyResolverTests
     }
 
     [Test]
+    public async Task Set_session_header_rejects_non_token_characters_and_accepts_token_punctuation()
+    {
+        LauncherSettings settings = SettingsWith();
+
+        ConfigKeyResult slash = ConfigKeyResolver.Set(
+            settings, "providers.default.sessionHeader", "X/Session");
+        await Assert.That(slash.IsSuccess).IsFalse();
+        await Assert.That(slash.Failure).IsEqualTo(ConfigKeyFailure.InvalidValue);
+
+        ConfigKeyResult unicode = ConfigKeyResolver.Set(
+            settings, "providers.default.sessionHeader", "X-Séssion");
+        await Assert.That(unicode.IsSuccess).IsFalse();
+
+        ConfigKeyResult token = ConfigKeyResolver.Set(
+            settings, "providers.default.sessionHeader", "X-Custom_1|v2");
+        await Assert.That(token.IsSuccess).IsTrue();
+        await Assert.That(ConfigKeyResolver.Get(settings, "providers.default.sessionHeader").Value)
+            .IsEqualTo("X-Custom_1|v2");
+    }
+
+    [Test]
     public async Task Set_invalid_endpoint_is_an_invalid_value()
     {
         LauncherSettings settings = SettingsWith();

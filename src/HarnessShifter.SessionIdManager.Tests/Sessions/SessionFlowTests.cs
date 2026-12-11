@@ -379,6 +379,54 @@ public class SessionFlowTests
         await Assert.That(hashTree.List().Count).IsEqualTo(2);
     }
 
+    [Test]
+    public async Task Divergence_prefix_matching_is_segment_wise_not_string_prefix()
+    {
+        // With variable-length hashes, "ab" string-starts-with "a" but is not
+        // the same first message. The more recent unrelated session must not
+        // win the divergence match over the session that truly shares the
+        // incoming prefix ["a", ...].
+        PrefixTree tree = new();
+        SessionFlow flow = new(tree, new ServiceSettings());
+
+        SessionDecision legit = flow.Decide(
+            ["a", "b", "c"], RequestKind.Conversation, Declared, Start, systemPromptHash: "sys");
+        SessionDecision unrelated = flow.Decide(
+            ["ab", "x"], RequestKind.Conversation, Declared, Start.AddMinutes(1), systemPromptHash: "sys");
+        SessionDecision diverged = flow.Decide(
+            ["a", "z", "z2"], RequestKind.Conversation, Declared, Start.AddMinutes(2), systemPromptHash: "sys");
+
+        await Assert.That(unrelated.SessionId).IsNotEqualTo(legit.SessionId);
+        await Assert.That(diverged.SessionId).IsEqualTo(legit.SessionId);
+        await Assert.That(diverged.Forked).IsFalse();
+    }
+
+    [Test]
+    public async Task Evicted_sessions_are_pruned_from_retained_state()
+    {
+        PrefixTree tree = new(nodeCap: 3);
+        SessionFlow flow = new(tree, new ServiceSettings());
+        SessionDecision first = flow.Decide(
+            ["s0", "u0"], RequestKind.Conversation, Declared, Start);
+
+        for (int index = 1; index < 5; index++)
+        {
+            flow.Decide(
+                [$"s{index}", $"u{index}"],
+                RequestKind.Conversation,
+                Declared,
+                Start.AddMinutes(index));
+        }
+
+        await Assert.That(tree.List().Count).IsEqualTo(1);
+        await Assert.That(flow.TryGetMetadata(first.SessionId, out _)).IsFalse();
+
+        var field = typeof(SessionFlow).GetField(
+            "_sessions", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var retained = (System.Collections.IList)field!.GetValue(flow)!;
+        await Assert.That(retained.Count).IsEqualTo(1);
+    }
+
     private static JsonElement Request(params (string Role, string Content)[] messages)
     {
         string json = JsonSerializer.Serialize(new

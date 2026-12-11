@@ -243,13 +243,12 @@ public static class ConfigKeyResolver
                         with { Message = $"{key} unset; no session header is sent." };
                 }
 
-                if (value.Any(character =>
-                    char.IsWhiteSpace(character) || char.IsControl(character) || character == ':'))
+                if (!Sessions.SessionHeaderValidator.IsValid(value))
                 {
                     return Fail(
                         ConfigKeyFailure.InvalidValue,
-                        $"Invalid session header '{value}': use a header name without whitespace, " +
-                        "control characters, or a colon.");
+                        $"Invalid session header '{value}': use an HTTP header name made of letters, " +
+                        "digits, and !#$%&'*+-.^_`|~ characters.");
                 }
 
                 return ApplyField(settings, entry, key, entry with { SessionHeader = value });
