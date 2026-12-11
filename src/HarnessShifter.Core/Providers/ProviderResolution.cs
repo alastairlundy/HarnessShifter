@@ -51,6 +51,11 @@ public static class ProviderResolution
         => Resolve(settings, providerName, endpoint: null, protocol: null, model: null,
             applyUnlistedModelGuard: false);
 
+    /// <summary>
+    /// The flag pair is validated and parsed first, then the saved entry is
+    /// selected, then the session overrides are layered: every step keeps the
+    /// decision order (and failure messages) of the single-pass resolution.
+    /// </summary>
     public static ProviderResolutionResult Resolve(
         LauncherSettings settings,
         string? providerName,
@@ -59,7 +64,75 @@ public static class ProviderResolution
         string? model,
         bool applyUnlistedModelGuard)
     {
-        // Raw-URL rule: --endpoint and --protocol travel together.
+        ProviderResolutionResult? failure = ValidateFlags(
+            endpoint, protocol, out Uri? endpointUri, out ProtocolKind? protocolKind);
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        failure = SelectEntry(settings, providerName, out Provider? entry);
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        // Nothing stored to layer onto: a complete raw URL still launches as
+        // the keyless ad-hoc case; otherwise there is no provider at all.
+        if (entry is null)
+        {
+            return endpointUri is not null && protocolKind is not null
+                ? new ProviderResolutionResult.Resolved(
+                    new LaunchResolution.AdHocCase(endpointUri, protocolKind.Value, model))
+                : new ProviderResolutionResult.EmptySettings();
+        }
+
+        // Precedence: the effective model is --model else the stored default;
+        // absent a flag pair the effective model's listed entry layers both of
+        // its overrides - endpoint and protocol - over the provider defaults,
+        // through the same single lookup. The flag pair wins wholesale for the
+        // session and exempts the launch from the unlisted-model guard, so a
+        // stored per-model endpoint is silently ignored when it is passed.
+        string? effectiveModel = model ?? entry.DefaultModel;
+        SessionOverrides overrides = ResolveOverrides(
+            entry, effectiveModel, endpointUri, protocolKind, applyUnlistedModelGuard);
+        if (overrides.Failure is not null)
+        {
+            return overrides.Failure;
+        }
+
+        // The whole Provider travels with the case, layered for this session:
+        // endpoint and default protocol carry the effective values, so
+        // pre-planner consumers reading Provider.DefaultProtocol see the
+        // protocol that will actually be emitted.
+        Provider sessionProvider = entry with
+        {
+            BaseUri = overrides.BaseUri,
+            DefaultProtocol = overrides.Protocol,
+            DefaultModel = effectiveModel,
+        };
+
+        return new ProviderResolutionResult.Resolved(
+            new LaunchResolution.ProviderCase(sessionProvider, effectiveModel, overrides.Protocol));
+    }
+
+    private sealed record SessionOverrides(
+        Uri BaseUri, ProtocolKind Protocol, ProviderResolutionResult? Failure);
+
+    /// <summary>
+    /// Raw-URL rule: --endpoint and --protocol travel together. A complete
+    /// pair is parsed before selection so a bad URL or protocol refuses ahead
+    /// of any unknown-provider check.
+    /// </summary>
+    private static ProviderResolutionResult? ValidateFlags(
+        string? endpoint,
+        string? protocol,
+        out Uri? parsedEndpoint,
+        out ProtocolKind? parsedProtocol)
+    {
+        parsedEndpoint = null;
+        parsedProtocol = null;
+
         if (endpoint is not null && protocol is null)
         {
             return Fail(
@@ -74,33 +147,44 @@ public static class ProviderResolution
                 "--protocol requires --endpoint to be specified");
         }
 
-        Uri? parsedEndpoint = null;
-        ProtocolKind? parsedProtocol = null;
-
-        if (endpoint is not null && protocol is not null)
+        if (endpoint is null || protocol is null)
         {
-            if (!Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri))
-            {
-                return Fail(
-                    ProviderResolutionFailure.InvalidEndpoint,
-                    $"Invalid endpoint '{endpoint}': must be an absolute URL.");
-            }
-
-            ProtocolKind? kind = TryParseProtocol(protocol);
-            if (kind is null)
-            {
-                return Fail(
-                    ProviderResolutionFailure.InvalidProtocol,
-                    $"Invalid protocol '{protocol}'. Must be one of: {string.Join(", ", ProtocolNames)}");
-            }
-
-            parsedEndpoint = uri;
-            parsedProtocol = kind;
+            return null;
         }
 
-        // Select the entry: --provider resolves against the saved list; without
-        // it the DefaultProvider pointer is the only source of truth.
-        Provider? entry;
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri))
+        {
+            return Fail(
+                ProviderResolutionFailure.InvalidEndpoint,
+                $"Invalid endpoint '{endpoint}': must be an absolute URL.");
+        }
+
+        ProtocolKind? kind = TryParseProtocol(protocol);
+        if (kind is null)
+        {
+            return Fail(
+                ProviderResolutionFailure.InvalidProtocol,
+                $"Invalid protocol '{protocol}'. Must be one of: {string.Join(", ", ProtocolNames)}");
+        }
+
+        parsedEndpoint = uri;
+        parsedProtocol = kind;
+        return null;
+    }
+
+    /// <summary>
+    /// --provider resolves against the saved list; without it the
+    /// DefaultProvider pointer is the only source of truth, and a saved list
+    /// with no pointer is a strict usage failure rather than a first-entry
+    /// fallback.
+    /// </summary>
+    private static ProviderResolutionResult? SelectEntry(
+        LauncherSettings settings,
+        string? providerName,
+        out Provider? entry)
+    {
+        entry = null;
+
         if (providerName is not null)
         {
             Result<Provider> named = FindByName(settings, providerName);
@@ -112,8 +196,10 @@ public static class ProviderResolution
             }
 
             entry = named.Value;
+            return null;
         }
-        else if (!string.IsNullOrEmpty(settings.DefaultProvider))
+
+        if (!string.IsNullOrEmpty(settings.DefaultProvider))
         {
             Result<Provider> defaultEntry = FindByName(settings, settings.DefaultProvider);
             if (!defaultEntry.Success)
@@ -124,81 +210,53 @@ public static class ProviderResolution
             }
 
             entry = defaultEntry.Value;
+            return null;
         }
-        else if (settings.Providers.Count > 0)
-        {
-            return Fail(
+
+        return settings.Providers.Count > 0
+            ? Fail(
                 ProviderResolutionFailure.AbsentDefaultProvider,
                 "no default provider is set while saved provider entries exist. " +
-                $"Run '{ExecutableName.Value} config set defaultProvider <name>' to choose a default provider.");
-        }
-        else
+                $"Run '{ExecutableName.Value} config set defaultProvider <name>' to choose a default provider.")
+            : null;
+    }
+
+    /// <summary>
+    /// A complete flag pair wins wholesale; otherwise the effective model's
+    /// listed entry (when the guard applies) layers its endpoint and protocol
+    /// overrides over the provider defaults through one lookup.
+    /// </summary>
+    private static SessionOverrides ResolveOverrides(
+        Provider entry,
+        string? effectiveModel,
+        Uri? endpointUri,
+        ProtocolKind? protocolKind,
+        bool applyUnlistedModelGuard)
+    {
+        if (endpointUri is not null && protocolKind is not null)
         {
-            entry = null;
+            return new SessionOverrides(endpointUri, protocolKind.Value, null);
         }
 
-        if (entry is null)
+        Uri baseUri = entry.BaseUri;
+        ProtocolKind protocol = entry.DefaultProtocol;
+
+        if (applyUnlistedModelGuard && effectiveModel is not null && entry.Models.Count > 0)
         {
-            // Nothing stored to layer onto: a complete raw URL still launches
-            // as the keyless ad-hoc case; otherwise there is no provider at all.
-            if (parsedEndpoint is not null && parsedProtocol is not null)
+            ModelEntry? listed = FindListedModel(entry, effectiveModel);
+            if (listed is null)
             {
-                return new ProviderResolutionResult.Resolved(
-                    new LaunchResolution.AdHocCase(parsedEndpoint, parsedProtocol.Value, model));
+                return new SessionOverrides(
+                    baseUri,
+                    protocol,
+                    Fail(ProviderResolutionFailure.UnlistedModel, UnlistedModelMessage(entry, effectiveModel)));
             }
 
-            return new ProviderResolutionResult.EmptySettings();
+            protocol = listed.Protocol ?? entry.DefaultProtocol;
+            baseUri = listed.Endpoint ?? entry.BaseUri;
         }
 
-        // Precedence: the effective model is --model else the stored default;
-        // absent a flag pair the effective model's listed entry layers both of
-        // its overrides - endpoint and protocol - over the provider defaults,
-        // through the same single lookup. The flag pair wins wholesale for the
-        // session and exempts the launch from the unlisted-model guard, so a
-        // stored per-model endpoint is silently ignored when it is passed.
-        string? effectiveModel = model ?? entry.DefaultModel;
-        Uri sessionBaseUri;
-        ProtocolKind sessionProtocol;
-
-        if (parsedEndpoint is not null && parsedProtocol is not null)
-        {
-            sessionBaseUri = parsedEndpoint;
-            sessionProtocol = parsedProtocol.Value;
-        }
-        else
-        {
-            sessionBaseUri = entry.BaseUri;
-            sessionProtocol = entry.DefaultProtocol;
-
-            if (applyUnlistedModelGuard && effectiveModel is not null && entry.Models.Count > 0)
-            {
-                ModelEntry? listed = FindListedModel(entry, effectiveModel);
-
-                if (listed is null)
-                {
-                    return Fail(
-                        ProviderResolutionFailure.UnlistedModel,
-                        UnlistedModelMessage(entry, effectiveModel));
-                }
-
-                sessionProtocol = listed.Protocol ?? entry.DefaultProtocol;
-                sessionBaseUri = listed.Endpoint ?? entry.BaseUri;
-            }
-        }
-
-        // The whole Provider travels with the case, layered for this session:
-        // endpoint and default protocol carry the effective values, so
-        // pre-planner consumers reading Provider.DefaultProtocol see the
-        // protocol that will actually be emitted.
-        Provider sessionProvider = entry with
-        {
-            BaseUri = sessionBaseUri,
-            DefaultProtocol = sessionProtocol,
-            DefaultModel = effectiveModel,
-        };
-
-        return new ProviderResolutionResult.Resolved(
-            new LaunchResolution.ProviderCase(sessionProvider, effectiveModel, sessionProtocol));
+        return new SessionOverrides(baseUri, protocol, null);
     }
 
     public static bool IsValidProtocol(string? value) =>
