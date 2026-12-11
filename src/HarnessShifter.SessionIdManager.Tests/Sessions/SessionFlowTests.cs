@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Reflection;
 using System.Text.Json;
 using HarnessShifter.SessionIdManager.Core.Sessions;
 
@@ -421,9 +423,9 @@ public class SessionFlowTests
         await Assert.That(tree.List().Count).IsEqualTo(1);
         await Assert.That(flow.TryGetMetadata(first.SessionId, out _)).IsFalse();
 
-        var field = typeof(SessionFlow).GetField(
-            "_sessions", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var retained = (System.Collections.IList)field!.GetValue(flow)!;
+        FieldInfo? field = typeof(SessionFlow).GetField(
+            "_sessions", BindingFlags.NonPublic | BindingFlags.Instance);
+        IList retained = (IList)field!.GetValue(flow)!;
         await Assert.That(retained.Count).IsEqualTo(1);
     }
 
