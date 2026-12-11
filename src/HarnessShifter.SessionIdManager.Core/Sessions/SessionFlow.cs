@@ -116,7 +116,7 @@ public sealed class SessionFlow
         int messageCount = 0;
         foreach (ChainRecord chain in state.Chains)
         {
-            if (_tree.FindChain(chain.Hashes) is not null)
+            if (_tree.FindChain(chain.Hashes, sessionId) is not null)
             {
                 messageCount += chain.Hashes.Length;
             }
@@ -479,16 +479,17 @@ public sealed class SessionFlow
 
         public void AddChain(string[] hashes) => Chains.Add(new ChainRecord(hashes));
 
-        // Drops every chain the tree no longer owns (evicted root children,
-        // deletions) and reports whether any live chain remains. Segment-wise
-        // hash comparison only: joining hashes into one string key would let
-        // a hash that is a string-prefix of another (or contains the
-        // separator) forge a prefix/exact match.
+        // Drops every chain this session no longer owns in the tree (evicted
+        // root children, deletions) and reports whether any live chain
+        // remains. Another session's chain over the same hashes does not keep
+        // this one alive. Segment-wise hash comparison only: joining hashes
+        // into one string key would let a hash that is a string-prefix of
+        // another (or contains the separator) forge a prefix/exact match.
         public bool PruneDeadChains(PrefixTree tree)
         {
             for (int index = Chains.Count - 1; index >= 0; index--)
             {
-                if (tree.FindChain(Chains[index].Hashes) is null)
+                if (tree.FindChain(Chains[index].Hashes, SessionId) is null)
                 {
                     Chains.RemoveAt(index);
                 }
@@ -507,7 +508,7 @@ public sealed class SessionFlow
                     continue;
                 }
 
-                if (tree.FindChain(chain.Hashes) is not null)
+                if (tree.FindChain(chain.Hashes, SessionId) is not null)
                 {
                     return true;
                 }
@@ -530,7 +531,7 @@ public sealed class SessionFlow
                     continue;
                 }
 
-                if (tree.FindChain(chain.Hashes) is not null)
+                if (tree.FindChain(chain.Hashes, SessionId) is not null)
                 {
                     found = true;
                 }

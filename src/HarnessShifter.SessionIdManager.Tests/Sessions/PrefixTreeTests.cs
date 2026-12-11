@@ -98,6 +98,27 @@ public class PrefixTreeTests
     }
 
     [Test]
+    public async Task Session_scoped_chain_lookup_requires_ownership_of_the_full_history()
+    {
+        PrefixTree tree = new();
+        tree.Register(["a", "b"], "ses_1");
+        tree.Register(["a", "b"], "ses_2");
+        tree.Register(["a", "b", "c"], "ses_1");
+
+        // ses_2 owns the chain ending at the shared terminal even though
+        // ses_1 created its node; ses_2 does not own ses_1's longer chain.
+        await Assert.That(tree.FindChain(["a", "b"], "ses_2")).IsNotNull();
+        await Assert.That(tree.FindChain(["a", "b"], "ses_1")).IsNotNull();
+        await Assert.That(tree.FindChain(["a", "b"], "ses_2")!.OwningSessionId).IsEqualTo("ses_1");
+        await Assert.That(tree.FindChain(["a", "b", "c"], "ses_2")).IsNull();
+
+        tree.Delete("ses_1");
+
+        await Assert.That(tree.FindChain(["a", "b"], "ses_1")).IsNull();
+        await Assert.That(tree.FindChain(["a", "b"], "ses_2")).IsNotNull();
+    }
+
+    [Test]
     public async Task Longest_prefix_walk_reports_how_many_hashes_matched()
     {
         PrefixTree tree = new();

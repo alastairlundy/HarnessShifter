@@ -404,6 +404,62 @@ public class SessionFlowTests
     }
 
     [Test]
+    public async Task Removed_session_is_not_kept_alive_by_another_sessions_identical_chain()
+    {
+        // The second session owns a chain ending at the same terminal as the
+        // first, so the terminal's OwningSessionId still names the first.
+        // Removing the first from the tree must not let the second's chain
+        // keep the first's retained state matching or continuing.
+        PrefixTree tree = new();
+        SessionFlow flow = new(tree, new ServiceSettings());
+        SessionDecision first = flow.Decide(
+            ["a", "b"], RequestKind.Conversation, Declared, Start);
+        SessionDecision second = flow.Decide(
+            ["a", "b"], RequestKind.Conversation, new SessionContext("kilo", "main"), Start.AddMinutes(1));
+        await Assert.That(second.SessionId).IsNotEqualTo(first.SessionId);
+
+        tree.Delete(first.SessionId);
+
+        SessionDecision repeatedSecond = flow.Decide(
+            ["a", "b"], RequestKind.Conversation, new SessionContext("kilo", "main"), Start.AddMinutes(2));
+        await Assert.That(repeatedSecond.SessionId).IsEqualTo(second.SessionId);
+        await Assert.That(repeatedSecond.Forked).IsFalse();
+
+        SessionDecision repeatedFirst = flow.Decide(
+            ["a", "b"], RequestKind.Conversation, Declared, Start.AddMinutes(3));
+        await Assert.That(repeatedFirst.SessionId).IsNotEqualTo(first.SessionId);
+        await Assert.That(repeatedFirst.SessionId).IsNotEqualTo(second.SessionId);
+        await Assert.That(repeatedFirst.Forked).IsTrue();
+        await Assert.That(flow.TryGetMetadata(first.SessionId, out _)).IsFalse();
+
+        FieldInfo? field = typeof(SessionFlow).GetField(
+            "_sessions", BindingFlags.NonPublic | BindingFlags.Instance);
+        IList retained = (IList)field!.GetValue(flow)!;
+        await Assert.That(retained.Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Removed_session_does_not_continue_a_divergence_on_another_sessions_chain()
+    {
+        PrefixTree tree = new();
+        SessionFlow flow = new(tree, new ServiceSettings());
+        SessionDecision first = flow.Decide(
+            ["a", "b", "c"], RequestKind.Conversation, Declared, Start, systemPromptHash: "sys");
+        SessionDecision second = flow.Decide(
+            ["a", "b", "c"], RequestKind.Conversation, new SessionContext("kilo", "main"), Start.AddMinutes(1), systemPromptHash: "sys");
+        await Assert.That(second.SessionId).IsNotEqualTo(first.SessionId);
+
+        tree.Delete(first.SessionId);
+
+        SessionDecision diverged = flow.Decide(
+            ["a", "z"], RequestKind.Conversation, Declared, Start.AddMinutes(2), systemPromptHash: "sys");
+
+        await Assert.That(diverged.SessionId).IsNotEqualTo(first.SessionId);
+        await Assert.That(diverged.SessionId).IsNotEqualTo(second.SessionId);
+        await Assert.That(diverged.Forked).IsTrue();
+    }
+
+    [Test]
     public async Task Evicted_sessions_are_pruned_from_retained_state()
     {
         PrefixTree tree = new(nodeCap: 3);

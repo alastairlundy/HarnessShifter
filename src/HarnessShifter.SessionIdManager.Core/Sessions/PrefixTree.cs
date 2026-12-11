@@ -133,6 +133,48 @@ public sealed class PrefixTree
     }
 
     /// <summary>
+    /// Returns the last node when <paramref name="sessionId"/> owns a registered
+    /// chain whose full history equals <paramref name="messageHashes"/>, or null
+    /// otherwise. Several sessions may own chains ending at the same node, so
+    /// the terminal's <see cref="PrefixTreeNode.OwningSessionId"/> (the first
+    /// registrant) cannot answer this; the session's own chains are checked.
+    /// </summary>
+    public PrefixTreeNode? FindChain(IReadOnlyList<string> messageHashes, string sessionId)
+    {
+        ArgumentNullException.ThrowIfNull(messageHashes);
+        ArgumentException.ThrowIfNullOrEmpty(sessionId);
+        if (!_chainsBySession.TryGetValue(sessionId, out List<Chain>? chains))
+        {
+            return null;
+        }
+
+        foreach (Chain chain in chains)
+        {
+            if (chain.Nodes.Count != messageHashes.Count)
+            {
+                continue;
+            }
+
+            bool matches = true;
+            for (int index = 0; index < chain.Nodes.Count; index++)
+            {
+                if (!string.Equals(chain.Nodes[index].MessageHash, messageHashes[index], StringComparison.Ordinal))
+                {
+                    matches = false;
+                    break;
+                }
+            }
+
+            if (matches)
+            {
+                return chain.Terminal;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Removes every chain owned by <paramref name="sessionId"/> and returns
     /// true when at least one chain was removed. Nodes still used by another
     /// chain stay in the tree.
