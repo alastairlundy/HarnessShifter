@@ -152,6 +152,7 @@ public class ServiceSettingsTests
                 "/decide/{id:unknown}", "/decide/{id:int(1)}", "/decide/{name:minlength()}",
                 "/decide/{name:minlength(-1)}", "/decide/{name:minlength(abc)}",
                 "/decide/{age:range(120,18)}", "/decide/{name:length(16,8)}",
+                "/decide/{name:length(0,3000000000)}", "/decide/{name:length(-1,5)}",
                 "/decide/{age:min(abc)}", "/decide/{name:regex(}",
             })
             {
@@ -182,7 +183,8 @@ public class ServiceSettingsTests
                 "/decide/{name:minlength(4)}", "/decide/{name:maxlength(8)}",
                 "/decide/{name:length(12)}", "/decide/{name:length(8,16)}",
                 "/decide/{age:min(18)}", "/decide/{age:max(120)}", "/decide/{age:range(18,120)}",
-                "/decide/{age:range(-5,120)}", "/decide/{id:int:range(1,10)}",
+                "/decide/{age:range(-5,120)}", "/decide/{age:range(0,3000000000)}",
+                "/decide/{name:length(0,2147483647)}", "/decide/{id:int:range(1,10)}",
             })
             {
                 File.WriteAllText(path, $$"""{"endpointPath":"{{template}}"}""");

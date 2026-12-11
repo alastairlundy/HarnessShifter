@@ -149,9 +149,16 @@ public sealed class SessionServiceLauncher
             // The Arguments string goes to cmd.exe unquoted as one tail. An
             // ArgumentList entry would be quoted as a single argument, and
             // cmd.exe /c would then treat the whole tail as a program name.
+            // The outer quote pair around the whole command is required when
+            // the executable path contains parentheses (for example under
+            // "Program Files (x86)"): cmd.exe strips the first and last
+            // quotes of this tail, leaving the inner quoted executable
+            // intact, while an unquoted tail would be split at the
+            // parentheses. Ordinary paths keep working because the stripped
+            // pair held only the outer quotes.
             return new ProcessConfiguration(
                 "cmd.exe",
-                $"/c \"{executable}\" --urls {url} >NUL 2>&1 <NUL",
+                $"/c \"\"{executable}\" --urls {url} >NUL 2>&1 <NUL\"",
                 outputRedirection: false);
         }
 

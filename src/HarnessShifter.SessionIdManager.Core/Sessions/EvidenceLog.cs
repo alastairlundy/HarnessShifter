@@ -56,11 +56,15 @@ public sealed class EvidenceLog
         ArgumentNullException.ThrowIfNull(settings);
         _enabled = settings.LoggingEnabled;
         _sinkPath = ResolveSinkPath(settings.LogSinkPath, configDirectory);
+        // Buffer size 1 so a write reaches the file without waiting for a
+        // flush at disposal: a dispose-time flush failure then cannot leave
+        // a partial record behind after the rollback below has run.
         _openSink = static path => new FileStream(
             path,
             FileMode.Append,
             FileAccess.Write,
-            FileShare.ReadWrite);
+            FileShare.ReadWrite,
+            bufferSize: 1);
     }
 
     private static string ResolveSinkPath(string sinkPath, string? configDirectory)
@@ -169,41 +173,80 @@ public sealed class EvidenceLog
                     writeEntry(writer);
                 }
 
-                // The entry and its newline go out in one write. A failed
-                // write can still leave a partial fragment in a seekable
-                // sink, so truncate it back: the next entry must start on
-                // its own line instead of merging with the fragment.
+                // The entry and its newline go out in one write.
                 Span<byte> newline = buffer.GetSpan(1);
                 newline[0] = (byte)'\n';
                 buffer.Advance(1);
 
-                using Stream sink = _openSink(_sinkPath);
-                long originalLength = sink.CanSeek ? sink.Length : -1;
-                try
-                {
-                    sink.Write(buffer.WrittenSpan);
-                }
-                catch
-                {
-                    if (originalLength >= 0)
-                    {
-                        try
-                        {
-                            sink.SetLength(originalLength);
-                        }
-                        catch (Exception)
-                        {
-                            // The outer catch drops this entry either way.
-                        }
-                    }
-
-                    throw;
-                }
+                WriteEntryToSink(buffer.WrittenSpan);
             }
             catch (Exception)
             {
                 // A sink failure drops this entry only. No decision depends on the write.
             }
+        }
+    }
+
+    // Write, flush, and disposal sit in one try: for a buffered sink the
+    // bytes may only reach the file at flush or dispose time, so a failure
+    // at any step truncates a partial fragment back to the original length
+    // before the caller drops the entry. A disposed stream cannot be
+    // truncated through; the explicit flush means a real FileStream has no
+    // buffered bytes left for disposal to strand.
+    private void WriteEntryToSink(ReadOnlySpan<byte> entry)
+    {
+        Stream sink = _openSink(_sinkPath);
+        long originalLength;
+        try
+        {
+            originalLength = sink.CanSeek ? sink.Length : -1;
+        }
+        catch (Exception)
+        {
+            DisposeQuietly(sink);
+            throw;
+        }
+
+        bool disposeAttempted = false;
+        try
+        {
+            sink.Write(entry);
+            sink.Flush();
+            disposeAttempted = true;
+            sink.Dispose();
+        }
+        catch
+        {
+            if (originalLength >= 0)
+            {
+                try
+                {
+                    sink.SetLength(originalLength);
+                }
+                catch (Exception)
+                {
+                    // The outer catch in Append drops this entry either way.
+                }
+            }
+
+            if (!disposeAttempted)
+            {
+                DisposeQuietly(sink);
+            }
+
+            throw;
+        }
+    }
+
+    private static void DisposeQuietly(Stream sink)
+    {
+        try
+        {
+            sink.Dispose();
+        }
+        catch (Exception)
+        {
+            // The caller drops this entry either way.
         }
     }
 

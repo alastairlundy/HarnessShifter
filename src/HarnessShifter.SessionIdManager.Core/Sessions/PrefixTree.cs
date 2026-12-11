@@ -150,35 +150,77 @@ public sealed class PrefixTree
     {
         ArgumentNullException.ThrowIfNull(messageHashes);
         ArgumentException.ThrowIfNullOrEmpty(sessionId);
-        if (!_chainsBySession.TryGetValue(sessionId, out List<Chain>? chains))
+
+        // Walk the hash path once to its terminal. In a trie the node reached
+        // by a given hash sequence is unique, so any chain ending there has
+        // exactly these hashes; ownership is then a reference check against
+        // the session's chains instead of a full hash comparison per chain.
+        PrefixTreeNode? terminal = null;
+        Dictionary<string, PrefixTreeNode> children = RootChildren;
+        int matchedCount = 0;
+        foreach (string hash in messageHashes)
+        {
+            if (hash is null || !children.TryGetValue(hash, out PrefixTreeNode? child))
+            {
+                break;
+            }
+
+            terminal = child;
+            matchedCount++;
+            children = child.ChildNodes;
+        }
+
+        if (matchedCount != messageHashes.Count
+            || terminal is not { TerminalCount: > 0 }
+            || !_chainsBySession.TryGetValue(sessionId, out List<Chain>? chains))
         {
             return null;
         }
 
         foreach (Chain chain in chains)
         {
-            if (chain.Nodes.Count != messageHashes.Count)
+            if (ReferenceEquals(chain.Terminal, terminal))
             {
-                continue;
-            }
-
-            bool matches = true;
-            for (int index = 0; index < chain.Nodes.Count; index++)
-            {
-                if (!string.Equals(chain.Nodes[index].MessageHash, messageHashes[index], StringComparison.Ordinal))
-                {
-                    matches = false;
-                    break;
-                }
-            }
-
-            if (matches)
-            {
-                return chain.Terminal;
+                return terminal;
             }
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Removes one registered chain owned by <paramref name="sessionId"/> whose
+    /// full history equals <paramref name="messageHashes"/>. Nodes still used
+    /// by another chain stay in the tree. Returns true when a chain was removed.
+    /// </summary>
+    internal bool RemoveChain(IReadOnlyList<string> messageHashes, string sessionId)
+    {
+        ArgumentNullException.ThrowIfNull(messageHashes);
+        ArgumentException.ThrowIfNullOrEmpty(sessionId);
+        PrefixTreeNode? terminal = FindChain(messageHashes, sessionId);
+        if (terminal is null
+            || !_chainsBySession.TryGetValue(sessionId, out List<Chain>? chains))
+        {
+            return false;
+        }
+
+        Chain? match = null;
+        foreach (Chain chain in chains)
+        {
+            if (ReferenceEquals(chain.Terminal, terminal))
+            {
+                match = chain;
+                break;
+            }
+        }
+
+        if (match is null)
+        {
+            return false;
+        }
+
+        RemoveChain(match);
+        return true;
     }
 
     /// <summary>

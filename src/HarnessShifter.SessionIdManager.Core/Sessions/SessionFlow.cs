@@ -116,22 +116,20 @@ public sealed class SessionFlow
             return false;
         }
 
+        // Both fields derive from the same live retained chains (PruneDeadChains
+        // above dropped every chain the tree no longer owns), so the hash list
+        // and the message count cannot disagree about which chains remain.
         List<string> chainHashes = [];
-        foreach (PrefixTree.ChainEntry entry in _tree.List())
-        {
-            if (string.Equals(entry.SessionId, sessionId, StringComparison.Ordinal))
-            {
-                chainHashes.Add(entry.HistoryHash);
-            }
-        }
-
         int messageCount = 0;
         foreach (ChainRecord chain in state.Chains)
         {
-            if (_tree.FindChain(chain.Hashes, sessionId) is not null)
+            if (chain.Hashes.Length == 0)
             {
-                messageCount += chain.Hashes.Length;
+                continue;
             }
+
+            chainHashes.Add(chain.Hashes[^1]);
+            messageCount += chain.Hashes.Length;
         }
 
         metadata = new SessionMetadata(
@@ -249,12 +247,16 @@ public sealed class SessionFlow
             return new SessionDecision(exact.SessionId, RequestKind.Conversation, false);
         }
 
-        int eligibleMatchedCount = FindEligiblePrefixLength(hashes, declared, systemPromptHash, now);
-        SessionState? continued = FindDivergence(hashes, declared, systemPromptHash, now, eligibleMatchedCount);
+        int eligibleMatchedCount = FindEligiblePrefixLength(hashes, declared, systemPromptHash, startingUserHash, now);
+        SessionState? continued = FindDivergence(hashes, declared, systemPromptHash, startingUserHash, now, eligibleMatchedCount);
         if (continued is not null)
         {
-            continued.AddChain(hashes);
+            // Registration completes before the retained chain is committed:
+            // a rejected registration leaves every retained chain unchanged,
+            // and AddChain then prunes records the registration evicted
+            // before enforcing the retained-chain cap.
             _tree.Register(hashes, continued.SessionId, now);
+            continued.AddChain(hashes, systemPromptHash, startingUserHash, _tree);
             RecordDecision(continued, now);
 
             // Registration may have evicted other sessions' root children.
@@ -270,13 +272,15 @@ public sealed class SessionFlow
         _tree.FindLongestPrefix(hashes, out int matchedCount);
 
         SessionState created = new SessionState(freshId, declared, systemPromptHash, startingUserHash, now);
-        created.AddChain(hashes);
         _tree.Register(hashes, freshId, now);
+        created.AddChain(hashes, systemPromptHash, startingUserHash, _tree);
         _sessions.Add(created);
-        TrimRetainedSessions();
 
         // Registration may have evicted other sessions' root children.
-        PruneDeadSessions();
+        // TrimRetainedSessions prunes those dead records before enforcing
+        // the session cap, so a live session is only dropped when the live
+        // count still exceeds the cap.
+        TrimRetainedSessions();
 
         TreeEvent(matchedCount > 0 ? EvidenceLog.TreeEvent.Fork : EvidenceLog.TreeEvent.Mint, freshId, now);
         return new SessionDecision(freshId, RequestKind.Conversation, true);
@@ -291,6 +295,10 @@ public sealed class SessionFlow
     // the limit is passed.
     private void TrimRetainedSessions()
     {
+        // Drop records whose sessions the tree evicted first. The cap then
+        // applies to the live count only, and still applies when the latest
+        // registration added no nodes (same hashes under a new context).
+        PruneDeadSessions();
         while (_sessions.Count > MaxRetainedSessions)
         {
             SessionState oldest = _sessions[0];
@@ -319,10 +327,15 @@ public sealed class SessionFlow
         SessionState? best = null;
         foreach (SessionState state in _sessions)
         {
+            // System-prompt and starting-user checks run per chain inside
+            // HasExactChain: an accepted divergence registers a chain whose
+            // starting user (the edited message) differs from the first
+            // chain's, and replaying that divergence must still exact-match
+            // it without overwriting the first chain's identity. Checking
+            // only the session-level values would mint a fresh identifier
+            // on every such replay.
             if (!SameContext(state.Context, context)
-                || !SameHistoryValue(state.SystemPromptHash, systemPromptHash)
-                || !SameHistoryValue(state.StartingUserHash, startingUserHash)
-                || !state.HasExactChain(hashes, _tree))
+                || !state.HasExactChain(hashes, _tree, systemPromptHash, startingUserHash))
             {
                 continue;
             }
@@ -344,9 +357,17 @@ public sealed class SessionFlow
         string[] hashes,
         SessionContext context,
         string? systemPromptHash,
+        string? startingUserHash,
         DateTimeOffset now)
     {
+        // A chain whose starting user matches the incoming one is preferred:
+        // an accepted divergence registers such a chain, and a further
+        // divergence from it should measure its prefix against that chain,
+        // not only against the session's first chain. Chains whose starting
+        // user differs remain eligible as a fallback, because editing the
+        // first user message is itself a divergence.
         int matchedCount = 0;
+        int startingMatchedCount = 0;
         foreach (SessionState state in _sessions)
         {
             if (!IsDivergenceEligible(state, context, systemPromptHash, now))
@@ -354,14 +375,19 @@ public sealed class SessionFlow
                 continue;
             }
 
-            int longest = state.LongestLivePrefixLength(hashes, _tree);
+            int longest = state.LongestLivePrefixLength(hashes, _tree, startingUserHash, out int startingMatchedLongest);
             if (longest > matchedCount)
             {
                 matchedCount = longest;
             }
+
+            if (startingMatchedLongest > startingMatchedCount)
+            {
+                startingMatchedCount = startingMatchedLongest;
+            }
         }
 
-        return matchedCount;
+        return startingMatchedCount > 0 ? startingMatchedCount : matchedCount;
     }
 
     private bool IsDivergenceEligible(
@@ -377,6 +403,7 @@ public sealed class SessionFlow
         string[] hashes,
         SessionContext context,
         string? systemPromptHash,
+        string? startingUserHash,
         DateTimeOffset now,
         int matchedCount)
     {
@@ -387,21 +414,33 @@ public sealed class SessionFlow
 
         string[] prefix = hashes.Take(matchedCount).ToArray();
         SessionState? best = null;
+        SessionState? bestStartingMatched = null;
         foreach (SessionState state in _sessions)
         {
             if (!IsDivergenceEligible(state, context, systemPromptHash, now)
-                || !state.HasChainWithPrefix(prefix, _tree))
+                || !state.HasChainWithPrefix(prefix, _tree, startingUserHash, out bool startingMatches))
             {
                 continue;
             }
 
-            if (best is null || state.LastActivityUtc > best.LastActivityUtc)
+            // Prefer a session whose chain carrying this prefix also carries
+            // the incoming starting user (an accepted divergence registers
+            // such a chain); fall back to any prefix-carrying session so
+            // editing the starting user message still unwinds.
+            if (startingMatches)
+            {
+                if (bestStartingMatched is null || state.LastActivityUtc > bestStartingMatched.LastActivityUtc)
+                {
+                    bestStartingMatched = state;
+                }
+            }
+            else if (best is null || state.LastActivityUtc > best.LastActivityUtc)
             {
                 best = state;
             }
         }
 
-        return best;
+        return bestStartingMatched ?? best;
     }
 
     private void RecordDecision(SessionState state, DateTimeOffset now)
@@ -543,12 +582,22 @@ public sealed class SessionFlow
 
         internal List<ChainRecord> Chains { get; } = [];
 
-        public void AddChain(string[] hashes)
+        // Callers register the chain in the tree before calling this, so a
+        // rejected registration never reaches the retained list. Records the
+        // registration evicted are pruned first; only then is the cap
+        // enforced, and retiring the oldest record also removes its tree
+        // registration (shared nodes stay while another chain uses them),
+        // keeping the retained records and the tree's chains the same set.
+        public void AddChain(string[] hashes, string? systemPromptHash, string? startingUserHash, PrefixTree tree)
         {
-            Chains.Add(new ChainRecord(hashes));
+            ArgumentNullException.ThrowIfNull(tree);
+            Chains.Add(new ChainRecord(hashes, systemPromptHash, startingUserHash));
+            PruneDeadChains(tree);
             while (Chains.Count > MaxRetainedChainsPerSession)
             {
+                ChainRecord oldest = Chains[0];
                 Chains.RemoveAt(0);
+                tree.RemoveChain(oldest.Hashes, SessionId);
             }
         }
 
@@ -571,12 +620,18 @@ public sealed class SessionFlow
             return Chains.Count > 0;
         }
 
-        public bool HasExactChain(IReadOnlyList<string> hashes, PrefixTree tree)
+        public bool HasExactChain(
+            IReadOnlyList<string> hashes,
+            PrefixTree tree,
+            string? systemPromptHash,
+            string? startingUserHash)
         {
             for (int index = Chains.Count - 1; index >= 0; index--)
             {
                 ChainRecord chain = Chains[index];
-                if (!chain.Hashes.SequenceEqual(hashes, StringComparer.Ordinal))
+                if (!chain.Hashes.SequenceEqual(hashes, StringComparer.Ordinal)
+                    || !SameHistoryValue(chain.SystemPromptHash, systemPromptHash)
+                    || !SameHistoryValue(chain.StartingUserHash, startingUserHash))
                 {
                     continue;
                 }
@@ -592,9 +647,14 @@ public sealed class SessionFlow
             return false;
         }
 
-        public bool HasChainWithPrefix(IReadOnlyList<string> prefix, PrefixTree tree)
+        public bool HasChainWithPrefix(
+            IReadOnlyList<string> prefix,
+            PrefixTree tree,
+            string? startingUserHash,
+            out bool startingMatches)
         {
             bool found = false;
+            startingMatches = false;
             for (int index = Chains.Count - 1; index >= 0; index--)
             {
                 ChainRecord chain = Chains[index];
@@ -607,6 +667,10 @@ public sealed class SessionFlow
                 if (tree.FindChain(chain.Hashes, SessionId) is not null)
                 {
                     found = true;
+                    if (SameHistoryValue(chain.StartingUserHash, startingUserHash))
+                    {
+                        startingMatches = true;
+                    }
                 }
                 else
                 {
@@ -621,9 +685,14 @@ public sealed class SessionFlow
         // session's live chains share with the incoming hashes. It removes
         // a chain from Chains when the tree no longer owns that chain for
         // this session.
-        public int LongestLivePrefixLength(IReadOnlyList<string> hashes, PrefixTree tree)
+        public int LongestLivePrefixLength(
+            IReadOnlyList<string> hashes,
+            PrefixTree tree,
+            string? startingUserHash,
+            out int startingMatchedLongest)
         {
             int longest = 0;
+            startingMatchedLongest = 0;
             for (int index = Chains.Count - 1; index >= 0; index--)
             {
                 ChainRecord chain = Chains[index];
@@ -645,6 +714,12 @@ public sealed class SessionFlow
                 {
                     longest = matched;
                 }
+
+                if (matched > startingMatchedLongest
+                    && SameHistoryValue(chain.StartingUserHash, startingUserHash))
+                {
+                    startingMatchedLongest = matched;
+                }
             }
 
             return longest;
@@ -657,5 +732,5 @@ public sealed class SessionFlow
         int LimitValue,
         string HistoryHash);
 
-    private sealed record ChainRecord(string[] Hashes);
+    private sealed record ChainRecord(string[] Hashes, string? SystemPromptHash, string? StartingUserHash);
 }

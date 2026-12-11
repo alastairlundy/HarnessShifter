@@ -154,6 +154,14 @@ public static class CanonicalMessage
         return builder.ToString();
     }
 
+    // Every value the request parser accepts must canonicalize without
+    // throwing. JsonDocument.Parse accepts strings carrying unpaired
+    // surrogates, but GetString() on them throws InvalidOperationException,
+    // and the same failure can surface inside CanonicalizeJson for nested
+    // strings. Those paths previously escaped (only JsonException from
+    // parsing the string form was caught), so they fall back to raw:.
+    // Successful canonicalizations keep their existing values byte for byte,
+    // so no previously computed hash changes.
     private static string CanonicalizeArguments(JsonElement function)
     {
         if (!TryReadProperty(function, "arguments", out JsonElement arguments))
@@ -161,6 +169,21 @@ public static class CanonicalMessage
             return string.Empty;
         }
 
+        try
+        {
+            return CanonicalizeArgumentsValue(arguments);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+            or JsonException
+            or ObjectDisposedException
+            or ArgumentException)
+        {
+            return RawArgumentsFallback(arguments);
+        }
+    }
+
+    private static string CanonicalizeArgumentsValue(JsonElement arguments)
+    {
         if (arguments.ValueKind != JsonValueKind.String)
         {
             return "json:" + CanonicalizeJson(arguments);
@@ -183,6 +206,26 @@ public static class CanonicalMessage
             // verbatim so the decision never fails on it, and mark it raw so
             // it cannot collide with the canonical form of parsed arguments.
             return "raw:" + text;
+        }
+    }
+
+    // GetString() could not materialize this value (for example an unpaired
+    // surrogate), or canonicalization of a nested string failed the same
+    // way. The raw text keeps distinct values distinct under the raw:
+    // marker; if even that is unavailable (a disposed or undefined
+    // element), the bare marker is the only distinct-from-json: form left.
+    private static string RawArgumentsFallback(JsonElement arguments)
+    {
+        try
+        {
+            return "raw:" + arguments.GetRawText();
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+            or JsonException
+            or ObjectDisposedException
+            or ArgumentException)
+        {
+            return "raw:";
         }
     }
 

@@ -95,6 +95,10 @@ public partial class Program
         Uri.TryCreate(url, UriKind.Absolute, out Uri? parsed)
         && string.Equals(parsed.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
         && string.IsNullOrEmpty(parsed.UserInfo)
+        && string.IsNullOrEmpty(parsed.Query)
+        && string.IsNullOrEmpty(parsed.Fragment)
+        && url.IndexOf('?') < 0
+        && url.IndexOf('#') < 0
         && (string.Equals(parsed.Host, "localhost", StringComparison.OrdinalIgnoreCase)
             || (IPAddress.TryParse(parsed.Host.Trim('[', ']'), out IPAddress? address)
                 && IPAddress.IsLoopback(address)));

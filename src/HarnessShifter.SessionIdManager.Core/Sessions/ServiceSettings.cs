@@ -459,7 +459,7 @@ public sealed record ServiceSettings
         {
             return hasArguments
                 && (TryReadNonNegativeInt(arguments, out _)
-                    || TryReadOrderedPair(arguments, allowNegative: false));
+                    || TryReadOrderedIntPair(arguments));
         }
 
         if (name.Equals("min", StringComparison.OrdinalIgnoreCase)
@@ -516,6 +516,26 @@ public sealed record ServiceSettings
 
     private static bool TryReadNonNegativeInt(ReadOnlySpan<char> text, out int value) =>
         int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value) && value >= 0;
+
+    // The length constraint takes int bounds (like its single-value form);
+    // a pair outside int range would fail when the route matcher parses it.
+    // The range constraint below keeps its long parser.
+    private static bool TryReadOrderedIntPair(ReadOnlySpan<char> arguments)
+    {
+        int separator = arguments.IndexOf(',');
+        if (separator < 0 || arguments[(separator + 1)..].IndexOf(',') >= 0)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> first = arguments[..separator].Trim();
+        ReadOnlySpan<char> second = arguments[(separator + 1)..].Trim();
+        return int.TryParse(first, NumberStyles.Integer, CultureInfo.InvariantCulture, out int minimum)
+            && int.TryParse(second, NumberStyles.Integer, CultureInfo.InvariantCulture, out int maximum)
+            && minimum >= 0
+            && maximum >= 0
+            && minimum <= maximum;
+    }
 
     private static bool TryReadOrderedPair(ReadOnlySpan<char> arguments, bool allowNegative)
     {

@@ -249,6 +249,34 @@ public class EvidenceLogTests
     }
 
     [Test]
+    public async Task A_failed_flush_leaves_no_fragment_for_the_next_entry()
+    {
+        RecordingStream stream = new() { FailFirstFlush = true };
+        EvidenceLog log = new(true, "evidence.ndjson", _ => stream);
+
+        log.WriteDecision(Start, RequestKind.Conversation, "ses_bad", true, 3, 42, 16, "abc123");
+        log.WriteDecision(Start, RequestKind.Conversation, "ses_good", true, 3, 42, 16, "abc123");
+
+        string[] lines = System.Text.Encoding.UTF8.GetString(stream.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        await Assert.That(lines.Length).IsEqualTo(1);
+        await Assert.That(JsonNode.Parse(lines[0])!.AsObject()["sessionId"]!.GetValue<string>()).IsEqualTo("ses_good");
+    }
+
+    [Test]
+    public async Task A_failed_dispose_flush_leaves_no_fragment_for_the_next_entry()
+    {
+        RecordingStream stream = new() { FailFirstDispose = true };
+        EvidenceLog log = new(true, "evidence.ndjson", _ => stream);
+
+        log.WriteDecision(Start, RequestKind.Conversation, "ses_bad", true, 3, 42, 16, "abc123");
+        log.WriteDecision(Start, RequestKind.Conversation, "ses_good", true, 3, 42, 16, "abc123");
+
+        string[] lines = System.Text.Encoding.UTF8.GetString(stream.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        await Assert.That(lines.Length).IsEqualTo(1);
+        await Assert.That(JsonNode.Parse(lines[0])!.AsObject()["sessionId"]!.GetValue<string>()).IsEqualTo("ses_good");
+    }
+
+    [Test]
     public async Task Relative_sink_path_resolves_against_the_config_directory_not_the_working_directory()
     {
         string directory = CreateTempDir();
@@ -350,7 +378,15 @@ public class EvidenceLogTests
     {
         public int WriteCalls { get; private set; }
 
+        public int FlushCalls { get; private set; }
+
+        public int DisposeCalls { get; private set; }
+
         public bool FailFirstWrite { get; init; }
+
+        public bool FailFirstFlush { get; init; }
+
+        public bool FailFirstDispose { get; init; }
 
         public override void Write(ReadOnlySpan<byte> buffer)
         {
@@ -364,8 +400,29 @@ public class EvidenceLogTests
             base.Write(buffer);
         }
 
+        public override void Flush()
+        {
+            FlushCalls++;
+            if (FailFirstFlush && FlushCalls == 1)
+            {
+                // Simulate part of the buffered record reaching the sink
+                // before the flush fails.
+                SetLength(Length / 2);
+                throw new IOException("simulated flush failure");
+            }
+
+            base.Flush();
+        }
+
         protected override void Dispose(bool disposing)
         {
+            DisposeCalls++;
+            if (FailFirstDispose && DisposeCalls == 1)
+            {
+                SetLength(Length / 2);
+                throw new IOException("simulated dispose flush failure");
+            }
+
             // The log disposes the sink after each entry. This double is
             // handed back for the next entry, so it stays open.
         }

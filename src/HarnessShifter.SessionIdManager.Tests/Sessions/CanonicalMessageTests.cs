@@ -97,6 +97,40 @@ public class CanonicalMessageTests
     }
 
     [Test]
+    public async Task Arguments_with_unpaired_surrogates_do_not_throw_and_stay_distinct()
+    {
+        // JsonDocument.Parse accepts unpaired-surrogate escapes, but
+        // GetString() on them throws InvalidOperationException. Every
+        // arguments shape below used to escape canonicalization that way.
+        const string loneSurrogateString = """
+            {"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"\ud800"}}]}
+            """;
+        const string otherLoneSurrogateString = """
+            {"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"\udc00"}}]}
+            """;
+        const string loneSurrogateObject = """
+            {"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":{"a":"\ud800"}}}]}
+            """;
+        const string loneSurrogateJsonText = """
+            {"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{\"a\":\"\\ud800\"}"}}]}
+            """;
+        const string ordinaryObject = """
+            {"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":{"a":"x"}}}]}
+            """;
+
+        string loneStringHash = CanonicalMessage.HashHistoryMessage(Parse(loneSurrogateString));
+        string otherLoneHash = CanonicalMessage.HashHistoryMessage(Parse(otherLoneSurrogateString));
+        string loneObjectHash = CanonicalMessage.HashHistoryMessage(Parse(loneSurrogateObject));
+        string loneJsonTextHash = CanonicalMessage.HashHistoryMessage(Parse(loneSurrogateJsonText));
+        string ordinaryHash = CanonicalMessage.HashHistoryMessage(Parse(ordinaryObject));
+
+        await Assert.That(otherLoneHash).IsNotEqualTo(loneStringHash);
+        await Assert.That(loneObjectHash).IsNotEqualTo(ordinaryHash);
+        await Assert.That(loneJsonTextHash).IsNotEqualTo(loneObjectHash);
+        await Assert.That(loneStringHash).IsNotEqualTo(ordinaryHash);
+    }
+
+    [Test]
     public async Task Tool_call_id_presence_and_value_change_the_hash()
     {
         const string withId = """

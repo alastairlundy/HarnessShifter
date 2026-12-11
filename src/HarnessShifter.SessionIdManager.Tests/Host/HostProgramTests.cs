@@ -52,6 +52,10 @@ public class HostProgramTests
 
             await Assert.That(() => Program.CreateApp(["--urls", "http://*:0"], directory))
                 .Throws<InvalidOperationException>();
+            await Assert.That(() => Program.CreateApp(["--urls", "http://127.0.0.1:0/?debug=1"], directory))
+                .Throws<InvalidOperationException>();
+            await Assert.That(() => Program.CreateApp(["--urls", "http://127.0.0.1:0/#frag"], directory))
+                .Throws<InvalidOperationException>();
         }
         finally
         {

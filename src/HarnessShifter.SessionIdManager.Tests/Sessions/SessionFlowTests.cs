@@ -581,6 +581,40 @@ public class SessionFlowTests
             .GetProperty("Chains", BindingFlags.NonPublic | BindingFlags.Instance)!
             .GetValue(state)!;
         await Assert.That(chains.Count).IsEqualTo(SessionFlow.MaxRetainedChainsPerSession);
+        await Assert.That(tree.List().Count).IsEqualTo(SessionFlow.MaxRetainedChainsPerSession);
+        await Assert.That(flow.TryGetMetadata(session.SessionId, out SessionMetadata? metadata)).IsTrue();
+        await Assert.That(metadata!.ChainHashes.Count).IsEqualTo(SessionFlow.MaxRetainedChainsPerSession);
+        await Assert.That(metadata.MessageCount).IsEqualTo(SessionFlow.MaxRetainedChainsPerSession * 2);
+
+        // Replaying the first history, which fell out of retention, registers
+        // it again under the same identifier and retires the then-oldest
+        // retained chain, so the tree never grows beyond the cap.
+        SessionDecision replayed = flow.Decide(
+            ["a", "x0"], RequestKind.Conversation, Declared, Start);
+        await Assert.That(replayed.SessionId).IsEqualTo(session.SessionId);
+        await Assert.That(tree.List().Count).IsEqualTo(SessionFlow.MaxRetainedChainsPerSession);
+        await Assert.That(flow.TryGetMetadata(session.SessionId, out SessionMetadata? replayedMetadata)).IsTrue();
+        await Assert.That(replayedMetadata!.ChainHashes.Count).IsEqualTo(SessionFlow.MaxRetainedChainsPerSession);
+        await Assert.That(replayedMetadata.MessageCount).IsEqualTo(SessionFlow.MaxRetainedChainsPerSession * 2);
+    }
+
+    [Test]
+    public async Task Replaying_an_accepted_unwind_and_the_original_keeps_the_session()
+    {
+        PrefixTree tree = new();
+        SessionFlow flow = new(tree, new ServiceSettings());
+        JsonElement original = Request(("system", "Rules"), ("user", "Hello"), ("assistant", "Hi"));
+        JsonElement unwound = Request(("system", "Rules"), ("user", "Edited"));
+
+        SessionDecision first = flow.Decide(original, RequestKind.Conversation, Declared, Start);
+        SessionDecision accepted = flow.Decide(unwound, RequestKind.Conversation, Declared, Start.AddSeconds(30));
+        SessionDecision replayedUnwind = flow.Decide(unwound, RequestKind.Conversation, Declared, Start.AddSeconds(60));
+        SessionDecision replayedOriginal = flow.Decide(original, RequestKind.Conversation, Declared, Start.AddSeconds(90));
+
+        await Assert.That(accepted.SessionId).IsEqualTo(first.SessionId);
+        await Assert.That(replayedUnwind.SessionId).IsEqualTo(first.SessionId);
+        await Assert.That(replayedOriginal.SessionId).IsEqualTo(first.SessionId);
+        await Assert.That(tree.List().Count).IsEqualTo(2);
     }
 
     private static JsonElement Request(params (string Role, string Content)[] messages)

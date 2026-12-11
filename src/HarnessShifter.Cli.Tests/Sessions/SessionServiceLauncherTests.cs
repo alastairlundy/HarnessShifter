@@ -39,6 +39,12 @@ public class SessionServiceLauncherTests
             await Assert.That(commandLine.Contains("http://127.0.0.1:8420", StringComparison.Ordinal)).IsTrue();
             string nullDevice = OperatingSystem.IsWindows() ? ">NUL 2>&1 <NUL" : "</dev/null >/dev/null 2>&1";
             await Assert.That(commandLine.Contains(nullDevice, StringComparison.Ordinal)).IsTrue();
+            if (OperatingSystem.IsWindows())
+            {
+                // The outer quote pair keeps a path containing parentheses
+                // intact through cmd.exe /c quote stripping.
+                await Assert.That(commandLine.StartsWith("/c \"\"", StringComparison.Ordinal)).IsTrue();
+            }
         }
         finally
         {
