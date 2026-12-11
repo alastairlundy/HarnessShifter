@@ -4,16 +4,19 @@ using System.Text.Json.Nodes;
 using HarnessShifter.SessionIdManager.Core.Sessions;
 using HarnessShifter.SessionIdManager.Endpoints;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace HarnessShifter.SessionIdManager.Tests.Host;
 
 /// <summary>
-/// Exercises every route through one host running inside the test process. A
-/// scripted sequence registers chains with decisions and then reads and retires
-/// them through the management routes.
+/// Exercises every route through one host running inside the test process on
+/// an in-memory TestServer (no socket is bound). A scripted sequence registers
+/// chains with decisions and then reads and retires them through the
+/// management routes. Real loopback binding is covered by the separate
+/// socket integration suite.
 /// </summary>
-public class InMemoryHostIntegrationTests
+public class InMemoryHostTests
 {
     private const string FirstBody =
         """{"model":"gpt-test","messages":[{"role":"system","content":"Rules"},{"role":"user","content":"Alpha"}]}""";
@@ -27,7 +30,7 @@ public class InMemoryHostIntegrationTests
     [Test]
     public async Task Decision_listing_metadata_and_delete_share_one_consistent_session()
     {
-        HostFixture host = await HostFixture.StartAsync().ConfigureAwait(false);
+        InMemoryHostFixture host = await InMemoryHostFixture.StartAsync().ConfigureAwait(false);
         try
         {
             string sessionId = await RegisterChainsAsync(host).ConfigureAwait(false);
@@ -44,7 +47,7 @@ public class InMemoryHostIntegrationTests
     [Test]
     public async Task Malformed_decision_bodies_return_bad_request_without_registering_chains()
     {
-        HostFixture host = await HostFixture.StartAsync().ConfigureAwait(false);
+        InMemoryHostFixture host = await InMemoryHostFixture.StartAsync().ConfigureAwait(false);
         try
         {
             string[] bodies = ["{not json", "", "[]", "null", "\"text\"", "42"];
@@ -66,13 +69,13 @@ public class InMemoryHostIntegrationTests
     [Test]
     public async Task Auxiliary_decisions_are_unregistered_and_invisible_to_management()
     {
-        HostFixture host = await HostFixture.StartAsync().ConfigureAwait(false);
+        InMemoryHostFixture host = await InMemoryHostFixture.StartAsync().ConfigureAwait(false);
         try
         {
             using HttpResponseMessage decisionResponse = await host.PostDecisionAsync(AuxiliaryBody)
                 .ConfigureAwait(false);
             await Assert.That(decisionResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
-            JsonObject decision = await HostFixture.ReadObjectAsync(decisionResponse).ConfigureAwait(false);
+            JsonObject decision = await InMemoryHostFixture.ReadObjectAsync(decisionResponse).ConfigureAwait(false);
             string sessionId = decision["sessionId"]!.GetValue<string>();
             await Assert.That(sessionId.StartsWith("ses_", StringComparison.Ordinal)).IsTrue();
             await Assert.That(decision["kind"]!.GetValue<string>()).IsEqualTo("auxiliary");
@@ -97,7 +100,7 @@ public class InMemoryHostIntegrationTests
     [Test]
     public async Task Unknown_session_identifiers_are_not_found_on_metadata_and_delete()
     {
-        HostFixture host = await HostFixture.StartAsync().ConfigureAwait(false);
+        InMemoryHostFixture host = await InMemoryHostFixture.StartAsync().ConfigureAwait(false);
         try
         {
             string sessionPath = SessionPath("ses_unknown");
@@ -114,15 +117,11 @@ public class InMemoryHostIntegrationTests
     }
 
     [Test]
-    public async Task Health_is_available_on_loopback_and_non_loopback_binding_is_refused()
+    public async Task Health_is_available_and_non_loopback_binding_is_refused()
     {
-        HostFixture host = await HostFixture.StartAsync().ConfigureAwait(false);
+        InMemoryHostFixture host = await InMemoryHostFixture.StartAsync().ConfigureAwait(false);
         try
         {
-            await Assert.That(host.BoundUrls.Count).IsEqualTo(1);
-            await Assert.That(host.BoundUrls.First()
-                .StartsWith("http://127.0.0.1:", StringComparison.Ordinal)).IsTrue();
-
             using HttpResponseMessage healthResponse = await host.GetAsync(Program.HealthPath)
                 .ConfigureAwait(false);
             await Assert.That(healthResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
@@ -143,20 +142,20 @@ public class InMemoryHostIntegrationTests
     private static string SessionPath(string sessionId) =>
         SessionEndpoints.SessionPath.Replace("{sessionId}", sessionId, StringComparison.Ordinal);
 
-    private static async Task<JsonArray> ReadListingAsync(HostFixture host)
+    private static async Task<JsonArray> ReadListingAsync(InMemoryHostFixture host)
     {
         using HttpResponseMessage response = await host.GetAsync(SessionEndpoints.ListingPath)
             .ConfigureAwait(false);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        return await HostFixture.ReadArrayAsync(response).ConfigureAwait(false);
+        return await InMemoryHostFixture.ReadArrayAsync(response).ConfigureAwait(false);
     }
 
-    private static async Task<string> RegisterChainsAsync(HostFixture host)
+    private static async Task<string> RegisterChainsAsync(InMemoryHostFixture host)
     {
         using HttpResponseMessage firstResponse = await host.PostDecisionAsync(
             FirstBody, harness: "opencode", agent: "main").ConfigureAwait(false);
         await Assert.That(firstResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        JsonObject first = await HostFixture.ReadObjectAsync(firstResponse).ConfigureAwait(false);
+        JsonObject first = await InMemoryHostFixture.ReadObjectAsync(firstResponse).ConfigureAwait(false);
         string sessionId = first["sessionId"]!.GetValue<string>();
         await Assert.That(sessionId.StartsWith("ses_", StringComparison.Ordinal)).IsTrue();
         await Assert.That(sessionId.Length).IsEqualTo(30);
@@ -166,19 +165,19 @@ public class InMemoryHostIntegrationTests
 
         using HttpResponseMessage repeatResponse = await host.PostDecisionAsync(
             FirstBody, harness: "opencode", agent: "main").ConfigureAwait(false);
-        JsonObject repeated = await HostFixture.ReadObjectAsync(repeatResponse).ConfigureAwait(false);
+        JsonObject repeated = await InMemoryHostFixture.ReadObjectAsync(repeatResponse).ConfigureAwait(false);
         await Assert.That(repeated["sessionId"]!.GetValue<string>()).IsEqualTo(sessionId);
         await Assert.That(repeated["forked"]!.GetValue<bool>()).IsFalse();
 
         using HttpResponseMessage divergedResponse = await host.PostDecisionAsync(
             DivergedBody, harness: "opencode", agent: "main").ConfigureAwait(false);
-        JsonObject diverged = await HostFixture.ReadObjectAsync(divergedResponse).ConfigureAwait(false);
+        JsonObject diverged = await InMemoryHostFixture.ReadObjectAsync(divergedResponse).ConfigureAwait(false);
         await Assert.That(diverged["sessionId"]!.GetValue<string>()).IsEqualTo(sessionId);
         await Assert.That(diverged["forked"]!.GetValue<bool>()).IsFalse();
         return sessionId;
     }
 
-    private static async Task AssertListingAsync(HostFixture host, string sessionId)
+    private static async Task AssertListingAsync(InMemoryHostFixture host, string sessionId)
     {
         JsonArray entries = await ReadListingAsync(host).ConfigureAwait(false);
         JsonNode?[] sessionEntries = entries
@@ -193,12 +192,12 @@ public class InMemoryHostIntegrationTests
             .Count()).IsEqualTo(2);
     }
 
-    private static async Task AssertMetadataAsync(HostFixture host, string sessionId)
+    private static async Task AssertMetadataAsync(InMemoryHostFixture host, string sessionId)
     {
         using HttpResponseMessage response = await host.GetAsync(SessionPath(sessionId))
             .ConfigureAwait(false);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        JsonObject metadata = await HostFixture.ReadObjectAsync(response).ConfigureAwait(false);
+        JsonObject metadata = await InMemoryHostFixture.ReadObjectAsync(response).ConfigureAwait(false);
         await Assert.That(metadata["sessionId"]!.GetValue<string>()).IsEqualTo(sessionId);
         await Assert.That(metadata["harness"]!.GetValue<string>()).IsEqualTo("opencode");
         await Assert.That(metadata["agent"]!.GetValue<string>()).IsEqualTo("main");
@@ -211,7 +210,7 @@ public class InMemoryHostIntegrationTests
         await Assert.That(lastActivity).IsGreaterThanOrEqualTo(createdAt);
     }
 
-    private static async Task RetireAndRemintAsync(HostFixture host, string sessionId)
+    private static async Task RetireAndRemintAsync(InMemoryHostFixture host, string sessionId)
     {
         string sessionPath = SessionPath(sessionId);
         using HttpResponseMessage deleteResponse = await host.DeleteAsync(sessionPath).ConfigureAwait(false);
@@ -228,39 +227,37 @@ public class InMemoryHostIntegrationTests
 
         using HttpResponseMessage remintResponse = await host.PostDecisionAsync(
             FirstBody, harness: "opencode", agent: "main").ConfigureAwait(false);
-        JsonObject reminted = await HostFixture.ReadObjectAsync(remintResponse).ConfigureAwait(false);
+        JsonObject reminted = await InMemoryHostFixture.ReadObjectAsync(remintResponse).ConfigureAwait(false);
         await Assert.That(reminted["sessionId"]!.GetValue<string>()).IsNotEqualTo(sessionId);
         await Assert.That(reminted["forked"]!.GetValue<bool>()).IsTrue();
     }
 
     /// <summary>
-    /// Starts the session service in the test process on an ephemeral loopback
-    /// port. Each instance owns a temporary config directory. Settings and
-    /// session state stay isolated between tests.
+    /// Starts the session service in the test process on an in-memory
+    /// TestServer; no socket is bound. Each instance owns a temporary config
+    /// directory. Settings and session state stay isolated between tests.
     /// </summary>
-    public sealed class HostFixture : IAsyncDisposable
+    public sealed class InMemoryHostFixture : IAsyncDisposable
     {
         private const string LoopbackUrl = "http://127.0.0.1:0";
 
         private readonly string _configDirectory;
         private readonly WebApplication _app;
 
-        private HostFixture(string configDirectory, WebApplication app)
+        private InMemoryHostFixture(string configDirectory, WebApplication app)
         {
             _configDirectory = configDirectory;
             _app = app;
-            Client = new HttpClient { BaseAddress = new Uri(app.Urls.First() + "/", UriKind.Absolute) };
+            Client = app.GetTestServer().CreateClient();
         }
 
         public HttpClient Client { get; }
-
-        public ICollection<string> BoundUrls => _app.Urls;
 
         public string ConfigDirectory => _configDirectory;
 
         public ServiceSettings Settings => _app.Services.GetRequiredService<ServiceSettings>();
 
-        public static async Task<HostFixture> StartAsync(Func<string, string>? configJson = null)
+        public static async Task<InMemoryHostFixture> StartAsync(Func<string, string>? configJson = null)
         {
             string configDirectory = Path.Combine(
                 Path.GetTempPath(),
@@ -272,11 +269,11 @@ public class InMemoryHostIntegrationTests
                 File.WriteAllText(ServiceSettings.GetConfigFilePath(configDirectory), json);
             }
 
-            WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], configDirectory);
+            WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], configDirectory, static builder => builder.WebHost.UseTestServer());
             try
             {
                 await app.StartAsync().ConfigureAwait(false);
-                return new HostFixture(configDirectory, app);
+                return new InMemoryHostFixture(configDirectory, app);
             }
             catch
             {

@@ -13,12 +13,16 @@
           <PrivateAssets>all</PrivateAssets>
           <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
+        <PackageReference Include="Microsoft.AspNetCore.TestHost" />
         <PackageReference Include="TUnit" />
     </ItemGroup>
 
     <ItemGroup>
-        <!-- Host tests start the real ASP.NET Core application, so they need the
-             same shared framework as the host project. -->
+        <!-- Host tests build the real ASP.NET Core application and drive it
+             through TestServer, so they need the same shared framework as
+             the host project without binding a socket. Socket-binding
+             coverage lives in HarnessShifter.SessionIdManager.IntegrationTests,
+             outside this suite. -->
         <FrameworkReference Include="Microsoft.AspNetCore.App" />
     </ItemGroup>
 

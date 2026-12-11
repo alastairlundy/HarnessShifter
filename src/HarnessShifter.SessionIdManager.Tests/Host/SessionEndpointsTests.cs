@@ -5,13 +5,15 @@ using System.Text.Json.Nodes;
 using HarnessShifter.SessionIdManager.Core.Sessions;
 using HarnessShifter.SessionIdManager.Endpoints;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace HarnessShifter.SessionIdManager.Tests.Host;
 
 /// <summary>
-/// Host tests for the session read and retire routes. They start the real
-/// application and drive sessions through the decision route first.
+/// Host tests for the session read and retire routes. They build the real
+/// application, drive it through an in-memory TestServer, and register
+/// sessions through the decision route first.
 /// </summary>
 public class SessionEndpointsTests
 {
@@ -29,11 +31,11 @@ public class SessionEndpointsTests
     public async Task Listing_is_empty_before_any_session_is_registered()
     {
         string directory = CreateTempDir();
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
 
             JsonArray entries = await GetJsonAsync(client, SessionEndpoints.ListingPath).ConfigureAwait(false);
             await Assert.That(entries.Count).IsEqualTo(0);
@@ -49,11 +51,11 @@ public class SessionEndpointsTests
     public async Task Listing_returns_one_entry_per_registered_chain()
     {
         string directory = CreateTempDir();
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
 
             JsonObject first = await PostDecisionAsync(client, FirstBody).ConfigureAwait(false);
             await PostDecisionAsync(client, DivergedBody).ConfigureAwait(false);
@@ -82,11 +84,11 @@ public class SessionEndpointsTests
     public async Task Metadata_aggregates_all_chains_of_a_session()
     {
         string directory = CreateTempDir();
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
 
             JsonObject first = await PostDecisionAsync(
                 client, FirstBody, harness: "opencode", agent: "main").ConfigureAwait(false);
@@ -121,11 +123,11 @@ public class SessionEndpointsTests
     public async Task Metadata_returns_not_found_for_unknown_and_auxiliary_identifiers()
     {
         string directory = CreateTempDir();
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
             JsonObject auxiliary = await PostDecisionAsync(client, AuxiliaryBody).ConfigureAwait(false);
 
             string[] ids = [auxiliary["sessionId"]!.GetValue<string>(), "ses_unknown"];
@@ -149,11 +151,11 @@ public class SessionEndpointsTests
     public async Task Delete_removes_every_chain_and_a_matching_request_mints_fresh()
     {
         string directory = CreateTempDir();
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
 
             JsonObject first = await PostDecisionAsync(client, FirstBody).ConfigureAwait(false);
             await PostDecisionAsync(client, DivergedBody).ConfigureAwait(false);
@@ -189,11 +191,11 @@ public class SessionEndpointsTests
     public async Task Delete_on_an_auxiliary_identifier_returns_not_found()
     {
         string directory = CreateTempDir();
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
             JsonObject auxiliary = await PostDecisionAsync(client, AuxiliaryBody).ConfigureAwait(false);
 
             using HttpResponseMessage response = await client.DeleteAsync(
@@ -218,11 +220,11 @@ public class SessionEndpointsTests
         File.WriteAllText(
             ServiceSettings.GetConfigFilePath(directory),
             JsonSerializer.Serialize(new { loggingEnabled = true, logSinkPath = sinkPath }));
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
             JsonObject decision = await PostDecisionAsync(client, FirstBody).ConfigureAwait(false);
             string sessionId = decision["sessionId"]!.GetValue<string>();
 
@@ -286,9 +288,6 @@ public class SessionEndpointsTests
     }
 
     private static StringContent JsonBody(string body) => new(body, Encoding.UTF8, "application/json");
-
-    private static HttpClient NewClient(WebApplication app) =>
-        new() { BaseAddress = new Uri(app.Urls.First() + "/", UriKind.Absolute) };
 
     private static string CreateTempDir()
     {

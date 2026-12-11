@@ -5,13 +5,15 @@ using System.Text.Json.Nodes;
 using HarnessShifter.SessionIdManager.Core.Sessions;
 using HarnessShifter.SessionIdManager.Endpoints;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace HarnessShifter.SessionIdManager.Tests.Host;
 
 /// <summary>
-/// Host tests for the decision route. They start the real application so that
-/// routing, settings, and the tree lock come from the running service.
+/// Host tests for the decision route. They build the real application and
+/// drive it through an in-memory TestServer, so routing, settings, and the
+/// tree lock come from the running service without binding a socket.
 /// </summary>
 public class DecisionEndpointTests
 {
@@ -23,11 +25,11 @@ public class DecisionEndpointTests
     public async Task Decision_endpoint_returns_identifier_kind_and_forked_flag()
     {
         string directory = CreateTempDir();
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
 
             JsonObject decision = await PostDecisionAsync(
                 client, ConversationBodyText, ServiceSettings.DefaultEndpointPath).ConfigureAwait(false);
@@ -50,11 +52,11 @@ public class DecisionEndpointTests
     public async Task Harness_and_agent_headers_reach_the_continuation_policy()
     {
         string directory = CreateTempDir();
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
             string path = ServiceSettings.DefaultEndpointPath;
 
             JsonObject first = await PostDecisionAsync(
@@ -88,11 +90,11 @@ public class DecisionEndpointTests
     public async Task Auxiliary_body_returns_unregistered_identifier()
     {
         string directory = CreateTempDir();
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
             const string body =
                 """{"model":"gpt-test","messages":[{"role":"user","content":"short"}],"max_tokens":8}""";
 
@@ -116,11 +118,11 @@ public class DecisionEndpointTests
     public async Task Malformed_bodies_return_bad_request()
     {
         string directory = CreateTempDir();
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
             string[] bodies = ["{not json", "", "[]", "null", "\"text\""];
 
             foreach (string body in bodies)
@@ -146,11 +148,11 @@ public class DecisionEndpointTests
         File.WriteAllText(
             ServiceSettings.GetConfigFilePath(directory),
             """{"endpointPath":"/custom/decision"}""");
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
 
             JsonObject decision = await PostDecisionAsync(
                 client, ConversationBodyText, "/custom/decision").ConfigureAwait(false);
@@ -176,11 +178,11 @@ public class DecisionEndpointTests
         File.WriteAllText(
             ServiceSettings.GetConfigFilePath(directory),
             JsonSerializer.Serialize(new { loggingEnabled = true, logSinkPath = sinkPath }));
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
 
             JsonObject decision = await PostDecisionAsync(
                 client, ConversationBodyText, ServiceSettings.DefaultEndpointPath).ConfigureAwait(false);
@@ -229,9 +231,6 @@ public class DecisionEndpointTests
     }
 
     private static StringContent JsonBody(string body) => new(body, Encoding.UTF8, "application/json");
-
-    private static HttpClient NewClient(WebApplication app) =>
-        new() { BaseAddress = new Uri(app.Urls.First() + "/", UriKind.Absolute) };
 
     private static string CreateTempDir()
     {

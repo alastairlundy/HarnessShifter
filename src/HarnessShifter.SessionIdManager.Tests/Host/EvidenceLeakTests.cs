@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using HarnessShifter.SessionIdManager.Core.Sessions;
 using HarnessShifter.SessionIdManager.Endpoints;
-using HostFixture = HarnessShifter.SessionIdManager.Tests.Host.InMemoryHostIntegrationTests.HostFixture;
+using InMemoryHostFixture = HarnessShifter.SessionIdManager.Tests.Host.InMemoryHostTests.InMemoryHostFixture;
 
 namespace HarnessShifter.SessionIdManager.Tests.Host;
 
@@ -48,7 +48,7 @@ public class EvidenceLeakTests
     [Test]
     public async Task Scripted_traffic_writes_only_metadata_and_no_message_text()
     {
-        HostFixture host = await StartLoggingHostAsync().ConfigureAwait(false);
+        InMemoryHostFixture host = await StartLoggingHostAsync().ConfigureAwait(false);
         try
         {
             TrafficBodies bodies = BuildBodies();
@@ -66,7 +66,7 @@ public class EvidenceLeakTests
     [Test]
     public async Task A_failing_sink_does_not_change_decisions_and_writes_on_the_next_request()
     {
-        HostFixture host = await HostFixture.StartAsync(directory =>
+        InMemoryHostFixture host = await InMemoryHostFixture.StartAsync(directory =>
         {
             string sinkPath = Path.Combine(directory, "blocked-evidence.ndjson");
             Directory.CreateDirectory(sinkPath);
@@ -105,8 +105,8 @@ public class EvidenceLeakTests
         }
     }
 
-    private static async Task<HostFixture> StartLoggingHostAsync() =>
-        await HostFixture.StartAsync(directory => JsonSerializer.Serialize(new
+    private static async Task<InMemoryHostFixture> StartLoggingHostAsync() =>
+        await InMemoryHostFixture.StartAsync(directory => JsonSerializer.Serialize(new
         {
             loggingEnabled = true,
             logSinkPath = Path.Combine(directory, "evidence.ndjson"),
@@ -152,12 +152,12 @@ public class EvidenceLeakTests
             max_tokens = 8,
         }));
 
-    private static async Task<string> SendTrafficAsync(HostFixture host, TrafficBodies bodies)
+    private static async Task<string> SendTrafficAsync(InMemoryHostFixture host, TrafficBodies bodies)
     {
         using HttpResponseMessage firstResponse = await host.PostDecisionAsync(bodies.Conversation)
             .ConfigureAwait(false);
         await Assert.That(firstResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        JsonObject first = await HostFixture.ReadObjectAsync(firstResponse).ConfigureAwait(false);
+        JsonObject first = await InMemoryHostFixture.ReadObjectAsync(firstResponse).ConfigureAwait(false);
         string sessionId = first["sessionId"]!.GetValue<string>();
         await Assert.That(first["kind"]!.GetValue<string>()).IsEqualTo("conversation");
 
@@ -167,7 +167,7 @@ public class EvidenceLeakTests
         using HttpResponseMessage divergedResponse = await host.PostDecisionAsync(bodies.Diverged)
             .ConfigureAwait(false);
         await Assert.That(divergedResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        JsonObject diverged = await HostFixture.ReadObjectAsync(divergedResponse).ConfigureAwait(false);
+        JsonObject diverged = await InMemoryHostFixture.ReadObjectAsync(divergedResponse).ConfigureAwait(false);
         await Assert.That(diverged["sessionId"]!.GetValue<string>()).IsEqualTo(sessionId);
 
         JsonObject auxiliary = await PostAndReadAsync(host, bodies.Auxiliary).ConfigureAwait(false);
@@ -175,7 +175,7 @@ public class EvidenceLeakTests
         return sessionId;
     }
 
-    private static async Task DeleteSessionAsync(HostFixture host, string sessionId)
+    private static async Task DeleteSessionAsync(InMemoryHostFixture host, string sessionId)
     {
         string path = SessionEndpoints.SessionPath.Replace(
             "{sessionId}", sessionId, StringComparison.Ordinal);
@@ -183,7 +183,7 @@ public class EvidenceLeakTests
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
     }
 
-    private static async Task AssertNoRawTextAsync(HostFixture host, TrafficBodies bodies)
+    private static async Task AssertNoRawTextAsync(InMemoryHostFixture host, TrafficBodies bodies)
     {
         string output = File.ReadAllText(host.Settings.LogSinkPath);
         string[] forbidden =
@@ -211,7 +211,7 @@ public class EvidenceLeakTests
         await Assert.That(output.Contains(bodies.Auxiliary, StringComparison.Ordinal)).IsFalse();
     }
 
-    private static async Task AssertOnlyMetadataFieldsAsync(HostFixture host)
+    private static async Task AssertOnlyMetadataFieldsAsync(InMemoryHostFixture host)
     {
         JsonObject[] entries = File.ReadAllLines(host.Settings.LogSinkPath)
             .Select(line => JsonNode.Parse(line)!.AsObject())
@@ -225,11 +225,11 @@ public class EvidenceLeakTests
         }
     }
 
-    private static async Task<JsonObject> PostAndReadAsync(HostFixture host, string body)
+    private static async Task<JsonObject> PostAndReadAsync(InMemoryHostFixture host, string body)
     {
         using HttpResponseMessage response = await host.PostDecisionAsync(body).ConfigureAwait(false);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        return await HostFixture.ReadObjectAsync(response).ConfigureAwait(false);
+        return await InMemoryHostFixture.ReadObjectAsync(response).ConfigureAwait(false);
     }
 
     private sealed record TrafficBodies(string Conversation, string Diverged, string Auxiliary);

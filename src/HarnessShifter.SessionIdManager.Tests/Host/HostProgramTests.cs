@@ -3,31 +3,31 @@ using System.Net;
 using System.Reflection;
 using HarnessShifter.SessionIdManager.Core.Sessions;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace HarnessShifter.SessionIdManager.Tests.Host;
 
 /// <summary>
-/// Host tests start the real application on a loopback port. Binding, startup,
-/// health, and locking behavior therefore come from the host the service runs.
+/// Host tests build the real application and drive it through an in-memory
+/// TestServer, so startup, health, and locking behavior come from the host
+/// the service runs without binding a socket. Real loopback binding is
+/// covered by the separate socket integration suite.
 /// </summary>
 public class HostProgramTests
 {
     private const string LoopbackUrl = "http://127.0.0.1:0";
 
     [Test]
-    public async Task Health_endpoint_answers_on_loopback_without_authentication()
+    public async Task Health_endpoint_answers_without_authentication()
     {
         string directory = CreateTempDir();
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
 
-            await Assert.That(app.Urls.Count).IsEqualTo(1);
-            await Assert.That(app.Urls.First().StartsWith("http://127.0.0.1:", StringComparison.Ordinal)).IsTrue();
-
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
             HttpResponseMessage response = await client.GetAsync(Program.HealthPath).ConfigureAwait(false);
 
             await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
@@ -63,7 +63,7 @@ public class HostProgramTests
     public async Task Absent_config_file_boots_the_domain_on_defaults()
     {
         string directory = CreateTempDir();
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             ServiceSettings settings = app.Services.GetRequiredService<ServiceSettings>();
@@ -93,7 +93,7 @@ public class HostProgramTests
             ServiceSettings.GetConfigFilePath(directory),
             """{"endpointPath":"/{unbalanced"}""");
 
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
@@ -101,7 +101,7 @@ public class HostProgramTests
             ServiceSettings settings = app.Services.GetRequiredService<ServiceSettings>();
             await Assert.That(settings.EndpointPath).IsEqualTo(ServiceSettings.DefaultEndpointPath);
 
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
             HttpResponseMessage response = await client.GetAsync(Program.HealthPath).ConfigureAwait(false);
             await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
         }
@@ -120,7 +120,7 @@ public class HostProgramTests
             ServiceSettings.GetConfigFilePath(directory),
             """{"nodeCap":0,"listenPort":99999,"endpointPath":"decision"}""");
 
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             await app.StartAsync().ConfigureAwait(false);
@@ -131,7 +131,7 @@ public class HostProgramTests
             await Assert.That(settings.EndpointPath).IsEqualTo(ServiceSettings.DefaultEndpointPath);
             await Assert.That(settings.Warnings.Count).IsEqualTo(3);
 
-            using HttpClient client = NewClient(app);
+            using HttpClient client = app.GetTestServer().CreateClient();
             HttpResponseMessage response = await client.GetAsync(Program.HealthPath).ConfigureAwait(false);
             await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
         }
@@ -146,7 +146,7 @@ public class HostProgramTests
     public async Task Concurrent_decisions_use_one_shared_tree_lock_without_corruption()
     {
         string directory = CreateTempDir();
-        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory);
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
         try
         {
             Program.SessionTreeLock gate = app.Services.GetRequiredService<Program.SessionTreeLock>();
@@ -187,9 +187,6 @@ public class HostProgramTests
             await Assert.That(fields.Any(field => field.FieldType == typeof(Lock))).IsFalse();
         }
     }
-
-    private static HttpClient NewClient(WebApplication app) =>
-        new() { BaseAddress = new Uri(app.Urls.First() + "/", UriKind.Absolute) };
 
     private static string CreateTempDir()
     {

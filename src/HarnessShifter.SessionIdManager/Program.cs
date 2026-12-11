@@ -26,11 +26,26 @@ public partial class Program
     /// Directory holding the service config file, or null for the per-OS
     /// HarnessShifter config directory.
     /// </param>
-    public static WebApplication CreateApp(string[]? args = null, string? configDirectory = null)
+    /// <param name="configureBuilder">
+    /// Optional customization applied to the builder before it builds, for
+    /// example installing an in-memory test server in tests. Production
+    /// callers leave this null.
+    /// </param>
+    public static WebApplication CreateApp(
+        string[]? args = null,
+        string? configDirectory = null,
+        Action<WebApplicationBuilder>? configureBuilder = null)
     {
         ServiceSettings settings = ServiceSettings.Load(configDirectory);
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args ?? []);
         builder.WebHost.UseUrls(ResolveLoopbackUrls(builder, settings));
+        // Kestrel endpoints from inherited configuration (Kestrel:Endpoints in
+        // appsettings, environment variables, or command line) override
+        // UseUrls and reload at runtime by default. Replace that loader with
+        // an empty, non-reloading one so the validated loopback URLs above
+        // are the only addresses Kestrel can bind.
+        builder.WebHost.ConfigureKestrel(serverOptions =>
+            serverOptions.Configure(new ConfigurationBuilder().Build().GetSection("Kestrel"), reloadOnChange: false));
 
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton<SessionTreeLock>();
@@ -46,6 +61,7 @@ public partial class Program
                 provider.GetRequiredService<ServiceSettings>(),
                 provider.GetRequiredService<EvidenceLog>()));
 
+        configureBuilder?.Invoke(builder);
         WebApplication app = builder.Build();
 
         foreach (string warning in settings.Warnings)
