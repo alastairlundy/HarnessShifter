@@ -6,10 +6,6 @@
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>
         <IsTestProject>true</IsTestProject>
-        <!-- This project is a scaffold until the domain tests land. MTP reports
-             exit code 8 for a run with zero tests, so suppress just that code
-             to keep the solution's test run green in the meantime. -->
-        <TestingPlatformCommandLineArguments>--ignore-exit-code 8</TestingPlatformCommandLineArguments>
     </PropertyGroup>
 
     <ItemGroup>
