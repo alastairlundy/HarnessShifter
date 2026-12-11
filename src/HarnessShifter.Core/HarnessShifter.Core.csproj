@@ -20,6 +20,12 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- The launcher reads the service's own settings so the listen port
+             has one home. The service Core has no launcher dependencies. -->
+        <ProjectReference Include="..\HarnessShifter.SessionIdManager.Core\HarnessShifter.SessionIdManager.Core.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
         <PackageReference Include="CliInvoke" />
         <PackageReference Include="Meziantou.Analyzer">
           <PrivateAssets>all</PrivateAssets>

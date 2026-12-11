@@ -1,7 +1,6 @@
-using System.Net;
-using System.Text.Json;
 using CliInvoke;
 using HarnessShifter.Core.Settings;
+using HarnessShifter.SessionIdManager.Core.Sessions;
 
 namespace HarnessShifter.Core.Sessions;
 
@@ -17,12 +16,6 @@ public sealed class SessionServiceLauncher
     internal const string ServiceExecutableName = "hshifter-sessionid-manager";
     internal const string HealthPath = "/health";
 
-    // The service owns this file and these keys. The launcher reads only the
-    // listen port so both processes use the same address without sharing code.
-    private const string ServiceConfigFileName = "hshifter-sessionid-manager.json";
-    private const string ListenPortKey = "listenPort";
-    private const int DefaultListenPort = 8420;
-
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(1);
 
     private readonly Func<ProcessConfiguration, int> _processStarter;
@@ -37,7 +30,7 @@ public sealed class SessionServiceLauncher
         Func<Uri, CancellationToken, Task<bool>>? healthProbe = null)
     {
         string directory = settingsDirectory ?? SettingsStore.GetPlatformConfigDirectory();
-        int port = ReadListenPort(directory);
+        int port = ServiceSettings.Load(directory).ListenPort;
         BaseUri = new Uri($"http://127.0.0.1:{port.ToString(System.Globalization.CultureInfo.InvariantCulture)}/");
         _processStarter = processStarter ?? CliRun.FireAndForget;
         _healthProbe = healthProbe ?? ProbeAsync;
@@ -65,40 +58,6 @@ public sealed class SessionServiceLauncher
             OutputRedirection = false,
         };
         _processStarter(configuration);
-    }
-
-    private static int ReadListenPort(string directory)
-    {
-        string path = Path.Combine(directory, ServiceConfigFileName);
-        if (!File.Exists(path))
-        {
-            return DefaultListenPort;
-        }
-
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
-            if (document.RootElement.TryGetProperty(ListenPortKey, out JsonElement element)
-                && element.TryGetInt32(out int port)
-                && port is >= 1 and <= IPEndPoint.MaxPort)
-            {
-                return port;
-            }
-        }
-        catch (JsonException)
-        {
-            // The host falls back to the same default on a bad config file.
-        }
-        catch (IOException)
-        {
-            // Use the default when the file cannot be read.
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // Use the default when the file cannot be read.
-        }
-
-        return DefaultListenPort;
     }
 
     private static async Task<bool> ProbeAsync(Uri healthUri, CancellationToken cancellationToken)
