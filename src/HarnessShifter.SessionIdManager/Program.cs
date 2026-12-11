@@ -78,6 +78,7 @@ public partial class Program
     private static bool IsLoopbackUrl(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out Uri? parsed)
         && string.Equals(parsed.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+        && string.IsNullOrEmpty(parsed.UserInfo)
         && (string.Equals(parsed.Host, "localhost", StringComparison.OrdinalIgnoreCase)
             || (IPAddress.TryParse(parsed.Host.Trim('[', ']'), out IPAddress? address)
                 && IPAddress.IsLoopback(address)));
