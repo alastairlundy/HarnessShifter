@@ -7,6 +7,7 @@ using HarnessShifter.Core.Providers.Abstractions;
 using HarnessShifter.Core.Providers.Models;
 using HarnessShifter.Core.Settings;
 using HarnessShifter.Core.Settings.Security;
+using HarnessShifter.Core.Sessions;
 using ModelsDotDevSharp;
 
 namespace HarnessShifter.Core.Launch;
@@ -57,6 +58,7 @@ public sealed class LaunchFlow
     private readonly ReasoningLevelValidator _reasoningValidator;
     private readonly IModelChoicePrompt _modelChoicePrompt;
     private readonly IApiKeyScrubList _apiKeyScrubList;
+    private readonly SessionServiceLauncher _sessionServiceLauncher;
 
     public LaunchFlow(
         SettingsStore settingsStore,
@@ -74,7 +76,8 @@ public sealed class LaunchFlow
         ReasoningOptionsLookup reasoningOptionsLookup,
         ReasoningLevelValidator reasoningValidator,
         IModelChoicePrompt modelChoicePrompt,
-        IApiKeyScrubList apiKeyScrubList)
+        IApiKeyScrubList apiKeyScrubList,
+        SessionServiceLauncher? sessionServiceLauncher = null)
     {
         _settingsStore = settingsStore;
         _backupService = backupService;
@@ -92,6 +95,7 @@ public sealed class LaunchFlow
         _reasoningValidator = reasoningValidator;
         _modelChoicePrompt = modelChoicePrompt;
         _apiKeyScrubList = apiKeyScrubList;
+        _sessionServiceLauncher = sessionServiceLauncher ?? new SessionServiceLauncher();
     }
 
     /// <summary>
@@ -472,6 +476,7 @@ public sealed class LaunchFlow
             // the ad-hoc case keyless by design, since a raw-URL launch has
             // no stored reference of any kind.
             string? apiKey;
+            Provider? sessionProvider = null;
             switch (launch)
             {
                 case LaunchResolution.ProviderCase providerCase:
@@ -479,6 +484,7 @@ public sealed class LaunchFlow
                         .ResolveAsync(providerCase.Provider, _keyStore, ct)
                         .ConfigureAwait(false);
                     apiKey = resolvedProvider.ApiKey;
+                    sessionProvider = resolvedProvider;
                     break;
                 case LaunchResolution.AdHocCase:
                     apiKey = null;
@@ -565,6 +571,24 @@ public sealed class LaunchFlow
             if (request.CleanEnv)
             {
                 plan = ScrubEnvironment(plan, _apiKeyScrubList);
+            }
+
+            // Only a stored provider can ask for a session header, and an
+            // unset header opts out of the service entirely. The service is
+            // started before any configuration write or harness spawn. No
+            // harness sends requests to the decision endpoint in this release,
+            // so the output says so instead of implying the header is in use.
+            if (sessionProvider?.SessionHeader is { Length: > 0 } sessionHeader)
+            {
+                await _sessionServiceLauncher.EnsureRunningAsync(ct).ConfigureAwait(false);
+
+                await Console.Error.WriteLineAsync(
+                    $"Session service base URL: {_sessionServiceLauncher.BaseUri}").ConfigureAwait(false);
+                await Console.Error.WriteLineAsync(
+                    $"Session header name: {sessionHeader}").ConfigureAwait(false);
+                await Console.Error.WriteLineAsync(
+                    "Harness-side session consultation is future work; this launch does not send the header.")
+                    .ConfigureAwait(false);
             }
 
             bool persistConfig = request.Persist.Contains("config", StringComparer.OrdinalIgnoreCase);

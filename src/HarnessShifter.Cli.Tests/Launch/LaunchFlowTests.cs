@@ -11,6 +11,7 @@ using HarnessShifter.Core.Launch;
 using HarnessShifter.Core.Providers.Abstractions;
 using HarnessShifter.Core.Settings;
 using HarnessShifter.Core.Settings.Security;
+using HarnessShifter.Core.Sessions;
 
 namespace HarnessShifter.Cli.Tests.Launch;
 
@@ -43,7 +44,8 @@ public class LaunchFlowTests
         ILaunchRunner? runner = null,
         ISecureKeyStore? keyStore = null,
         IProtocolEmissionPlanner? emissionPlanner = null,
-        ITerminalProbe? terminalProbe = null)
+        ITerminalProbe? terminalProbe = null,
+        SessionServiceLauncher? sessionServiceLauncher = null)
     {
         string tempDir = CreateTempDir();
         string settingsDir = Path.Combine(tempDir, "settings");
@@ -72,7 +74,7 @@ terminalProbe ?? new FakeTerminalProbe(),
             QualificationDeps.Cache(tempDir),
             QualificationDeps.Qualifier,
             QualificationDeps.Lookup(tempDir), QualificationDeps.Validator,
-            new ScriptedModelChoicePrompt(), new ApiKeyScrubList());
+            new ScriptedModelChoicePrompt(), new ApiKeyScrubList(), sessionServiceLauncher);
         return (flow, tempDir, settingsDir, backupsDir);
     }
 
@@ -260,6 +262,108 @@ terminalProbe ?? new FakeTerminalProbe(),
     /// </summary>
     private static int ExitStatusOf(LaunchCompleted completed) =>
         ((CompletedPayload.ExitStatus)completed.Payload).Value;
+
+    // --- Session service wiring ---
+
+    [Test]
+    public async Task ExecuteAsync_with_session_header_starts_the_service_and_prints_its_details()
+    {
+        LauncherSettings settings = DefaultSettings() with
+        {
+            Providers =
+            [
+                new Provider
+                {
+                    Name = "default",
+                    BaseUri = new Uri("https://api.default.com/v1"),
+                    DefaultProtocol = ProtocolKind.OpenAiChat,
+                    SessionHeader = "X-Session-Id",
+                },
+            ],
+        };
+        string sessionDir = Directory.CreateTempSubdirectory("hshifter-session-flow-").FullName;
+        int starts = 0;
+        SessionServiceLauncher sessionLauncher = new(
+            sessionDir,
+            processStarter: _ =>
+            {
+                starts++;
+                return 4321;
+            },
+            healthProbe: (_, _) => Task.FromResult(false));
+        string? tempDir = null;
+
+        try
+        {
+            (LaunchFlow flow, tempDir, _, _) = CreateFlow(
+                new TestHarnessAdapter("TestAgent"), settings, sessionServiceLauncher: sessionLauncher);
+
+            (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
+                flow.ExecuteAsync(
+                    new LaunchRequest("TestAgent", null, null, null, null, [], null)));
+
+            await Assert.That(ExitStatusOf((LaunchCompleted)outcome)).IsEqualTo(0);
+            await Assert.That(starts).IsEqualTo(1);
+            await Assert.That(error).Contains(sessionLauncher.BaseUri.ToString());
+            await Assert.That(error).Contains("X-Session-Id");
+            await Assert.That(error).Contains("future work");
+        }
+        finally
+        {
+            if (tempDir is not null)
+            {
+                Directory.Delete(tempDir, true);
+            }
+
+            Directory.Delete(sessionDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_without_session_header_skips_the_service()
+    {
+        string sessionDir = Directory.CreateTempSubdirectory("hshifter-session-flow-").FullName;
+        int probes = 0;
+        int starts = 0;
+        SessionServiceLauncher sessionLauncher = new(
+            sessionDir,
+            processStarter: _ =>
+            {
+                starts++;
+                return 4321;
+            },
+            healthProbe: (_, _) =>
+            {
+                probes++;
+                return Task.FromResult(false);
+            });
+        string? tempDir = null;
+
+        try
+        {
+            (LaunchFlow flow, tempDir, _, _) = CreateFlow(
+                new TestHarnessAdapter("TestAgent"), DefaultSettings(),
+                sessionServiceLauncher: sessionLauncher);
+
+            (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
+                flow.ExecuteAsync(
+                    new LaunchRequest("TestAgent", null, null, null, null, [], null)));
+
+            await Assert.That(ExitStatusOf((LaunchCompleted)outcome)).IsEqualTo(0);
+            await Assert.That(probes).IsEqualTo(0);
+            await Assert.That(starts).IsEqualTo(0);
+            await Assert.That(error.Contains("Session service")).IsFalse();
+        }
+        finally
+        {
+            if (tempDir is not null)
+            {
+                Directory.Delete(tempDir, true);
+            }
+
+            Directory.Delete(sessionDir, true);
+        }
+    }
 
     // --- Restore guarantee: structural, on every exit path ---
 
