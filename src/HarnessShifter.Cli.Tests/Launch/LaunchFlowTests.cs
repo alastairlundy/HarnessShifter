@@ -304,7 +304,7 @@ terminalProbe ?? new FakeTerminalProbe(),
 
             (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
                 flow.ExecuteAsync(
-                    new LaunchRequest("TestAgent", null, null, null, null, [], null)));
+                    new LaunchRequest("TestAgent", null, null, null, null, [], null))).ConfigureAwait(true);
 
             await Assert.That(ExitStatusOf((LaunchCompleted)outcome)).IsEqualTo(0);
             await Assert.That(starts).IsEqualTo(1);
@@ -351,7 +351,7 @@ terminalProbe ?? new FakeTerminalProbe(),
 
             (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
                 flow.ExecuteAsync(
-                    new LaunchRequest("TestAgent", null, null, null, null, [], null)));
+                    new LaunchRequest("TestAgent", null, null, null, null, [], null))).ConfigureAwait(true);
 
             await Assert.That(ExitStatusOf((LaunchCompleted)outcome)).IsEqualTo(0);
             await Assert.That(probes).IsEqualTo(0);
@@ -399,7 +399,7 @@ terminalProbe ?? new FakeTerminalProbe(),
 
             (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
                 flow.ExecuteAsync(
-                    new LaunchRequest("TestAgent", null, null, null, null, [], null)));
+                    new LaunchRequest("TestAgent", null, null, null, null, [], null))).ConfigureAwait(true);
 
             await Assert.That(ExitStatusOf((LaunchCompleted)outcome)).IsEqualTo(0);
             await Assert.That(error).Contains("could not be started");
@@ -456,7 +456,7 @@ terminalProbe ?? new FakeTerminalProbe(),
 
             (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
                 flow.ExecuteAsync(
-                    new LaunchRequest("TestAgent", null, null, null, null, [], null)));
+                    new LaunchRequest("TestAgent", null, null, null, null, [], null))).ConfigureAwait(true);
 
             await Assert.That(ExitStatusOf((LaunchCompleted)outcome)).IsEqualTo(0);
             await Assert.That(probes).IsEqualTo(0);
