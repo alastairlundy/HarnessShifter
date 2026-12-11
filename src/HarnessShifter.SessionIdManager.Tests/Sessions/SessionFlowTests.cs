@@ -460,6 +460,55 @@ public class SessionFlowTests
     }
 
     [Test]
+    public async Task Ineligible_full_length_chain_does_not_mask_an_eligible_divergence()
+    {
+        (SessionContext Context, string SystemPromptHash)[] ineligibleDeclarations =
+        [
+            (new SessionContext("kilo", "main"), "sys"),
+            (Declared, "other"),
+        ];
+
+        foreach ((SessionContext context, string systemPromptHash) in ineligibleDeclarations)
+        {
+            PrefixTree tree = new();
+            SessionFlow flow = new(tree, new ServiceSettings());
+            SessionDecision eligible = flow.Decide(
+                ["a", "b", "e1"], RequestKind.Conversation, Declared, Start, systemPromptHash: "sys");
+            SessionDecision ineligible = flow.Decide(
+                ["a", "b", "c", "new"], RequestKind.Conversation, context, Start.AddMinutes(1), systemPromptHash: systemPromptHash);
+
+            await Assert.That(ineligible.SessionId).IsNotEqualTo(eligible.SessionId);
+
+            SessionDecision diverged = flow.Decide(
+                ["a", "b", "c", "new"], RequestKind.Conversation, Declared, Start.AddMinutes(2), systemPromptHash: "sys");
+
+            await Assert.That(diverged.SessionId).IsEqualTo(eligible.SessionId);
+            await Assert.That(diverged.Forked).IsFalse();
+        }
+    }
+
+    [Test]
+    public async Task Stale_longer_prefix_does_not_mask_a_fresh_divergence()
+    {
+        PrefixTree tree = new();
+        SessionFlow flow = new(tree, new ServiceSettings());
+        SessionDecision stale = flow.Decide(
+            ["a", "b", "c", "s1"], RequestKind.Conversation, Declared, Start, systemPromptHash: "sys");
+
+        // At 31 minutes the first session falls outside the default unwind
+        // window. The flow mints a new session for this request.
+        SessionDecision fresh = flow.Decide(
+            ["a", "b", "f1"], RequestKind.Conversation, Declared, Start.AddMinutes(31), systemPromptHash: "sys");
+        await Assert.That(fresh.SessionId).IsNotEqualTo(stale.SessionId);
+
+        SessionDecision diverged = flow.Decide(
+            ["a", "b", "c", "new"], RequestKind.Conversation, Declared, Start.AddMinutes(32), systemPromptHash: "sys");
+
+        await Assert.That(diverged.SessionId).IsEqualTo(fresh.SessionId);
+        await Assert.That(diverged.Forked).IsFalse();
+    }
+
+    [Test]
     public async Task Evicted_sessions_are_pruned_from_retained_state()
     {
         PrefixTree tree = new(nodeCap: 3);

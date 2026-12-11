@@ -229,8 +229,6 @@ public sealed class SessionFlow
         // for the life of the (never stopped) service.
         PruneDeadSessions();
 
-        _tree.FindLongestPrefix(hashes, out int matchedCount);
-
         SessionState? exact = FindExact(hashes, declared, systemPromptHash, startingUserHash);
         if (exact is not null)
         {
@@ -239,7 +237,8 @@ public sealed class SessionFlow
             return new SessionDecision(exact.SessionId, RequestKind.Conversation, false);
         }
 
-        SessionState? continued = FindDivergence(hashes, declared, systemPromptHash, now, matchedCount);
+        int eligibleMatchedCount = FindEligiblePrefixLength(hashes, declared, systemPromptHash, now);
+        SessionState? continued = FindDivergence(hashes, declared, systemPromptHash, now, eligibleMatchedCount);
         if (continued is not null)
         {
             continued.AddChain(hashes);
@@ -252,6 +251,11 @@ public sealed class SessionFlow
             TreeEvent(EvidenceLog.TreeEvent.Extend, continued.SessionId, now);
             return new SessionDecision(continued.SessionId, RequestKind.Conversation, false);
         }
+
+        // The log uses fork when any chain in the tree shares a prefix with
+        // this request. It uses mint otherwise. Divergence selection uses
+        // only sessions that pass the divergence checks.
+        _tree.FindLongestPrefix(hashes, out int matchedCount);
 
         SessionState created = new SessionState(freshId, declared, systemPromptHash, startingUserHash, now);
         created.AddChain(hashes);
@@ -305,6 +309,43 @@ public sealed class SessionFlow
         return best;
     }
 
+    // This method returns the longest prefix that the incoming hashes share
+    // with a live chain of a session that passes the divergence checks. A
+    // longer prefix from a session that fails those checks must not mask a
+    // shorter eligible prefix.
+    private int FindEligiblePrefixLength(
+        string[] hashes,
+        SessionContext context,
+        string? systemPromptHash,
+        DateTimeOffset now)
+    {
+        int matchedCount = 0;
+        foreach (SessionState state in _sessions)
+        {
+            if (!IsDivergenceEligible(state, context, systemPromptHash, now))
+            {
+                continue;
+            }
+
+            int longest = state.LongestLivePrefixLength(hashes, _tree);
+            if (longest > matchedCount)
+            {
+                matchedCount = longest;
+            }
+        }
+
+        return matchedCount;
+    }
+
+    private bool IsDivergenceEligible(
+        SessionState state,
+        SessionContext context,
+        string? systemPromptHash,
+        DateTimeOffset now) =>
+        SameContext(state.Context, context)
+        && SameHistoryValue(state.SystemPromptHash, systemPromptHash)
+        && now - state.LastActivityUtc <= _settings.UnwindWindow;
+
     private SessionState? FindDivergence(
         string[] hashes,
         SessionContext context,
@@ -321,9 +362,7 @@ public sealed class SessionFlow
         SessionState? best = null;
         foreach (SessionState state in _sessions)
         {
-            if (!SameContext(state.Context, context)
-                || !SameHistoryValue(state.SystemPromptHash, systemPromptHash)
-                || now - state.LastActivityUtc > _settings.UnwindWindow
+            if (!IsDivergenceEligible(state, context, systemPromptHash, now)
                 || !state.HasChainWithPrefix(prefix, _tree))
             {
                 continue;
@@ -542,6 +581,39 @@ public sealed class SessionFlow
             }
 
             return found;
+        }
+
+        // This method returns the longest segment-wise prefix that this
+        // session's live chains share with the incoming hashes. It removes
+        // a chain from Chains when the tree no longer owns that chain for
+        // this session.
+        public int LongestLivePrefixLength(IReadOnlyList<string> hashes, PrefixTree tree)
+        {
+            int longest = 0;
+            for (int index = Chains.Count - 1; index >= 0; index--)
+            {
+                ChainRecord chain = Chains[index];
+                if (tree.FindChain(chain.Hashes, SessionId) is null)
+                {
+                    Chains.RemoveAt(index);
+                    continue;
+                }
+
+                int matched = 0;
+                while (matched < chain.Hashes.Length
+                    && matched < hashes.Count
+                    && string.Equals(chain.Hashes[matched], hashes[matched], StringComparison.Ordinal))
+                {
+                    matched++;
+                }
+
+                if (matched > longest)
+                {
+                    longest = matched;
+                }
+            }
+
+            return longest;
         }
     }
 
