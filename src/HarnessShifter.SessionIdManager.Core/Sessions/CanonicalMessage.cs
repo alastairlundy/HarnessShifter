@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using HarnessShifter.SessionIdManager.Core.Serialization;
 
 namespace HarnessShifter.SessionIdManager.Core.Sessions;
 
@@ -249,5 +250,5 @@ public static class CanonicalMessage
     }
 
     private static void AppendJsonString(StringBuilder builder, string value) =>
-        builder.Append(JsonSerializer.Serialize(value));
+        builder.Append(JsonSerializer.Serialize(value, ServiceJsonContext.Default.String));
 }
