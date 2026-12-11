@@ -182,6 +182,7 @@ public sealed class EvidenceLog
                 try
                 {
                     sink.Write(buffer.WrittenSpan);
+                    sink.Flush();
                 }
                 catch
                 {
