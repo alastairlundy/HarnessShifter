@@ -163,7 +163,7 @@ public static class CanonicalMessage
 
         if (arguments.ValueKind != JsonValueKind.String)
         {
-            return CanonicalizeJson(arguments);
+            return "json:" + CanonicalizeJson(arguments);
         }
 
         string text = arguments.GetString() ?? string.Empty;
@@ -175,13 +175,14 @@ public static class CanonicalMessage
         try
         {
             using JsonDocument document = JsonDocument.Parse(text);
-            return CanonicalizeJson(document.RootElement);
+            return "json:" + CanonicalizeJson(document.RootElement);
         }
         catch (JsonException)
         {
             // A provider may send arguments that are not JSON. Keep the text
-            // verbatim so the decision never fails on it.
-            return text;
+            // verbatim so the decision never fails on it, and mark it raw so
+            // it cannot collide with the canonical form of parsed arguments.
+            return "raw:" + text;
         }
     }
 
@@ -225,13 +226,19 @@ public static class CanonicalMessage
     private static void AppendJsonObject(StringBuilder builder, JsonElement element)
     {
         builder.Append('{');
+        bool first = true;
         foreach (JsonProperty property in element.EnumerateObject()
             .OrderBy(property => property.Name, StringComparer.Ordinal))
         {
+            if (!first)
+            {
+                builder.Append(',');
+            }
+
+            first = false;
             AppendJsonString(builder, property.Name);
             builder.Append(':');
             AppendJson(builder, property.Value);
-            builder.Append(',');
         }
 
         builder.Append('}');
@@ -240,10 +247,16 @@ public static class CanonicalMessage
     private static void AppendJsonArray(StringBuilder builder, JsonElement element)
     {
         builder.Append('[');
+        bool first = true;
         foreach (JsonElement item in element.EnumerateArray())
         {
+            if (!first)
+            {
+                builder.Append(',');
+            }
+
+            first = false;
             AppendJson(builder, item);
-            builder.Append(',');
         }
 
         builder.Append(']');

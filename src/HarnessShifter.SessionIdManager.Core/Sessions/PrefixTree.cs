@@ -74,16 +74,23 @@ public sealed class PrefixTree
         }
 
         DateTimeOffset activity = timestamp ?? DateTimeOffset.UtcNow;
+        WalkResult walk = Walk(messageHashes);
         while (true)
         {
-            WalkResult walk = Walk(messageHashes);
             int capPressure = _nodeCount + walk.MissingNodes - _nodeCap;
             if (capPressure <= 0 || _evictionQueue.Count == 0)
             {
                 return RegisterWalk(walk, messageHashes, sessionId, activity);
             }
 
-            EvictOldestRootChild(capPressure, activity);
+            PrefixTreeNode evicted = EvictOldestRootChild(capPressure, activity);
+            if (walk.Prefix.Count > 0 && ReferenceEquals(evicted, walk.Prefix[0]))
+            {
+                // The walk's root child is detached now. Recompute it before
+                // RegisterWalk can touch those nodes. Evicting any other root
+                // group leaves this walk's nodes attached, so it stays valid.
+                walk = Walk(messageHashes);
+            }
         }
     }
 
@@ -317,7 +324,7 @@ public sealed class PrefixTree
         return chains;
     }
 
-    private void EvictOldestRootChild(int capPressure, DateTimeOffset timestamp)
+    private PrefixTreeNode EvictOldestRootChild(int capPressure, DateTimeOffset timestamp)
     {
         LinkedListNode<PrefixTreeNode> oldest = _evictionQueue.First
             ?? throw new InvalidOperationException("No chain is registered to evict.");
@@ -333,6 +340,8 @@ public sealed class PrefixTree
                 _nodeCap,
                 capPressure);
         }
+
+        return oldest.Value;
     }
 
     private void RemoveChain(Chain chain)
@@ -359,29 +368,30 @@ public sealed class PrefixTree
             }
         }
 
-        foreach (PrefixTreeNode node in chain.Nodes)
+        for (int index = 0; index < chain.Nodes.Count; index++)
         {
+            PrefixTreeNode node = chain.Nodes[index];
             node.UseCount--;
             if (node.UseCount != 0)
             {
                 continue;
             }
 
-            Detach(node, chain.Nodes);
+            PrefixTreeNode? parent = index == 0 ? null : chain.Nodes[index - 1];
+            Detach(node, parent);
             _nodeCount--;
         }
     }
 
-    private void Detach(PrefixTreeNode node, List<PrefixTreeNode> chainNodes)
+    private void Detach(PrefixTreeNode node, PrefixTreeNode? parent)
     {
-        if (ReferenceEquals(node, chainNodes[0]))
+        if (parent is null)
         {
             RootChildren.Remove(node.MessageHash);
             return;
         }
 
-        int index = chainNodes.IndexOf(node);
-        chainNodes[index - 1].ChildNodes.Remove(node.MessageHash);
+        parent.ChildNodes.Remove(node.MessageHash);
     }
 
     private readonly record struct WalkResult(List<PrefixTreeNode> Prefix, int MissingNodes);

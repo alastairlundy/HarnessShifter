@@ -84,21 +84,16 @@ public sealed class SessionServiceLauncher
             return true;
         }
 
-        // A detached start cannot redirect output because no process stays
-        // behind to drain the pipes, and the caller does not wait for an exit code.
+        // The service outlives this launcher. It must not inherit the
+        // launcher's standard handles, and nobody stays behind to drain
+        // redirected pipes, so the shell connects stdin, stdout, and stderr
+        // to the null device. On Unix, exec replaces the shell with the
+        // service, and setsid where present also puts it in a new session.
         // The explicit --urls pin makes the child listen on the configured
         // port even when the inherited environment (ASPNETCORE_URLS) or a
         // stray appsettings.json in the working directory says otherwise:
         // command-line configuration outranks both.
-        ProcessConfiguration configuration = new(ResolveServiceExecutable())
-        {
-            ArgumentList =
-            [
-                "--urls",
-                $"http://127.0.0.1:{_port.ToString(CultureInfo.InvariantCulture)}",
-            ],
-            OutputRedirection = false,
-        };
+        ProcessConfiguration configuration = BuildServiceConfiguration(_port);
 
         try
         {
@@ -145,6 +140,38 @@ public sealed class SessionServiceLauncher
         }
     }
 
+    private static ProcessConfiguration BuildServiceConfiguration(int port)
+    {
+        string executable = ResolveServiceExecutable();
+        string url = $"http://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}";
+        if (OperatingSystem.IsWindows())
+        {
+            // The Arguments string goes to cmd.exe unquoted as one tail. An
+            // ArgumentList entry would be quoted as a single argument, and
+            // cmd.exe /c would then treat the whole tail as a program name.
+            return new ProcessConfiguration(
+                "cmd.exe",
+                $"/c \"{executable}\" --urls {url} >NUL 2>&1 <NUL",
+                outputRedirection: false);
+        }
+
+        string setsid = OperatingSystem.IsLinux() && File.Exists("/usr/bin/setsid")
+            ? "/usr/bin/setsid "
+            : string.Empty;
+        return new ProcessConfiguration("/bin/sh")
+        {
+            ArgumentList =
+            [
+                "-c",
+                $"exec {setsid}{QuoteForShell(executable)} --urls {url} </dev/null >/dev/null 2>&1",
+            ],
+            OutputRedirection = false,
+        };
+    }
+
+    private static string QuoteForShell(string value) =>
+        "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
+
     // Release artifacts ship the service executable next to the launcher, so
     // prefer the sibling of this process over a PATH lookup (which finds
     // nothing when the launcher was invoked by absolute path from a
@@ -180,7 +207,10 @@ public sealed class SessionServiceLauncher
             return root.ValueKind == JsonValueKind.Object
                 && root.TryGetProperty("status", out JsonElement status)
                 && status.ValueKind == JsonValueKind.String
-                && string.Equals(status.GetString(), "ok", StringComparison.Ordinal);
+                && string.Equals(status.GetString(), "ok", StringComparison.Ordinal)
+                && root.TryGetProperty("service", out JsonElement service)
+                && service.ValueKind == JsonValueKind.String
+                && string.Equals(service.GetString(), ServiceSettings.HealthServiceIdentifier, StringComparison.Ordinal);
         }
         catch (HttpRequestException)
         {

@@ -30,10 +30,15 @@ public class SessionServiceLauncherTests
             // not running (without throwing) after the startup timeout.
             await Assert.That(running).IsFalse();
             await Assert.That(started).IsNotNull();
-            await Assert.That(started!.TargetFilePath).IsEqualTo("hshifter-sessionid-manager");
+            await Assert.That(started!.TargetFilePath)
+                .IsEqualTo(OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh");
             await Assert.That(started.OutputRedirection).IsFalse();
-            await Assert.That(started.ArgumentList).Contains("--urls");
-            await Assert.That(started.ArgumentList).Contains("http://127.0.0.1:8420");
+            string commandLine = started.Arguments + " " + string.Join(' ', started.ArgumentList);
+            await Assert.That(commandLine.Contains(SessionServiceLauncher.ServiceExecutableName, StringComparison.Ordinal)).IsTrue();
+            await Assert.That(commandLine.Contains("--urls", StringComparison.Ordinal)).IsTrue();
+            await Assert.That(commandLine.Contains("http://127.0.0.1:8420", StringComparison.Ordinal)).IsTrue();
+            string nullDevice = OperatingSystem.IsWindows() ? ">NUL 2>&1 <NUL" : "</dev/null >/dev/null 2>&1";
+            await Assert.That(commandLine.Contains(nullDevice, StringComparison.Ordinal)).IsTrue();
         }
         finally
         {

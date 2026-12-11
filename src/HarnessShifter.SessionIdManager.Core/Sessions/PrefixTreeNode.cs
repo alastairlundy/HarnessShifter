@@ -2,9 +2,11 @@ namespace HarnessShifter.SessionIdManager.Core.Sessions;
 
 /// <summary>
 /// One node in a registered message-history chain. A node holds the hash of
-/// its message, the session identifier of the chain that created it, child
-/// links keyed by the next message hash, and the UTC time of the last decision
-/// that touched it.
+/// its message, the session identifier of the chain that created it, and child
+/// links keyed by the next message hash. <see cref="LastActivityUtc"/> is set
+/// when the node is created and updated when a chain ending at the node is
+/// registered or when activity is recorded explicitly. Traversing the node or
+/// reusing it as an intermediate node on a longer chain does not refresh it.
 /// </summary>
 public sealed class PrefixTreeNode
 {
@@ -23,7 +25,10 @@ public sealed class PrefixTreeNode
     /// <summary>Session identifier of the chain that first registered this node.</summary>
     public string OwningSessionId { get; }
 
-    /// <summary>UTC time of the decision that last touched this node.</summary>
+    /// <summary>
+    /// UTC time set at creation and updated on terminal registration or
+    /// explicit activity recording. Lookup and reuse do not refresh it.
+    /// </summary>
     public DateTimeOffset LastActivityUtc { get; internal set; }
 
     /// <summary>Child nodes keyed by the hash of the next message.</summary>

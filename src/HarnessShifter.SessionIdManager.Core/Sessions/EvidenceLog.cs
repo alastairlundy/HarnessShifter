@@ -169,9 +169,36 @@ public sealed class EvidenceLog
                     writeEntry(writer);
                 }
 
+                // The entry and its newline go out in one write. A failed
+                // write can still leave a partial fragment in a seekable
+                // sink, so truncate it back: the next entry must start on
+                // its own line instead of merging with the fragment.
+                Span<byte> newline = buffer.GetSpan(1);
+                newline[0] = (byte)'\n';
+                buffer.Advance(1);
+
                 using Stream sink = _openSink(_sinkPath);
-                sink.Write(buffer.WrittenSpan);
-                sink.WriteByte((byte)'\n');
+                long originalLength = sink.CanSeek ? sink.Length : -1;
+                try
+                {
+                    sink.Write(buffer.WrittenSpan);
+                }
+                catch
+                {
+                    if (originalLength >= 0)
+                    {
+                        try
+                        {
+                            sink.SetLength(originalLength);
+                        }
+                        catch (Exception)
+                        {
+                            // The outer catch drops this entry either way.
+                        }
+                    }
+
+                    throw;
+                }
             }
             catch (Exception)
             {

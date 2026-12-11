@@ -221,6 +221,34 @@ public class EvidenceLogTests
     }
 
     [Test]
+    public async Task Each_entry_and_its_newline_are_written_in_one_operation()
+    {
+        RecordingStream stream = new();
+        EvidenceLog log = new(true, "evidence.ndjson", _ => stream);
+
+        log.WriteDecision(Start, RequestKind.Conversation, "ses_123", true, 3, 42, 16, "abc123");
+
+        await Assert.That(stream.WriteCalls).IsEqualTo(1);
+        string text = System.Text.Encoding.UTF8.GetString(stream.ToArray());
+        await Assert.That(text.EndsWith('\n')).IsTrue();
+        await Assert.That(JsonNode.Parse(text.TrimEnd('\n'))!.AsObject()["sessionId"]!.GetValue<string>()).IsEqualTo("ses_123");
+    }
+
+    [Test]
+    public async Task A_failed_write_leaves_no_fragment_for_the_next_entry()
+    {
+        RecordingStream stream = new() { FailFirstWrite = true };
+        EvidenceLog log = new(true, "evidence.ndjson", _ => stream);
+
+        log.WriteDecision(Start, RequestKind.Conversation, "ses_bad", true, 3, 42, 16, "abc123");
+        log.WriteDecision(Start, RequestKind.Conversation, "ses_good", true, 3, 42, 16, "abc123");
+
+        string[] lines = System.Text.Encoding.UTF8.GetString(stream.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        await Assert.That(lines.Length).IsEqualTo(1);
+        await Assert.That(JsonNode.Parse(lines[0])!.AsObject()["sessionId"]!.GetValue<string>()).IsEqualTo("ses_good");
+    }
+
+    [Test]
     public async Task Relative_sink_path_resolves_against_the_config_directory_not_the_working_directory()
     {
         string directory = CreateTempDir();
@@ -316,6 +344,31 @@ public class EvidenceLogTests
     {
         using JsonDocument document = JsonDocument.Parse(json);
         return document.RootElement.Clone();
+    }
+
+    private sealed class RecordingStream : MemoryStream
+    {
+        public int WriteCalls { get; private set; }
+
+        public bool FailFirstWrite { get; init; }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            WriteCalls++;
+            if (FailFirstWrite && WriteCalls == 1)
+            {
+                base.Write(buffer[..(buffer.Length / 2)]);
+                throw new IOException("simulated partial write");
+            }
+
+            base.Write(buffer);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            // The log disposes the sink after each entry. This double is
+            // handed back for the next entry, so it stays open.
+        }
     }
 
     private static string CreateTempDir()

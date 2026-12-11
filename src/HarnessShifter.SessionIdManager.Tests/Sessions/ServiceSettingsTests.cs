@@ -146,7 +146,14 @@ public class ServiceSettingsTests
         try
         {
             string path = ServiceSettings.GetConfigFilePath(directory);
-            foreach (string template in new[] { "/{unbalanced", "/decide path", "/decide?", "/decide//sub", "/{}" })
+            foreach (string template in new[]
+            {
+                "/{unbalanced", "/decide path", "/decide?", "/decide//sub", "/{}",
+                "/decide/{id:unknown}", "/decide/{id:int(1)}", "/decide/{name:minlength()}",
+                "/decide/{name:minlength(-1)}", "/decide/{name:minlength(abc)}",
+                "/decide/{age:range(120,18)}", "/decide/{name:length(16,8)}",
+                "/decide/{age:min(abc)}", "/decide/{name:regex(}",
+            })
             {
                 File.WriteAllText(path, $$"""{"endpointPath":"{{template}}"}""");
 
@@ -154,6 +161,36 @@ public class ServiceSettingsTests
 
                 await Assert.That(settings.EndpointPath).IsEqualTo(ServiceSettings.DefaultEndpointPath);
                 await Assert.That(settings.Warnings.Any(warning => warning.Contains("endpointPath", StringComparison.Ordinal))).IsTrue();
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task Supported_route_constraints_are_preserved()
+    {
+        string directory = CreateTempDir();
+        try
+        {
+            string path = ServiceSettings.GetConfigFilePath(directory);
+            foreach (string template in new[]
+            {
+                "/decide/{id:int}", "/decide/{id:guid}", "/decide/{name:alpha}",
+                "/decide/{name:minlength(4)}", "/decide/{name:maxlength(8)}",
+                "/decide/{name:length(12)}", "/decide/{name:length(8,16)}",
+                "/decide/{age:min(18)}", "/decide/{age:max(120)}", "/decide/{age:range(18,120)}",
+                "/decide/{age:range(-5,120)}", "/decide/{id:int:range(1,10)}",
+            })
+            {
+                File.WriteAllText(path, $$"""{"endpointPath":"{{template}}"}""");
+
+                ServiceSettings settings = ServiceSettings.Load(directory);
+
+                await Assert.That(settings.EndpointPath).IsEqualTo(template);
+                await Assert.That(settings.Warnings.Count).IsEqualTo(0);
             }
         }
         finally

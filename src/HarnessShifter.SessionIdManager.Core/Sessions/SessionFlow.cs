@@ -14,6 +14,18 @@ namespace HarnessShifter.SessionIdManager.Core.Sessions;
 /// </summary>
 public sealed class SessionFlow
 {
+    /// <summary>
+    /// Maximum number of session records retained. The oldest record and its
+    /// tree chains are dropped when a new session would exceed this.
+    /// </summary>
+    internal const int MaxRetainedSessions = 1024;
+
+    /// <summary>
+    /// Maximum number of chain registrations retained for one session. The
+    /// oldest retained chain is dropped when a new chain would exceed this.
+    /// </summary>
+    internal const int MaxRetainedChainsPerSession = 256;
+
     private static readonly string[] LimitFieldNames =
     [
         "max_tokens",
@@ -261,6 +273,7 @@ public sealed class SessionFlow
         created.AddChain(hashes);
         _tree.Register(hashes, freshId, now);
         _sessions.Add(created);
+        TrimRetainedSessions();
 
         // Registration may have evicted other sessions' root children.
         PruneDeadSessions();
@@ -271,6 +284,20 @@ public sealed class SessionFlow
 
     private void TreeEvent(EvidenceLog.TreeEvent treeEvent, string sessionId, DateTimeOffset timestamp) =>
         _log?.WriteTreeEvent(treeEvent, timestamp, sessionId, _tree.NodeCount, _tree.NodeCap, 0);
+
+    // Retained session records are not bounded by the tree node cap. A chain
+    // that adds no new nodes (the same hashes under a new context) still adds
+    // a record here, so drop the oldest records and their tree chains once
+    // the limit is passed.
+    private void TrimRetainedSessions()
+    {
+        while (_sessions.Count > MaxRetainedSessions)
+        {
+            SessionState oldest = _sessions[0];
+            _sessions.RemoveAt(0);
+            _tree.Delete(oldest.SessionId);
+        }
+    }
 
     private void PruneDeadSessions()
     {
@@ -516,7 +543,14 @@ public sealed class SessionFlow
 
         internal List<ChainRecord> Chains { get; } = [];
 
-        public void AddChain(string[] hashes) => Chains.Add(new ChainRecord(hashes));
+        public void AddChain(string[] hashes)
+        {
+            Chains.Add(new ChainRecord(hashes));
+            while (Chains.Count > MaxRetainedChainsPerSession)
+            {
+                Chains.RemoveAt(0);
+            }
+        }
 
         // Drops every chain this session no longer owns in the tree (evicted
         // root children, deletions) and reports whether any live chain

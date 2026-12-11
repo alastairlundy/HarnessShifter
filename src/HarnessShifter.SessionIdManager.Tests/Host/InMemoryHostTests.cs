@@ -127,6 +127,7 @@ public class InMemoryHostTests
             await Assert.That(healthResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
             string body = await healthResponse.Content.ReadAsStringAsync().ConfigureAwait(false);
             await Assert.That(body.Contains("\"status\":\"ok\"", StringComparison.Ordinal)).IsTrue();
+            await Assert.That(body.Contains("\"service\":\"" + ServiceSettings.HealthServiceIdentifier + "\"", StringComparison.Ordinal)).IsTrue();
 
             await Assert.That(() => Program.CreateApp(["--urls", "http://0.0.0.0:0"], host.ConfigDirectory))
                 .Throws<InvalidOperationException>();

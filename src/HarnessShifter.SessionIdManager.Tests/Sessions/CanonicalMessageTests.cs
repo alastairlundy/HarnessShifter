@@ -81,6 +81,22 @@ public class CanonicalMessageTests
     }
 
     [Test]
+    public async Task Malformed_arguments_do_not_collide_with_parsed_arguments()
+    {
+        const string parsed = """
+            {"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{\"a\":1}"}}]}
+            """;
+        const string malformed = """
+            {"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{\"a\":1,}"}}]}
+            """;
+
+        string parsedHash = CanonicalMessage.HashHistoryMessage(Parse(parsed));
+        string malformedHash = CanonicalMessage.HashHistoryMessage(Parse(malformed));
+
+        await Assert.That(malformedHash).IsNotEqualTo(parsedHash);
+    }
+
+    [Test]
     public async Task Tool_call_id_presence_and_value_change_the_hash()
     {
         const string withId = """

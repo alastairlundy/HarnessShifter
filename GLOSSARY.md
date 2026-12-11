@@ -89,7 +89,7 @@ A request that belongs to no Conversation — a short one-shot such as title gen
 
 ## Unwind
 
-Changing a prior message in an existing Conversation and resending from that point; the Session is kept and its Session identifier is unchanged.
+Changing a prior message in an existing Conversation and resending from that point, when the matching history is still retained and the resend arrives within the configured unwind window. The Session is kept and its Session identifier is unchanged. When either condition is not met, the resend starts a new Session with a new identifier.
 _Avoid_: edit, rollback, rewind
 
 ## Fork

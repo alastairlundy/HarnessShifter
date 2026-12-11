@@ -534,6 +534,55 @@ public class SessionFlowTests
         await Assert.That(retained.Count).IsEqualTo(1);
     }
 
+    [Test]
+    public async Task Retained_session_records_are_capped_even_when_a_chain_adds_no_nodes()
+    {
+        PrefixTree tree = new();
+        SessionFlow flow = new(tree, new ServiceSettings());
+        SessionDecision first = flow.Decide(
+            ["a", "b"], RequestKind.Conversation, new SessionContext("opencode", "agent0"), Start);
+        SessionDecision last = first;
+        for (int index = 1; index <= SessionFlow.MaxRetainedSessions + 2; index++)
+        {
+            last = flow.Decide(
+                ["a", "b"],
+                RequestKind.Conversation,
+                new SessionContext("opencode", $"agent{index}"),
+                Start.AddMinutes(index));
+        }
+
+        FieldInfo? field = typeof(SessionFlow).GetField(
+            "_sessions", BindingFlags.NonPublic | BindingFlags.Instance);
+        IList retained = (IList)field!.GetValue(flow)!;
+        await Assert.That(retained.Count).IsEqualTo(SessionFlow.MaxRetainedSessions);
+        await Assert.That(tree.Contains(first.SessionId)).IsFalse();
+        await Assert.That(flow.TryGetMetadata(last.SessionId, out _)).IsTrue();
+    }
+
+    [Test]
+    public async Task Retained_chains_per_session_are_capped()
+    {
+        PrefixTree tree = new();
+        SessionFlow flow = new(tree, new ServiceSettings());
+        SessionDecision session = flow.Decide(
+            ["a", "x0"], RequestKind.Conversation, Declared, Start);
+        for (int index = 1; index <= SessionFlow.MaxRetainedChainsPerSession + 2; index++)
+        {
+            SessionDecision diverged = flow.Decide(
+                ["a", $"x{index}"], RequestKind.Conversation, Declared, Start);
+            await Assert.That(diverged.SessionId).IsEqualTo(session.SessionId);
+        }
+
+        FieldInfo? field = typeof(SessionFlow).GetField(
+            "_sessions", BindingFlags.NonPublic | BindingFlags.Instance);
+        IList retained = (IList)field!.GetValue(flow)!;
+        object state = retained[0]!;
+        IList chains = (IList)state.GetType()
+            .GetProperty("Chains", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .GetValue(state)!;
+        await Assert.That(chains.Count).IsEqualTo(SessionFlow.MaxRetainedChainsPerSession);
+    }
+
     private static JsonElement Request(params (string Role, string Content)[] messages)
     {
         string json = JsonSerializer.Serialize(new

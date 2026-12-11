@@ -69,7 +69,7 @@ public partial class Program
             app.Logger.LogWarning("{Warning}", warning);
         }
 
-        app.MapGet(HealthPath, () => Results.Ok(new { status = "ok" }));
+        app.MapGet(HealthPath, () => Results.Ok(new { status = "ok", service = ServiceSettings.HealthServiceIdentifier }));
         app.MapDecisionEndpoint();
         app.MapSessionEndpoints();
         return app;

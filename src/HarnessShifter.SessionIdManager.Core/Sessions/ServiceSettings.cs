@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Text.Json.Serialization;
 
 namespace HarnessShifter.SessionIdManager.Core.Sessions;
@@ -44,6 +45,13 @@ public sealed record ServiceSettings
 
     /// <summary>Default route for the decision endpoint.</summary>
     public const string DefaultEndpointPath = "/decision";
+
+    /// <summary>
+    /// Identifier the health route returns as its <c>service</c> value. The
+    /// launcher checks it so any process answering on the port does not count
+    /// as this service.
+    /// </summary>
+    public const string HealthServiceIdentifier = "hshifter-sessionid-manager";
 
     private const string MaxMessageTextCharactersKey = "maxMessageTextCharacters";
     private const string MaxLimitValueKey = "maxLimitValue";
@@ -342,7 +350,187 @@ public sealed record ServiceSettings
             return false;
         }
 
-        return separator < 0 || !span[(separator + 1)..].IsEmpty;
+        return separator < 0 || IsValidRouteConstraints(span[(separator + 1)..]);
+    }
+
+    // Unknown constraint names and bad constraint arguments fail here. Passing
+    // them to the route matcher would throw at MapPost time instead, so the
+    // caller falls back to the default endpoint path with a warning.
+    private static bool IsValidRouteConstraints(ReadOnlySpan<char> constraints)
+    {
+        while (!constraints.IsEmpty)
+        {
+            int nameLength = 0;
+            while (nameLength < constraints.Length && char.IsLetter(constraints[nameLength]))
+            {
+                nameLength++;
+            }
+
+            if (nameLength == 0)
+            {
+                return false;
+            }
+
+            ReadOnlySpan<char> name = constraints[..nameLength];
+            ReadOnlySpan<char> rest = constraints[nameLength..];
+            ReadOnlySpan<char> arguments = default;
+            bool hasArguments = false;
+            if (rest.StartsWith("("))
+            {
+                if (!TryReadConstraintArguments(rest, out arguments, out rest))
+                {
+                    return false;
+                }
+
+                hasArguments = true;
+            }
+
+            if (!IsValidRouteConstraint(name, arguments, hasArguments))
+            {
+                return false;
+            }
+
+            if (rest.IsEmpty)
+            {
+                return true;
+            }
+
+            if (!rest.StartsWith(":"))
+            {
+                return false;
+            }
+
+            constraints = rest[1..];
+        }
+
+        return false;
+    }
+
+    private static bool TryReadConstraintArguments(
+        ReadOnlySpan<char> rest,
+        out ReadOnlySpan<char> arguments,
+        out ReadOnlySpan<char> remainder)
+    {
+        int depth = 0;
+        for (int index = 0; index < rest.Length; index++)
+        {
+            char character = rest[index];
+            if (character == '\\' && index + 1 < rest.Length)
+            {
+                index++;
+                continue;
+            }
+
+            if (character == '(')
+            {
+                depth++;
+            }
+            else if (character == ')')
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    arguments = rest[1..index];
+                    remainder = rest[(index + 1)..];
+                    return true;
+                }
+            }
+        }
+
+        arguments = default;
+        remainder = default;
+        return false;
+    }
+
+    private static bool IsValidRouteConstraint(ReadOnlySpan<char> name, ReadOnlySpan<char> arguments, bool hasArguments)
+    {
+        if (IsNoArgumentConstraint(name))
+        {
+            return !hasArguments;
+        }
+
+        if (name.Equals("minlength", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("maxlength", StringComparison.OrdinalIgnoreCase))
+        {
+            return hasArguments && TryReadNonNegativeInt(arguments, out _);
+        }
+
+        if (name.Equals("length", StringComparison.OrdinalIgnoreCase))
+        {
+            return hasArguments
+                && (TryReadNonNegativeInt(arguments, out _)
+                    || TryReadOrderedPair(arguments, allowNegative: false));
+        }
+
+        if (name.Equals("min", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("max", StringComparison.OrdinalIgnoreCase))
+        {
+            return hasArguments
+                && long.TryParse(arguments, NumberStyles.Integer, CultureInfo.InvariantCulture, out _);
+        }
+
+        if (name.Equals("range", StringComparison.OrdinalIgnoreCase))
+        {
+            return hasArguments && TryReadOrderedPair(arguments, allowNegative: true);
+        }
+
+        if (name.Equals("regex", StringComparison.OrdinalIgnoreCase))
+        {
+            return hasArguments && IsValidRegexPattern(arguments);
+        }
+
+        return false;
+    }
+
+    private static bool IsValidRegexPattern(ReadOnlySpan<char> arguments)
+    {
+        if (arguments.IsEmpty)
+        {
+            return false;
+        }
+
+        try
+        {
+            _ = new Regex(arguments.ToString(), RegexOptions.None, TimeSpan.FromSeconds(1));
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsNoArgumentConstraint(ReadOnlySpan<char> name) =>
+        name.Equals("alpha", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("bool", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("datetime", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("decimal", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("double", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("file", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("float", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("guid", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("int", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("long", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("nonfile", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("required", StringComparison.OrdinalIgnoreCase);
+
+    private static bool TryReadNonNegativeInt(ReadOnlySpan<char> text, out int value) =>
+        int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value) && value >= 0;
+
+    private static bool TryReadOrderedPair(ReadOnlySpan<char> arguments, bool allowNegative)
+    {
+        int separator = arguments.IndexOf(',');
+        if (separator < 0 || arguments[(separator + 1)..].IndexOf(',') >= 0)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> first = arguments[..separator].Trim();
+        ReadOnlySpan<char> second = arguments[(separator + 1)..].Trim();
+        return long.TryParse(first, NumberStyles.Integer, CultureInfo.InvariantCulture, out long minimum)
+            && long.TryParse(second, NumberStyles.Integer, CultureInfo.InvariantCulture, out long maximum)
+            && minimum <= maximum
+            && (allowNegative || (minimum >= 0 && maximum >= 0));
     }
 
     private static void Warn(List<string> warnings, string key, JsonElement value, string fallback) =>
