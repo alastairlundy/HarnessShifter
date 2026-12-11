@@ -163,7 +163,7 @@ public sealed class PrefixTree
     /// <summary>Lists one entry per registered chain in registration order.</summary>
     public IReadOnlyList<ChainEntry> List()
     {
-        var entries = new List<ChainEntry>(_chains.Count);
+        List<ChainEntry> entries = new List<ChainEntry>(_chains.Count);
         foreach (Chain chain in _chains)
         {
             entries.Add(new ChainEntry(chain.SessionId, chain.Terminal.MessageHash));
@@ -197,7 +197,7 @@ public sealed class PrefixTree
 
     private WalkResult Walk(IReadOnlyList<string> messageHashes)
     {
-        var prefix = new List<PrefixTreeNode>(messageHashes.Count);
+        List<PrefixTreeNode> prefix = new List<PrefixTreeNode>(messageHashes.Count);
         Dictionary<string, PrefixTreeNode> children = RootChildren;
         int missing = 0;
 
@@ -222,7 +222,7 @@ public sealed class PrefixTree
         string sessionId,
         DateTimeOffset activity)
     {
-        var nodes = new List<PrefixTreeNode>(messageHashes.Count);
+        List<PrefixTreeNode> nodes = new List<PrefixTreeNode>(messageHashes.Count);
         Dictionary<string, PrefixTreeNode> children = RootChildren;
         int index = 0;
 
@@ -237,7 +237,7 @@ public sealed class PrefixTree
         for (; index < messageHashes.Count; index++)
         {
             string hash = messageHashes[index];
-            var node = new PrefixTreeNode(hash, sessionId, activity) { UseCount = 1 };
+            PrefixTreeNode node = new PrefixTreeNode(hash, sessionId, activity) { UseCount = 1 };
             children.Add(hash, node);
             nodes.Add(node);
             _nodeCount++;
@@ -247,7 +247,7 @@ public sealed class PrefixTree
         nodes[^1].LastActivityUtc = activity;
         nodes[^1].TerminalCount++;
         List<Chain> rootChains = RegisterRootChild(nodes[0]);
-        var chain = new Chain(sessionId, nodes[^1], nodes);
+        Chain chain = new Chain(sessionId, nodes[^1], nodes);
         rootChains.Add(chain);
         _chains.Add(chain);
 

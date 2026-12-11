@@ -163,8 +163,8 @@ public sealed class EvidenceLog
         {
             try
             {
-                var buffer = new ArrayBufferWriter<byte>();
-                using (var writer = new Utf8JsonWriter(buffer))
+                ArrayBufferWriter<byte> buffer = new ArrayBufferWriter<byte>();
+                using (Utf8JsonWriter writer = new Utf8JsonWriter(buffer))
                 {
                     writeEntry(writer);
                 }

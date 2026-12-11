@@ -253,7 +253,7 @@ public sealed class SessionFlow
             return new SessionDecision(continued.SessionId, RequestKind.Conversation, false);
         }
 
-        var created = new SessionState(freshId, declared, systemPromptHash, startingUserHash, now);
+        SessionState created = new SessionState(freshId, declared, systemPromptHash, startingUserHash, now);
         created.AddChain(hashes);
         _tree.Register(hashes, freshId, now);
         _sessions.Add(created);
@@ -401,7 +401,7 @@ public sealed class SessionFlow
             return;
         }
 
-        var collected = new List<string>();
+        List<string> collected = new List<string>();
         foreach (JsonElement message in messages.EnumerateArray())
         {
             string hash = CanonicalMessage.HashHistoryMessage(message);

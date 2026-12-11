@@ -20,7 +20,7 @@ public static class CanonicalMessage
     /// </summary>
     public static string CanonicalizeHistoryMessage(JsonElement message)
     {
-        var builder = new StringBuilder();
+        StringBuilder builder = new();
         AppendField(builder, "role", ReadString(message, "role"));
         AppendField(builder, "content", CanonicalizeContent(message));
         AppendField(builder, "tool_calls", CanonicalizeToolCalls(message));
@@ -36,7 +36,7 @@ public static class CanonicalMessage
     /// <summary>Builds the canonical form of one assistant reply: content text and tool calls.</summary>
     public static string CanonicalizeAssistantReply(JsonElement reply)
     {
-        var builder = new StringBuilder();
+        StringBuilder builder = new();
         AppendField(builder, "content", CanonicalizeContent(reply));
         AppendField(builder, "tool_calls", CanonicalizeToolCalls(reply));
         return builder.ToString();
@@ -64,7 +64,7 @@ public static class CanonicalMessage
             return string.Empty;
         }
 
-        var builder = new StringBuilder();
+        StringBuilder builder = new();
         foreach (JsonElement part in content.EnumerateArray())
         {
             if (TryReadString(part, "text", out string text))
@@ -125,7 +125,7 @@ public static class CanonicalMessage
 
     private static string CanonicalizeToolCalls(JsonElement message)
     {
-        var builder = new StringBuilder();
+        StringBuilder builder = new();
         if (TryReadProperty(message, "tool_calls", out JsonElement calls) &&
             calls.ValueKind == JsonValueKind.Array)
         {
@@ -140,7 +140,7 @@ public static class CanonicalMessage
 
     private static string CanonicalizeToolCall(JsonElement call)
     {
-        var builder = new StringBuilder();
+        StringBuilder builder = new();
         AppendField(builder, "id", ReadString(call, "id"));
         AppendField(builder, "type", ReadString(call, "type"));
 
@@ -198,7 +198,7 @@ public static class CanonicalMessage
 
     private static string CanonicalizeJson(JsonElement element)
     {
-        var builder = new StringBuilder();
+        StringBuilder builder = new();
         AppendJson(builder, element);
         return builder.ToString();
     }
