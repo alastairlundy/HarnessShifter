@@ -17,7 +17,7 @@ name: Publish release
 #              runs the TUnit suite against the tagged commit
 #   macos   -> osx-arm64 (native) + osx-x64 (cross-arch via the Xcode
 #              toolchains) -> version-less tar.gz archives
-# The msi job (below) publishes the Launcher AOT as each MSI's payload.
+# The msi job (below) publishes the launcher AOT as each MSI's payload.
 # Each build job smoke-runs the one binary it can execute on its own runner
 # (win-x64, linux-x64, osx-arm64); win-arm64, linux-arm64 and osx-x64 are
 # published without execution, matching the old smoke matrix's practice.
@@ -57,9 +57,9 @@ jobs:
         with:
           global-json-file: global.json
 
-      # The wixproj consumes the Launcher's publish output through an MSBuild
+      # The wixproj consumes the launcher's publish output through an MSBuild
       # task rather than a ProjectReference, so building it alone would never
-      # restore the Launcher - restore the solution graph first (the same
+      # restore the launcher - restore the solution graph first (the same
       # restore shape ci.yml uses on windows-latest).
       - name: Restore
         shell: bash
@@ -116,11 +116,11 @@ jobs:
       # stay out of the payload, matching the release archives.
       - name: Publish win-x64
         shell: bash
-        run: dotnet publish src/HarnessShifter.Launcher/HarnessShifter.Launcher.csproj -c Release -r win-x64 -p:PublishAot=true -p:CopyOutputSymbolsToPublishDirectory=false
+        run: dotnet publish src/HarnessShifter.Cli/HarnessShifter.Cli.csproj -c Release -r win-x64 -p:PublishAot=true -p:CopyOutputSymbolsToPublishDirectory=false
 
       - name: Publish win-arm64
         shell: bash
-        run: dotnet publish src/HarnessShifter.Launcher/HarnessShifter.Launcher.csproj -c Release -r win-arm64 -p:PublishAot=true -p:CopyOutputSymbolsToPublishDirectory=false
+        run: dotnet publish src/HarnessShifter.Cli/HarnessShifter.Cli.csproj -c Release -r win-arm64 -p:PublishAot=true -p:CopyOutputSymbolsToPublishDirectory=false
 
       # Files land at the archive root, matching the previous archive layout
       # (extract and run the binary beside it). Symbols stay out of the
@@ -130,9 +130,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force stage | Out-Null
-          Remove-Item src/HarnessShifter.Launcher/bin/Release/net10.0/win-x64/publish/*.pdb, src/HarnessShifter.Launcher/bin/Release/net10.0/win-x64/publish/*.dbg, src/HarnessShifter.Launcher/bin/Release/net10.0/win-arm64/publish/*.pdb, src/HarnessShifter.Launcher/bin/Release/net10.0/win-arm64/publish/*.dbg -ErrorAction SilentlyContinue
-          Compress-Archive -Path src/HarnessShifter.Launcher/bin/Release/net10.0/win-x64/publish/* -DestinationPath stage/harness-shifter-win-x64.zip
-          Compress-Archive -Path src/HarnessShifter.Launcher/bin/Release/net10.0/win-arm64/publish/* -DestinationPath stage/harness-shifter-win-arm64.zip
+          Remove-Item src/HarnessShifter.Cli/bin/Release/net11.0/win-x64/publish/*.pdb, src/HarnessShifter.Cli/bin/Release/net11.0/win-x64/publish/*.dbg, src/HarnessShifter.Cli/bin/Release/net11.0/win-arm64/publish/*.pdb, src/HarnessShifter.Cli/bin/Release/net11.0/win-arm64/publish/*.dbg -ErrorAction SilentlyContinue
+          Compress-Archive -Path src/HarnessShifter.Cli/bin/Release/net11.0/win-x64/publish/* -DestinationPath stage/harness-shifter-win-x64.zip
+          Compress-Archive -Path src/HarnessShifter.Cli/bin/Release/net11.0/win-arm64/publish/* -DestinationPath stage/harness-shifter-win-arm64.zip
 
       # Binary load, version stamping, and argument parsing only -
       # no harness launching, credential-store, or Codex TOML behavior here.
@@ -140,8 +140,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          csproj_version=$(sed -n 's/^[[:space:]]*<Version>\(.*\)<\/Version>.*/\1/p' src/HarnessShifter.Launcher/HarnessShifter.Launcher.csproj)
-          version_output=$(./src/HarnessShifter.Launcher/bin/Release/net10.0/win-x64/publish/harness-shifter.exe --version)
+          csproj_version=$(sed -n 's/^[[:space:]]*<Version>\(.*\)<\/Version>.*/\1/p' src/HarnessShifter.Cli/HarnessShifter.Cli.csproj)
+          version_output=$(./src/HarnessShifter.Cli/bin/Release/net11.0/win-x64/publish/harness-shifter.exe --version)
           case "$version_output" in
             "$csproj_version"*) ;;
             *)
@@ -149,7 +149,7 @@ jobs:
               exit 1
               ;;
           esac
-          help_output=$(./src/HarnessShifter.Launcher/bin/Release/net10.0/win-x64/publish/harness-shifter.exe --help)
+          help_output=$(./src/HarnessShifter.Cli/bin/Release/net11.0/win-x64/publish/harness-shifter.exe --help)
           if [ -z "$help_output" ]; then
             echo "::error::win-x64: --help produced no output"
             exit 1
@@ -235,8 +235,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          csproj_version=$(sed -n 's/^[[:space:]]*<Version>\(.*\)<\/Version>.*/\1/p' src/HarnessShifter.Launcher/HarnessShifter.Launcher.csproj)
-          binary=$(find src/HarnessShifter.Launcher/bin -type f -path '*linux-x64*' -name harness-shifter | head -n1)
+          csproj_version=$(sed -n 's/^[[:space:]]*<Version>\(.*\)<\/Version>.*/\1/p' src/HarnessShifter.Cli/HarnessShifter.Cli.csproj)
+          binary=$(find src/HarnessShifter.Cli/bin -type f -path '*linux-x64*' -name harness-shifter | head -n1)
           if [ -z "$binary" ]; then
             echo "::error::linux-x64: no published harness-shifter binary found"
             exit 1
@@ -292,11 +292,11 @@ jobs:
       # Symbols stay out of the payload, matching the release archives.
       - name: Publish osx-arm64
         shell: bash
-        run: dotnet publish src/HarnessShifter.Launcher/HarnessShifter.Launcher.csproj -c Release -r osx-arm64 -p:PublishAot=true -p:CopyOutputSymbolsToPublishDirectory=false
+        run: dotnet publish src/HarnessShifter.Cli/HarnessShifter.Cli.csproj -c Release -r osx-arm64 -p:PublishAot=true -p:CopyOutputSymbolsToPublishDirectory=false
 
       - name: Publish osx-x64
         shell: bash
-        run: dotnet publish src/HarnessShifter.Launcher/HarnessShifter.Launcher.csproj -c Release -r osx-x64 -p:PublishAot=true -p:CopyOutputSymbolsToPublishDirectory=false
+        run: dotnet publish src/HarnessShifter.Cli/HarnessShifter.Cli.csproj -c Release -r osx-x64 -p:PublishAot=true -p:CopyOutputSymbolsToPublishDirectory=false
 
       # Files land at the archive root, matching the previous archive layout
       # (extract and run the binary beside it). Symbols stay out of the
@@ -306,16 +306,16 @@ jobs:
         shell: bash
         run: |
           mkdir stage
-          tar -czf stage/harness-shifter-osx-arm64.tar.gz --exclude='*.pdb' --exclude='*.dbg' -C src/HarnessShifter.Launcher/bin/Release/net10.0/osx-arm64/publish .
-          tar -czf stage/harness-shifter-osx-x64.tar.gz --exclude='*.pdb' --exclude='*.dbg' -C src/HarnessShifter.Launcher/bin/Release/net10.0/osx-x64/publish .
+          tar -czf stage/harness-shifter-osx-arm64.tar.gz --exclude='*.pdb' --exclude='*.dbg' -C src/HarnessShifter.Cli/bin/Release/net11.0/osx-arm64/publish .
+          tar -czf stage/harness-shifter-osx-x64.tar.gz --exclude='*.pdb' --exclude='*.dbg' -C src/HarnessShifter.Cli/bin/Release/net11.0/osx-x64/publish .
 
       # Binary load, version stamping, and argument parsing only.
       - name: Smoke-run osx-arm64 (--version, --help)
         shell: bash
         run: |
           set -euo pipefail
-          csproj_version=$(sed -n 's/^[[:space:]]*<Version>\(.*\)<\/Version>.*/\1/p' src/HarnessShifter.Launcher/HarnessShifter.Launcher.csproj)
-          version_output=$(./src/HarnessShifter.Launcher/bin/Release/net10.0/osx-arm64/publish/harness-shifter --version)
+          csproj_version=$(sed -n 's/^[[:space:]]*<Version>\(.*\)<\/Version>.*/\1/p' src/HarnessShifter.Cli/HarnessShifter.Cli.csproj)
+          version_output=$(./src/HarnessShifter.Cli/bin/Release/net11.0/osx-arm64/publish/harness-shifter --version)
           case "$version_output" in
             "$csproj_version"*) ;;
             *)
@@ -323,7 +323,7 @@ jobs:
               exit 1
               ;;
           esac
-          help_output=$(./src/HarnessShifter.Launcher/bin/Release/net10.0/osx-arm64/publish/harness-shifter --help)
+          help_output=$(./src/HarnessShifter.Cli/bin/Release/net11.0/osx-arm64/publish/harness-shifter --help)
           if [ -z "$help_output" ]; then
             echo "::error::osx-arm64: --help produced no output"
             exit 1
@@ -365,9 +365,9 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          csproj_version=$(sed -n 's/^[[:space:]]*<Version>\(.*\)<\/Version>.*/\1/p' src/HarnessShifter.Launcher/HarnessShifter.Launcher.csproj)
+          csproj_version=$(sed -n 's/^[[:space:]]*<Version>\(.*\)<\/Version>.*/\1/p' src/HarnessShifter.Cli/HarnessShifter.Cli.csproj)
           if [ -z "$csproj_version" ]; then
-            echo "::error::No <Version> found in HarnessShifter.Launcher.csproj at ${TAG}; nothing was published."
+            echo "::error::No <Version> found in HarnessShifter.Cli.csproj at ${TAG}; nothing was published."
             exit 1
           fi
           # Tags are unprefixed (0.1.0). A leading 'v' is tolerated, but the
