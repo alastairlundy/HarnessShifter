@@ -16,6 +16,7 @@ using HarnessShifter.Core.Execution.Abstractions;
 using HarnessShifter.Core.Launch.Abstractions;
 using HarnessShifter.Core.Providers.Abstractions;
 using HarnessShifter.Core.Providers.Models;
+using HarnessShifter.Core.Sessions;
 using Microsoft.Extensions.DependencyInjection;
 using ModelsDotDevSharp.Abstractions;
 using ModelsDotDevSharp.Extensions;
@@ -86,6 +87,11 @@ services.AddSingleton<IProtocolEmissionPlanner>(_ => new ProtocolEmissionPlanner
 // provider services rather than constructed at the call site.
 services.AddSingleton<IApiKeyScrubList>(_ => new ApiKeyScrubList());
 
+// The session service starts only when a resolved provider names a session
+// header. It reads the service's own settings for the listen port and keeps
+// the process after the launcher exits, so one instance serves later launches.
+services.AddSingleton(_ => new SessionServiceLauncher(settingsDir));
+
 // The models.dev catalog behind bare-model qualification: the
 // ModelsDotDevSharp client services register through the package's own
 // extension, and the cache that owns load, the freshness window, fetch,
@@ -132,7 +138,8 @@ services.AddSingleton(serviceProvider => new LaunchFlow(
     serviceProvider.GetRequiredService<ReasoningOptionsLookup>(),
     serviceProvider.GetRequiredService<ReasoningLevelValidator>(),
     serviceProvider.GetRequiredService<IModelChoicePrompt>(),
-    serviceProvider.GetRequiredService<IApiKeyScrubList>()));
+    serviceProvider.GetRequiredService<IApiKeyScrubList>(),
+    serviceProvider.GetRequiredService<SessionServiceLauncher>()));
 services.AddSingleton(serviceProvider =>
     new LaunchOrchestrator(serviceProvider.GetRequiredService<LaunchFlow>()));
 

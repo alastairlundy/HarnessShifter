@@ -3,4 +3,7 @@
   <Project Path="HarnessShifter.Cli/HarnessShifter.Cli.csproj" />
   <Project Path="HarnessShifter.Core/HarnessShifter.Core.csproj" />
   <Project Path="HarnessShifter.Installer/HarnessShifter.Installer.wixproj" Type="b7dd6f7e-def8-4e67-b5b7-07ef123db6f0" />
+  <Project Path="HarnessShifter.SessionIdManager.Core/HarnessShifter.SessionIdManager.Core.csproj" />
+  <Project Path="HarnessShifter.SessionIdManager/HarnessShifter.SessionIdManager.csproj" />
+  <Project Path="HarnessShifter.SessionIdManager.Tests/HarnessShifter.SessionIdManager.Tests.csproj" />
 </Solution>

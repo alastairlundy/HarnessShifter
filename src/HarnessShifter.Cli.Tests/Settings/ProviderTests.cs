@@ -13,6 +13,7 @@ public class ProviderTests
             BaseUri = new Uri("https://api.openai.com/v1"),
             DefaultProtocol = ProtocolKind.OpenAiChat,
             DefaultModel = "gpt-4",
+            SessionHeader = "X-Session-Id",
             ApiKey = "harness-shifter-key:my-api"
         };
 
@@ -20,6 +21,7 @@ public class ProviderTests
         await Assert.That(backend.BaseUri).IsEqualTo(new Uri("https://api.openai.com/v1"));
         await Assert.That(backend.DefaultProtocol).IsEqualTo(ProtocolKind.OpenAiChat);
         await Assert.That(backend.DefaultModel).IsEqualTo("gpt-4");
+        await Assert.That(backend.SessionHeader).IsEqualTo("X-Session-Id");
         await Assert.That(backend.ApiKey).IsEqualTo("harness-shifter-key:my-api");
     }
 
@@ -34,6 +36,7 @@ public class ProviderTests
         };
 
         await Assert.That(backend.DefaultModel).IsNull();
+        await Assert.That(backend.SessionHeader).IsNull();
         await Assert.That(backend.ApiKey).IsNull();
     }
 }

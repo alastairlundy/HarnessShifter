@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+        <!-- Socket-binding tests live here, outside the default solution
+             suite (HarnessShifter.slnx), so the default solution test run
+             stays network-free. Run this project explicitly to exercise
+             real loopback binding. -->
+        <TestingPlatformCommandLineArguments>--ignore-exit-code 8</TestingPlatformCommandLineArguments>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Meziantou.Analyzer">
+          <PrivateAssets>all</PrivateAssets>
+          <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="TUnit" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- These tests start the real ASP.NET Core application on a
+             loopback socket, so they need the same shared framework as the
+             host project. -->
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\HarnessShifter.SessionIdManager.Core\HarnessShifter.SessionIdManager.Core.csproj" />
+        <ProjectReference Include="..\HarnessShifter.SessionIdManager\HarnessShifter.SessionIdManager.csproj" />
+    </ItemGroup>
+
+</Project>

@@ -244,6 +244,7 @@ harness-shifter config path
 | `providers.<name>.endpoint` | read/write | Absolute URL of a saved entry |
 | `providers.<name>.protocol` | read/write | `openai-chat`, `openai-responses`, or `anthropic` |
 | `providers.<name>.defaultModel` | read/write | Per-entry default model |
+| `providers.<name>.sessionHeader` | read/write | Header name for a session identifier; an empty value unsets it |
 
 The settings file stores protocol names in lowercase. Protocol input is case insensitive on the CLI, in `config set`, in the wizard, and in hand-edited files; the launcher writes the canonical spelling back on the next save. Files written by earlier builds used numeric ordinals and still load.
 
@@ -252,6 +253,8 @@ Using any other key exits with code 2. That includes an unknown key, a key that 
 `config set defaultProvider <name>` is the only way to move the default pointer. The command checks the name against your saved entries, prints `Default provider set to '<name>'`, and succeeds without changing anything if the pointer already names that entry. An unknown name exits with code 8, as do both default-pointer refusals the command exists to fix: DanglingDefaultProvider (the default-provider pointer is set but names no saved entry) and AbsentDefaultProvider (the pointer is empty while saved entries exist, with no first-entry fallback).
 
 `config set defaultReasoningLevel <level>` stores the level verbatim: it is global, takes no provider name, and is not checked against the catalog. The same default is written by `launch --reasoning <level> --persist reasoning`, which saves the level that launch used. A per-run `--reasoning` always wins over the saved default; see [Reasoning levels](#reasoning-levels).
+
+When a resolved provider has `sessionHeader`, a launch starts the loopback session service if it is not already running and prints the service base URL and the header name on stderr. The service listens on the port in its own config file (`hshifter-sessionid-manager.json` in the HarnessShifter config directory). It starts detached, is reused while healthy, and is never stopped by the launcher; stop it yourself when you no longer need it. An empty header value unsets the setting and skips the service. No harness sends requests to the service in this pre-release. Per-request consultation is future work, and the launch does not send the header.
 
 ### Clearing and resetting
 
