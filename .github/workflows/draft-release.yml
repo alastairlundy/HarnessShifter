@@ -55,9 +55,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version=$(sed -n 's/^[[:space:]]*<Version>\(.*\)<\/Version>.*/\1/p' src/HarnessShifter.Launcher/HarnessShifter.Launcher.csproj)
+          version=$(sed -n 's/^[[:space:]]*<Version>\(.*\)<\/Version>.*/\1/p' src/HarnessShifter.Cli/HarnessShifter.Cli.csproj)
           if [ -z "$version" ]; then
-            echo "::error::No <Version> found in HarnessShifter.Launcher.csproj"
+            echo "::error::No <Version> found in HarnessShifter.Cli.csproj"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"

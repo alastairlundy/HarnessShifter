@@ -35,12 +35,12 @@ enable_publish_packages_in_draft = false
 # wixproj defines neither target shape (MSB4057 on GetAssemblyVersion; OutputType
 # "Package" is not a value it understands). The installers do not belong to this
 # build anyway: the MSIs are produced by publish-release.yml's windows-only job.
-# The three .csproj entries keep the Launcher, its Core library (skipped by app
+# The three .csproj entries keep the Cli exe, its Core library (skipped by app
 # packaging - it is a Library) and the TUnit test project in the build and tests.
 project = [
-  "src/HarnessShifter.Launcher/HarnessShifter.Launcher.csproj",
-  "src/HarnessShifter.Launcher.Core/HarnessShifter.Launcher.Core.csproj",
-  "src/HarnessShifter.Launcher.Tests/HarnessShifter.Launcher.Tests.csproj",
+  "src/HarnessShifter.Cli/HarnessShifter.Cli.csproj",
+  "src/HarnessShifter.Core/HarnessShifter.Core.csproj",
+  "src/HarnessShifter.Cli.Tests/HarnessShifter.Cli.Tests.csproj",
 ]
 configuration = "Release"
 configuration_debug = "Debug"
