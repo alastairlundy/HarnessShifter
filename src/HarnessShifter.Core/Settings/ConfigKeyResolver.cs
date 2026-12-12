@@ -6,7 +6,8 @@ namespace HarnessShifter.Core.Settings;
 /// <c>schemaVersion</c> and <c>providers</c> (names only), and the per-entry
 /// fields <c>providers.&lt;name&gt;.endpoint</c>,
 /// <c>providers.&lt;name&gt;.protocol</c>,
-/// <c>providers.&lt;name&gt;.defaultModel</c>. Nothing here addresses secret
+/// <c>providers.&lt;name&gt;.defaultModel</c>, and
+/// <c>providers.&lt;name&gt;.sessionHeader</c>. Nothing here addresses secret
 /// material, provider creation/deletion, or raw JSON paths - unknown or
 /// unaddressable keys are usage errors. Model entries are deliberately not
 /// scriptable: the catalog belongs to the <c>provider model</c> verbs.
@@ -14,7 +15,7 @@ namespace HarnessShifter.Core.Settings;
 public static class ConfigKeyResolver
 {
     private static readonly string[] WritableProviderFields =
-        ["endpoint", "protocol", "defaultModel"];
+        ["endpoint", "protocol", "defaultModel", "sessionHeader"];
 
     /// <summary>Reads a typed key. Fails with <see cref="ConfigKeyFailure.UnknownKey"/> for anything outside the set.</summary>
     public static ConfigKeyResult Get(LauncherSettings settings, string key)
@@ -58,7 +59,8 @@ public static class ConfigKeyResolver
             {
                 "endpoint" => Ok(entry.BaseUri.ToString()),
                 "protocol" => Ok(ProviderResolution.ProtocolName(entry.DefaultProtocol)),
-                _ => Ok(entry.DefaultModel ?? string.Empty),
+                "defaultModel" => Ok(entry.DefaultModel ?? string.Empty),
+                _ => Ok(entry.SessionHeader ?? string.Empty),
             };
         }
 
@@ -232,6 +234,25 @@ public static class ConfigKeyResolver
 
                 return ApplyField(settings, entry, key, entry with { DefaultProtocol = kind.Value });
 
+            case "sessionHeader":
+                // An empty value is the built-in opt-out, so a user can undo
+                // a header without editing the settings file by hand.
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    return ApplyField(settings, entry, key, entry with { SessionHeader = null })
+                        with { Message = $"{key} unset; no session header is sent." };
+                }
+
+                if (!Sessions.SessionHeaderValidator.IsValid(value))
+                {
+                    return Fail(
+                        ConfigKeyFailure.InvalidValue,
+                        $"Invalid session header '{value}': use an HTTP header name made of letters, " +
+                        "digits, and !#$%&'*+-.^_`|~ characters.");
+                }
+
+                return ApplyField(settings, entry, key, entry with { SessionHeader = value });
+
             default:
                 return ApplyField(settings, entry, key, entry with { DefaultModel = value });
         }
@@ -308,7 +329,7 @@ public static class ConfigKeyResolver
     private static ConfigKeyResult ApplyField(LauncherSettings settings, Provider entry, string key, Provider updated)
     {
         // Field writes never create entries and never touch ApiKey: only the
-        // addressed endpoint/protocol/defaultModel changes.
+        // addressed field changes.
         int index = IndexOfProvider(settings.Providers, entry.Name);
 
         if (index >= 0)
@@ -332,7 +353,9 @@ public static class ConfigKeyResolver
             ? updated.BaseUri.ToString()
             : key.EndsWith(".protocol", StringComparison.Ordinal)
                 ? ProviderResolution.ProtocolName(updated.DefaultProtocol)
-                : updated.DefaultModel ?? string.Empty;
+                : key.EndsWith(".sessionHeader", StringComparison.Ordinal)
+                    ? updated.SessionHeader ?? string.Empty
+                    : updated.DefaultModel ?? string.Empty;
 
     /// <summary>
     /// Splits <c>providers.&lt;name&gt;.&lt;field&gt;</c> into its two trailing
@@ -394,7 +417,7 @@ public static class ConfigKeyResolver
     private static string UnknownKeyMessage(string key) =>
         $"Unknown settings key '{key}'. Valid keys: defaultProvider, defaultReasoningLevel, " +
         "schemaVersion, providers, providers.<name>.endpoint, providers.<name>.protocol, " +
-        "providers.<name>.defaultModel.";
+        "providers.<name>.defaultModel, providers.<name>.sessionHeader.";
 
     private static string UnaddressableMessage(string key, string name) =>
         $"Unknown settings key '{key}': no provider entry named '{name}'. " +

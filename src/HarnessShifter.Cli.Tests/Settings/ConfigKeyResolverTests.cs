@@ -90,6 +90,29 @@ public class ConfigKeyResolverTests
     }
 
     [Test]
+    public async Task Get_session_header_reads_each_provider_independently()
+    {
+        LauncherSettings settings = SettingsWith();
+        ConfigKeyResolver.Set(settings, "providers.default.sessionHeader", "X-Session-Id");
+        ConfigKeyResolver.Set(settings, "providers.work.sessionHeader", "X-Conversation-Id");
+
+        await Assert.That(ConfigKeyResolver.Get(settings, "providers.default.sessionHeader").Value)
+            .IsEqualTo("X-Session-Id");
+        await Assert.That(ConfigKeyResolver.Get(settings, "providers.work.sessionHeader").Value)
+            .IsEqualTo("X-Conversation-Id");
+        await Assert.That(ConfigKeyResolver.Get(settings, "providers.default.sessionHeader").IsSuccess).IsTrue();
+    }
+
+    [Test]
+    public async Task Get_unset_session_header_reads_empty()
+    {
+        ConfigKeyResult result = ConfigKeyResolver.Get(SettingsWith(), "providers.default.sessionHeader");
+
+        await Assert.That(result.IsSuccess).IsTrue();
+        await Assert.That(result.Value).IsEqualTo(string.Empty);
+    }
+
+    [Test]
     public async Task Get_unknown_key_is_a_usage_error()
     {
         ConfigKeyResult result = ConfigKeyResolver.Get(SettingsWith(), "providers.default.apiKey");
@@ -220,6 +243,73 @@ public class ConfigKeyResolverTests
         await Assert.That(result.Settings).IsNotNull();
         await Assert.That(result.IsSuccess).IsTrue();
         await Assert.That(result.Settings.Providers[0].DefaultModel).IsEqualTo("claude-sonnet-5");
+    }
+
+    [Test]
+    public async Task Set_session_header_persists_without_touching_sibling_fields()
+    {
+        LauncherSettings settings = SettingsWith();
+
+        ConfigKeyResult result = ConfigKeyResolver.Set(
+            settings, "providers.default.sessionHeader", "X-Session-Id");
+
+        await Assert.That(result.IsSuccess).IsTrue();
+        await Assert.That(result.Settings).IsNotNull();
+        Provider updated = result.Settings.Providers[0];
+        await Assert.That(updated.SessionHeader).IsEqualTo("X-Session-Id");
+        await Assert.That(updated.DefaultModel).IsEqualTo("gpt-4");
+        await Assert.That(updated.ApiKey).IsEqualTo("harness-shifter-key:default");
+        await Assert.That(result.Settings.Providers[1].SessionHeader).IsNull();
+    }
+
+    [Test]
+    public async Task Set_empty_session_header_unsets_it()
+    {
+        LauncherSettings settings = SettingsWith();
+        ConfigKeyResolver.Set(settings, "providers.default.sessionHeader", "X-Session-Id");
+
+        ConfigKeyResult result = ConfigKeyResolver.Set(settings, "providers.default.sessionHeader", "  ");
+
+        await Assert.That(result.IsSuccess).IsTrue();
+        await Assert.That(result.Settings).IsNotNull();
+        await Assert.That(result.Settings.Providers[0].SessionHeader).IsNull();
+        await Assert.That(ConfigKeyResolver.Get(result.Settings, "providers.default.sessionHeader").Value)
+            .IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task Set_invalid_session_header_fails_without_mutating()
+    {
+        LauncherSettings settings = SettingsWith();
+
+        ConfigKeyResult result = ConfigKeyResolver.Set(
+            settings, "providers.default.sessionHeader", "X Session:Id");
+
+        await Assert.That(result.IsSuccess).IsFalse();
+        await Assert.That(result.Failure).IsEqualTo(ConfigKeyFailure.InvalidValue);
+        await Assert.That(result.Settings).IsNull();
+        await Assert.That(settings.Providers[0].SessionHeader).IsNull();
+    }
+
+    [Test]
+    public async Task Set_session_header_rejects_non_token_characters_and_accepts_token_punctuation()
+    {
+        LauncherSettings settings = SettingsWith();
+
+        ConfigKeyResult slash = ConfigKeyResolver.Set(
+            settings, "providers.default.sessionHeader", "X/Session");
+        await Assert.That(slash.IsSuccess).IsFalse();
+        await Assert.That(slash.Failure).IsEqualTo(ConfigKeyFailure.InvalidValue);
+
+        ConfigKeyResult unicode = ConfigKeyResolver.Set(
+            settings, "providers.default.sessionHeader", "X-Séssion");
+        await Assert.That(unicode.IsSuccess).IsFalse();
+
+        ConfigKeyResult token = ConfigKeyResolver.Set(
+            settings, "providers.default.sessionHeader", "X-Custom_1|v2");
+        await Assert.That(token.IsSuccess).IsTrue();
+        await Assert.That(ConfigKeyResolver.Get(settings, "providers.default.sessionHeader").Value)
+            .IsEqualTo("X-Custom_1|v2");
     }
 
     [Test]

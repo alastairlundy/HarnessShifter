@@ -112,7 +112,7 @@ public sealed class ConfigCommand : Command
             Description =
                 "The typed settings key: defaultProvider, defaultReasoningLevel, schemaVersion, " +
                 "providers, providers.<name>.endpoint, providers.<name>.protocol, " +
-                "or providers.<name>.defaultModel",
+                "providers.<name>.defaultModel, or providers.<name>.sessionHeader",
         };
 
         Command cmd = new("get", "Read a non-secret setting by its typed key") { keyArg };
@@ -148,7 +148,8 @@ public sealed class ConfigCommand : Command
         {
             Description =
                 "The typed settings key: defaultProvider, defaultReasoningLevel, " +
-                "providers.<name>.endpoint, providers.<name>.protocol, or providers.<name>.defaultModel",
+                "providers.<name>.endpoint, providers.<name>.protocol, " +
+                "providers.<name>.defaultModel, or providers.<name>.sessionHeader",
         };
         Argument<string> valueArg = new("value")
         {

@@ -26,6 +26,13 @@ public sealed record Provider
     public string? DefaultModel { get; init; }
 
     /// <summary>
+    /// Header name that carries a session identifier to this provider's API.
+    /// Null means HarnessShifter does not send the header.
+    /// </summary>
+    [JsonPropertyName("sessionHeader")]
+    public string? SessionHeader { get; init; }
+
+    /// <summary>
     /// Opaque credential pointer at rest (<c>harness-shifter-key:&lt;name&gt;</c>), never
     /// secret material; null until a key is stored.
     /// </summary>

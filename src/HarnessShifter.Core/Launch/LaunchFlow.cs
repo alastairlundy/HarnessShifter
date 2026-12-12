@@ -7,6 +7,7 @@ using HarnessShifter.Core.Providers.Abstractions;
 using HarnessShifter.Core.Providers.Models;
 using HarnessShifter.Core.Settings;
 using HarnessShifter.Core.Settings.Security;
+using HarnessShifter.Core.Sessions;
 using ModelsDotDevSharp;
 
 namespace HarnessShifter.Core.Launch;
@@ -57,6 +58,7 @@ public sealed class LaunchFlow
     private readonly ReasoningLevelValidator _reasoningValidator;
     private readonly IModelChoicePrompt _modelChoicePrompt;
     private readonly IApiKeyScrubList _apiKeyScrubList;
+    private readonly SessionServiceLauncher _sessionServiceLauncher;
 
     public LaunchFlow(
         SettingsStore settingsStore,
@@ -74,7 +76,8 @@ public sealed class LaunchFlow
         ReasoningOptionsLookup reasoningOptionsLookup,
         ReasoningLevelValidator reasoningValidator,
         IModelChoicePrompt modelChoicePrompt,
-        IApiKeyScrubList apiKeyScrubList)
+        IApiKeyScrubList apiKeyScrubList,
+        SessionServiceLauncher? sessionServiceLauncher = null)
     {
         _settingsStore = settingsStore;
         _backupService = backupService;
@@ -92,6 +95,7 @@ public sealed class LaunchFlow
         _reasoningValidator = reasoningValidator;
         _modelChoicePrompt = modelChoicePrompt;
         _apiKeyScrubList = apiKeyScrubList;
+        _sessionServiceLauncher = sessionServiceLauncher ?? new SessionServiceLauncher();
     }
 
     /// <summary>
@@ -212,6 +216,7 @@ public sealed class LaunchFlow
         public string? ResolvedModel { get; set; }
         public string? ValidatedLevel { get; set; }
         public string? ApiKey { get; set; }
+        public Provider? SessionProvider { get; set; }
         public LaunchPlan Plan { get; set; } = null!;
     }
 
@@ -605,6 +610,7 @@ public sealed class LaunchFlow
                     .ResolveAsync(providerCase.Provider, _keyStore, ct)
                     .ConfigureAwait(false);
                 apiKey = resolvedProvider.ApiKey;
+                session.SessionProvider = resolvedProvider;
                 break;
 
             case LaunchResolution.AdHocCase:
@@ -628,6 +634,8 @@ public sealed class LaunchFlow
     /// <summary>
     /// Applies the GUI-only gates, builds the adapter payload and plan, then
     /// restricts the plan to declared surfaces and scrubs ambient key values.
+    /// A stored provider that names a session header starts the session
+    /// service here, before any configuration write or harness spawn.
     /// An adapter refusal before any write folds into a typed refusal.
     /// </summary>
     private async Task<LaunchOutcome?> PlanAsync(LaunchSession session, CancellationToken ct)
@@ -678,7 +686,53 @@ public sealed class LaunchFlow
         }
 
         session.Plan = plan;
+        await StartSessionServiceIfRequestedAsync(session, ct).ConfigureAwait(false);
         return null;
+    }
+
+    /// <summary>
+    /// Starts the session service when the resolved stored provider names a
+    /// session header. An invalid stored name is ignored with a warning, and
+    /// a service that cannot start warns without failing the launch. No
+    /// harness sends requests to the decision endpoint in this release, so
+    /// the output says so instead of implying the header is in use.
+    /// </summary>
+    private async Task StartSessionServiceIfRequestedAsync(LaunchSession session, CancellationToken ct)
+    {
+        if (session.SessionProvider?.SessionHeader is not { Length: > 0 } sessionHeader)
+        {
+            return;
+        }
+
+        if (!SessionHeaderValidator.IsValid(sessionHeader))
+        {
+            // Stored settings are hand-editable, so the config-set
+            // validation cannot be assumed here. An invalid name is
+            // ignored (never echoed back: it could carry newlines).
+            await Console.Error.WriteLineAsync(
+                "Ignoring invalid configured session header name; continuing without it.")
+                .ConfigureAwait(false);
+            return;
+        }
+
+        bool running = await _sessionServiceLauncher.EnsureRunningAsync(ct).ConfigureAwait(false);
+        if (running)
+        {
+            await Console.Error.WriteLineAsync(
+                $"Session service base URL: {_sessionServiceLauncher.BaseUri}").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync(
+                $"Session header name: {sessionHeader}").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync(
+                "Harness-side session consultation is future work; this launch does not send the header.")
+                .ConfigureAwait(false);
+        }
+        else
+        {
+            await Console.Error.WriteLineAsync(
+                $"Session service could not be started at {_sessionServiceLauncher.BaseUri}; " +
+                "continuing without it.")
+                .ConfigureAwait(false);
+        }
     }
 
     /// <summary>
