@@ -11,7 +11,7 @@ By participating you agree to the [Contributor Covenant Code of Conduct](CODE_OF
 
 ## Development environment
 
-You need git and the .NET SDK pinned by [`global.json`](global.json) (currently 10.0.401 with `rollForward: latestFeature`). Check the SDK with `dotnet --version`.
+You need git and the .NET SDK pinned by [`global.json`](global.json) (currently 11.0.101 with `rollForward: latestFeature`). Check the SDK with `dotnet --version`.
 
 Nothing else. The test suite runs on fakes, so no agent harnesses, no API keys, and no network access are required to build the project or run the tests.
 

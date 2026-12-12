@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
-        <!-- Exclusively net10.0, so no TFM condition: gates the trim/AOT/single-file
+        <!-- Exclusively net11.0, so no TFM condition: gates the trim/AOT/single-file
              analyzers on every build, keeping the app publishable with
              PublishAot/PublishTrimmed without new IL warnings creeping in. -->
         <IsAotCompatible>true</IsAotCompatible>
