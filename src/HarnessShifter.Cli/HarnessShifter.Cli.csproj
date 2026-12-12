@@ -7,7 +7,7 @@
              analyzers on every build, keeping the launcher publishable with
              PublishAot/PublishTrimmed without new IL warnings creeping in. -->
         <IsAotCompatible>true</IsAotCompatible>
-        <!-- Binary is `harness-shifter`; project and namespace stay HarnessShifter.Launcher. -->
+        <!-- Binary is `harness-shifter`; project is HarnessShifter.Cli. -->
         <AssemblyName>harness-shifter</AssemblyName>
         <PackageId>HarnessShifter</PackageId>
         <Authors>Alastair Lundy</Authors>
@@ -31,7 +31,7 @@
         <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
 
         <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
-        <RepositoryUrl>https://github.com/alastairlundy/harness-shifter</RepositoryUrl>
+        <RepositoryUrl>https://github.com/alastairlundy/HarnessShifter</RepositoryUrl>
         <Title>HarnessShifter</Title>
         <Copyright>Copyright (c) 2026 Alastair Lundy</Copyright>
         <RepositoryType>git</RepositoryType>
