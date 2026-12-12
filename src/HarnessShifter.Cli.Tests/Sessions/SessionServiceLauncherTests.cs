@@ -1,6 +1,7 @@
 using System.Reflection;
 using CliInvoke.Core;
 using HarnessShifter.Core.Sessions;
+using HarnessShifter.SessionIdManager.Core.Sessions;
 
 namespace HarnessShifter.Cli.Tests.Sessions;
 
@@ -179,4 +180,46 @@ public class SessionServiceLauncherTests
             Directory.Delete(directory, true);
         }
     }
+
+    [Test]
+    public async Task Health_payload_with_the_current_service_and_version_is_reused()
+    {
+        string body = HealthPayload(SessionServiceVersion.Current);
+
+        await Assert.That(SessionServiceLauncher.IsExpectedHealthPayload(body)).IsTrue();
+    }
+
+    [Test]
+    public async Task Health_payload_from_another_version_is_not_reused()
+    {
+        string body = HealthPayload("0.0.0");
+
+        await Assert.That(SessionServiceLauncher.IsExpectedHealthPayload(body)).IsFalse();
+    }
+
+    [Test]
+    public async Task Health_payload_without_a_version_is_not_reused()
+    {
+        const string Body = """{"status":"ok","service":"hshifter-sessionid-manager"}""";
+
+        await Assert.That(SessionServiceLauncher.IsExpectedHealthPayload(Body)).IsFalse();
+    }
+
+    [Test]
+    public async Task Health_payload_from_a_foreign_service_is_not_reused()
+    {
+        string body = HealthPayload(SessionServiceVersion.Current)
+            .Replace(ServiceSettings.HealthServiceIdentifier, "something-else", StringComparison.Ordinal);
+
+        await Assert.That(SessionServiceLauncher.IsExpectedHealthPayload(body)).IsFalse();
+    }
+
+    [Test]
+    public async Task Malformed_health_payload_is_not_reused()
+    {
+        await Assert.That(SessionServiceLauncher.IsExpectedHealthPayload("{not json")).IsFalse();
+    }
+
+    private static string HealthPayload(string version) =>
+        $$"""{"status":"ok","service":"hshifter-sessionid-manager","version":"{{version}}"}""";
 }

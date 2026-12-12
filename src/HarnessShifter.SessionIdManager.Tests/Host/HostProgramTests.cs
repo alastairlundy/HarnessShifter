@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Reflection;
+using System.Text.Json;
 using HarnessShifter.SessionIdManager.Core.Sessions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -33,6 +34,32 @@ public class HostProgramTests
             await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
             string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             await Assert.That(body.Contains("ok", StringComparison.Ordinal)).IsTrue();
+        }
+        finally
+        {
+            await app.DisposeAsync().ConfigureAwait(false);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task Health_endpoint_advertises_the_service_identity_and_version()
+    {
+        string directory = CreateTempDir();
+        WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
+        try
+        {
+            await app.StartAsync().ConfigureAwait(false);
+
+            using HttpClient client = app.GetTestServer().CreateClient();
+            HttpResponseMessage response = await client.GetAsync(Program.HealthPath).ConfigureAwait(false);
+            string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+
+            using JsonDocument document = JsonDocument.Parse(body);
+            JsonElement root = document.RootElement;
+            await Assert.That(root.GetProperty("status").GetString()).IsEqualTo("ok");
+            await Assert.That(root.GetProperty("service").GetString()).IsEqualTo(ServiceSettings.HealthServiceIdentifier);
+            await Assert.That(root.GetProperty("version").GetString()).IsEqualTo(SessionServiceVersion.Current);
         }
         finally
         {

@@ -61,15 +61,15 @@
 
     <!--
       The session service is a separate executable the launcher spawns by
-      name next to itself (see SessionServiceLauncher), so it must ship
-      wherever the launcher ships. Publishing the host into the launcher's
-      publish directory here makes that shape follow the launcher publish
-      automatically: the release archives glob the publish directory, and
-      the installer's payload is this same publish, so no pipeline restates
-      the host. The host publishes self-contained but not AOT/single-file:
-      an ASP.NET Core host cannot use the launcher's AOT shape, and a
-      framework-dependent host would demand a .NET runtime the AOT launcher
-      never asked the user to install.
+      name next to itself (see SessionServiceLauncher). It must ship wherever
+      the launcher ships. Publishing the host into the launcher's publish
+      directory makes that happen. The release archives glob the publish
+      directory, and the installer's payload is the same publish. No pipeline
+      step restates the host. The host is Native AOT and self-contained like
+      the launcher, with source-generated HTTP responses. A framework-dependent
+      host would demand a .NET runtime the AOT launcher never asks users to
+      install. AOT implies single-file and trimming, so those switches are not
+      restated here.
     -->
     <Target Name="PublishSessionServiceHost" AfterTargets="Publish"
             Condition="'$(RuntimeIdentifier)' != '' and '$(PublishDir)' != ''">
@@ -78,7 +78,7 @@
             <_SessionHostConfiguration Condition="'$(Configuration)' != ''">$(Configuration)</_SessionHostConfiguration>
             <_SessionHostPublishDir>$(IntermediateOutputPath)session-host-publish/</_SessionHostPublishDir>
         </PropertyGroup>
-        <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)/../HarnessShifter.SessionIdManager/HarnessShifter.SessionIdManager.csproj&quot; -c $(_SessionHostConfiguration) -r $(RuntimeIdentifier) --self-contained true -p:PublishSingleFile=false -p:PublishTrimmed=false -p:PublishAot=false -p:CopyOutputSymbolsToPublishDirectory=false -o &quot;$(_SessionHostPublishDir)&quot;" />
+        <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)/../HarnessShifter.SessionIdManager/HarnessShifter.SessionIdManager.csproj&quot; -c $(_SessionHostConfiguration) -r $(RuntimeIdentifier) --self-contained true -p:PublishAot=true -p:CopyOutputSymbolsToPublishDirectory=false -o &quot;$(_SessionHostPublishDir)&quot;" />
         <ItemGroup>
             <_SessionHostPublishFiles Include="$(_SessionHostPublishDir)**/*" />
         </ItemGroup>
