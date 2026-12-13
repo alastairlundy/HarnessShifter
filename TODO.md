@@ -22,7 +22,7 @@ Harnesses worth considering for future support, not yet committed work:
 - [ ] Goose (Desktop App)
 - [ ] Droid CLI
 - [ ] Cline CLI (already tracked above)
-- [ ] Cursor CLI
+- [ ] Grok Build CLI
 - [ ] OpenHands
 - [ ] DeepAgents
 - [ ] Junie CLI
