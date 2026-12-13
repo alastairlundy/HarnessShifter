@@ -1,4 +1,4 @@
-# TODO: HarnessShifter.Launcher
+# TODO: HarnessShifter
 
 Deferred decisions and future work. Standing "we deliberately don't do this" refusals live in `docs/agents/out-of-scope.md`.
 
