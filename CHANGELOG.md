@@ -28,6 +28,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Where a harness is reported as not installed, the message now carries the PATH caveat: the probe sees only this process's PATH, so a harness installed elsewhere is indistinguishable from one that was never installed.
 - The wizard renders state on its choices: an uninstalled harness is red, protocol-incompatible harnesses and models carry an orange `incompatible: <protocols>` annotation, and incompatible models are marked rather than dropped. Codex and Claude Code now show as "Codex CLI" and "Claude Code" in the wizard and launcher messages; their command identifiers still work as input.
 - Release binaries are now Native AOT. Every shipped archive and installer carries a single self-contained executable of about 10 MB per platform, where 0.1.1 shipped roughly 80 MB.
+- The launcher and its supporting projects now target .NET 11 instead of .NET 10. The Native AOT release binaries are built against the new runtime.
 
 ### Fixed
 

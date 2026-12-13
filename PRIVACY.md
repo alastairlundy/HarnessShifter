@@ -1,6 +1,6 @@
 # Privacy policy
 
-**Version 1.1. Effective 18 November 2026.**
+**Version 1.1. Effective 14 December 2026.**
 
 The law of England and Wales applies to this policy. The maintainers are based in the United Kingdom, and UK GDPR and the Data Protection Act 2018 apply to us.
 
@@ -141,7 +141,7 @@ The program does not target or aim to attract individuals under the age of 18. W
 
 ## Changes to this policy
 
-Changes land in this repository and ship with a release. This is Version 1.1, effective 18 November 2026; the version and effective date above change when the policy does.
+Changes land in this repository and ship with a release. This is Version 1.1, effective 14 December 2026; the version and effective date above change when the policy does.
 
 ## Contact
 
