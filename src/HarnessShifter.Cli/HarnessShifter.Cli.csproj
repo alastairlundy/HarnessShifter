@@ -2,8 +2,8 @@
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFramework>net10.0</TargetFramework>
-        <!-- Exclusively net10.0, so no TFM condition: gates the trim/AOT/single-file
+        <TargetFramework>net11.0</TargetFramework>
+        <!-- Exclusively net11.0, so no TFM condition: gates the trim/AOT/single-file
              analyzers on every build, keeping the launcher publishable with
              PublishAot/PublishTrimmed without new IL warnings creeping in. -->
         <IsAotCompatible>true</IsAotCompatible>

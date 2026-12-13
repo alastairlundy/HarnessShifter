@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <!-- Keep the trim/AOT analyzers on every build so a reflection-based
              response or a new endpoint cannot silently break the AOT publish. -->
         <IsAotCompatible>true</IsAotCompatible>

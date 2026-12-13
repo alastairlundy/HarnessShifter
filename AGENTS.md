@@ -4,7 +4,7 @@ CLI (`harness-shifter`) that launches agent harnesses (OpenCode, Kilo, Copilot C
 
 ## Build & test
 
-- Solution is `src/HarnessShifter.slnx`, targeting **net10.0**. Use `--solution`, not a repo-root `.sln` or positional project path.
+- Solution is `src/HarnessShifter.slnx`, targeting **net11.0**. Use `--solution`, not a repo-root `.sln` or positional project path.
 - Tests run on **native Microsoft Testing.Platform** (`global.json` pins `test.runner`), framework is **TUnit** (not xUnit/NUnit):
 
   ```bash

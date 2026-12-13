@@ -28,6 +28,12 @@ msiexec /i harness-shifter-win-x64.msi ALLUSERS=2 MSIINSTALLPERUSER=1
 
 The switch combines with the silent flags too. Put `/quiet /norestart` before it. The interactive installer offers the same per-user or per-machine choice as a scope step. Either mode registers an Add/Remove Programs entry, so uninstalling is the standard Windows uninstall path, and either mode adds the install directory to PATH - the machine PATH for per-machine installs, your user PATH for per-user installs - so `harness-shifter` is callable from a newly opened terminal. Uninstalling removes that entry. The MSI ships unsigned like everything else here, so SmartScreen warns about it exactly as described below.
 
+### CPU requirements (x64)
+
+The x64 binaries are built on .NET 11, whose runtime requires an `x86-64-v2`-capable CPU. That baseline moves past the old SSE2 floor to also guarantee `CX16`, `POPCNT`, `SSE3`, `SSSE3`, `SSE4.1`, and `SSE4.2`. Every x64 chip Intel and AMD still support qualifies; the last chips that don't went out of support around 2013. This applies to the Windows MSI and every x64 archive alike, and ARM64 builds carry no new requirement.
+
+On a CPU or VM without that baseline, `harness-shifter` won't start and prints `The current CPU is missing one or more of the baseline instruction sets.` If your hardware can't run it, use the last release built on .NET 10 instead.
+
 ### Archives
 
 Download the archive for your platform from [GitHub Releases](https://github.com/alastairlundy/HarnessShifter/releases):
