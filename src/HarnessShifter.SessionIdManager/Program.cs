@@ -1,6 +1,7 @@
 using System.Net;
 using HarnessShifter.SessionIdManager.Core.Sessions;
 using HarnessShifter.SessionIdManager.Endpoints;
+using HarnessShifter.SessionIdManager.Serialization;
 
 WebApplication app = Program.CreateApp(args);
 app.Run();
@@ -38,6 +39,10 @@ public partial class Program
     {
         ServiceSettings settings = ServiceSettings.Load(configDirectory);
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args ?? []);
+        // AOT has no reflection-based JSON serializer. HostJsonContext describes
+        // every endpoint response instead.
+        builder.Services.ConfigureHttpJsonOptions(options =>
+            options.SerializerOptions.TypeInfoResolverChain.Insert(0, HostJsonContext.Default));
         builder.WebHost.UseUrls(ResolveLoopbackUrls(builder, settings));
         // Kestrel endpoints from inherited configuration (Kestrel:Endpoints in
         // appsettings, environment variables, or command line) override
@@ -69,7 +74,7 @@ public partial class Program
             app.Logger.LogWarning("{Warning}", warning);
         }
 
-        app.MapGet(HealthPath, () => Results.Ok(new { status = "ok", service = ServiceSettings.HealthServiceIdentifier }));
+        app.MapHealthEndpoint();
         app.MapDecisionEndpoint();
         app.MapSessionEndpoints();
         return app;

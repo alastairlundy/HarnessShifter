@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using HarnessShifter.SessionIdManager.Core.Sessions;
 
 namespace HarnessShifter.SessionIdManager.Endpoints;
@@ -64,19 +63,4 @@ public static class SessionEndpoints
         SessionFlow flow,
         Program.SessionTreeLock treeLock) =>
         treeLock.Run(() => flow.Delete(sessionId)) ? Results.NoContent() : Results.NotFound();
-
-    // Named fields keep the response contract independent of the serializer's
-    // naming policy.
-    private sealed record ChainEntryResponse(
-        [property: JsonPropertyName("sessionId")] string SessionId,
-        [property: JsonPropertyName("historyHash")] string HistoryHash);
-
-    private sealed record MetadataResponse(
-        [property: JsonPropertyName("sessionId")] string SessionId,
-        [property: JsonPropertyName("createdAt")] DateTimeOffset CreatedAt,
-        [property: JsonPropertyName("lastActivity")] DateTimeOffset LastActivity,
-        [property: JsonPropertyName("messageCount")] int MessageCount,
-        [property: JsonPropertyName("harness")] string? Harness,
-        [property: JsonPropertyName("agent")] string? Agent,
-        [property: JsonPropertyName("historyHashes")] IReadOnlyList<string> HistoryHashes);
 }

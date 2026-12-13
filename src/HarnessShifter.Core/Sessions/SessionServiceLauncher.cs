@@ -209,15 +209,7 @@ public sealed class SessionServiceLauncher
             // Any process can answer 2xx on this port; only the session
             // service's own health payload counts as the service.
             string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            using JsonDocument document = JsonDocument.Parse(body);
-            JsonElement root = document.RootElement;
-            return root.ValueKind == JsonValueKind.Object
-                && root.TryGetProperty("status", out JsonElement status)
-                && status.ValueKind == JsonValueKind.String
-                && string.Equals(status.GetString(), "ok", StringComparison.Ordinal)
-                && root.TryGetProperty("service", out JsonElement service)
-                && service.ValueKind == JsonValueKind.String
-                && string.Equals(service.GetString(), ServiceSettings.HealthServiceIdentifier, StringComparison.Ordinal);
+            return IsExpectedHealthPayload(body);
         }
         catch (HttpRequestException)
         {
@@ -231,6 +223,35 @@ public sealed class SessionServiceLauncher
         {
             // The probe's own timeout means the service is not answering;
             // cancellation from the caller belongs to the caller.
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Checks the identity and version declared by a 2xx health response. A
+    /// foreign process on the port is not this service, and a service from a
+    /// different build is not safe to reuse. Both cases report "not running"
+    /// and the launcher starts its own sibling instead.
+    /// </summary>
+    internal static bool IsExpectedHealthPayload(string body)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(body);
+            JsonElement root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("status", out JsonElement status)
+                && status.ValueKind == JsonValueKind.String
+                && string.Equals(status.GetString(), "ok", StringComparison.Ordinal)
+                && root.TryGetProperty("service", out JsonElement service)
+                && service.ValueKind == JsonValueKind.String
+                && string.Equals(service.GetString(), ServiceSettings.HealthServiceIdentifier, StringComparison.Ordinal)
+                && root.TryGetProperty("version", out JsonElement version)
+                && version.ValueKind == JsonValueKind.String
+                && string.Equals(version.GetString(), SessionServiceVersion.Current, StringComparison.Ordinal);
+        }
+        catch (JsonException)
+        {
             return false;
         }
     }

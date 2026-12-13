@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using HarnessShifter.SessionIdManager.Core.Sessions;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.Logging;
@@ -95,11 +94,4 @@ public static class DecisionEndpoint
         RequestKind.Conversation => "conversation",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
-
-    // Named fields keep the response contract independent of the serializer's
-    // naming policy.
-    private sealed record DecisionResponse(
-        [property: JsonPropertyName("sessionId")] string SessionId,
-        [property: JsonPropertyName("kind")] string Kind,
-        [property: JsonPropertyName("forked")] bool Forked);
 }
