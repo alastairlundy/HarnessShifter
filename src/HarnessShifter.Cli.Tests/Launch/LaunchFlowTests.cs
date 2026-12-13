@@ -112,6 +112,21 @@ new FakeTerminalProbe(),
         return (flow, tempDir, configFile, settingsDir);
     }
 
+    // The test Codex home is injected into the adapter rather than set as
+    // CODEX_HOME, so the backup service cannot derive it from the environment:
+    // name the files this fixture actually owns.
+    private static BackupService CreateCodexBackupService(
+        string backupsDir,
+        string configPath,
+        string settingsDir) =>
+        new(
+            backupsDir,
+            [
+                configPath,
+                Path.Combine(settingsDir, "HarnessShifter-launcher.json"),
+                Path.Combine(settingsDir, "HarnessShifter-keys.json"),
+            ]);
+
     private static (LaunchFlow flow, string tempDir, string configPath, string backupsDir) CreateCodexFlow(
         string userOwnedConfig,
         ILaunchRunner? runner = null,
@@ -155,7 +170,7 @@ new FakeTerminalProbe(),
 
         LaunchFlow flow = new(
             settingsStore,
-            new BackupService(backupsDir),
+            CreateCodexBackupService(backupsDir, configPath, settingsDir),
             runner ?? new TestLaunchRunner(),
             [adapter],
             keyStore,
@@ -989,7 +1004,7 @@ new FakeTerminalProbe(),
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.InvalidEndpoint);
-            await Assert.That(refused.Message).Contains("must be an absolute URL");
+            await Assert.That(refused.Message).Contains("Invalid endpoint 'not-a-url'");
         }
         finally
         {

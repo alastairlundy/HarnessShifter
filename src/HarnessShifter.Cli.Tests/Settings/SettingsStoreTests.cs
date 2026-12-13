@@ -393,6 +393,41 @@ public class SettingsStoreTests
     }
 
     [Test]
+    public async Task Load_malformed_json_throws_a_typed_refusal_and_leaves_the_file_untouched()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            FakeSecureKeyStore keyStore = new FakeSecureKeyStore();
+            SettingsStore store = new SettingsStore(tempDir, keyStore);
+            await WriteRawSettings(store, """{ "schemaVersion": 3, "providers": [ }""").ConfigureAwait(true);
+            string before = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
+
+            Exception? caught = null;
+            try
+            {
+                await store.LoadAsync().ConfigureAwait(true);
+            }
+            catch (SettingsFileFormatException ex)
+            {
+                caught = ex;
+            }
+
+            await Assert.That(caught).IsNotNull();
+            await Assert.That(caught!.Message).Contains("not valid JSON");
+            await Assert.That(caught.Message).Contains(store.SettingsFilePath);
+            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true)).IsEqualTo(before);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
     public async Task Load_missing_schema_version_throws_a_typed_refusal()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");

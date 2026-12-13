@@ -409,6 +409,11 @@ public sealed class ConfigCommand : Command
             Console.Error.WriteLine(ex.Message);
             return (new LauncherSettings(), (int)LaunchExitCode.UnsupportedSettingsSchema);
         }
+        catch (SettingsFileFormatException ex)
+        {
+            await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(true);
+            return (new LauncherSettings(), (int)LaunchExitCode.ConfigRestoreFailure);
+        }
         catch (SecureKeyStoreException ex)
         {
             await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(true);

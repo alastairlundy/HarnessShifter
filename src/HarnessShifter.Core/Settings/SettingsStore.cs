@@ -68,9 +68,30 @@ public sealed class SettingsStore
             return new();
         }
 
-        // One parse: the version probe and the body deserialization read the
-        // same document instead of reading the file text twice.
         string json = await File.ReadAllTextAsync(_settingsFilePath, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await InterpretSettingsAsync(json, cancellationToken).ConfigureAwait(false);
+        }
+        catch (JsonException ex)
+        {
+            // Both the initial JsonDocument.Parse and the source-generated
+            // deserialization (including the protocol converter) can throw
+            // JsonException. A readable document with an unsupported version
+            // throws UnsupportedSettingsSchemaException instead, so this only
+            // catches genuinely malformed JSON and never leaks raw file text.
+            throw SettingsFileFormatException.Invalid(_settingsFilePath, ex);
+        }
+    }
+
+    /// <summary>
+    /// One parse: the version probe and the body deserialization read the same
+    /// document instead of reading the file text twice.
+    /// </summary>
+    private async Task<LauncherSettings> InterpretSettingsAsync(
+        string json,
+        CancellationToken cancellationToken)
+    {
         using JsonDocument document = JsonDocument.Parse(json);
         JsonElement root = document.RootElement;
 

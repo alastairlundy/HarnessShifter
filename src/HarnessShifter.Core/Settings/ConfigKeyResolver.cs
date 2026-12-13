@@ -214,11 +214,9 @@ public static class ConfigKeyResolver
         switch (field)
         {
             case "endpoint":
-                if (!Uri.TryCreate(value, UriKind.Absolute, out Uri? uri))
+                if (!EndpointValidator.TryParse(value, out Uri? uri))
                 {
-                    return Fail(
-                        ConfigKeyFailure.InvalidValue,
-                        $"Invalid endpoint '{value}': must be an absolute URL.");
+                    return Fail(ConfigKeyFailure.InvalidValue, EndpointValidator.ErrorMessage(value));
                 }
 
                 return ApplyField(settings, entry, key, entry with { BaseUri = uri });

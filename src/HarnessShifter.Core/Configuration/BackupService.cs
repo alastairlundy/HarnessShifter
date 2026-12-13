@@ -6,11 +6,22 @@ namespace HarnessShifter.Core.Configuration;
 public sealed class BackupService
 {
     private readonly string _backupsDirectory;
+    private readonly IReadOnlySet<string> _allowedTargets;
     private readonly List<BackupRecord> _currentLaunchBackups = [];
 
-    public BackupService(string backupsDirectory)
+    /// <summary>
+    /// Creates the service over a backup directory. By default only the files
+    /// the launcher owns may be restored by crash recovery: the settings file
+    /// and key file beside the backups directory, plus the Codex config file.
+    /// A caller can narrow or replace that set explicitly (tests use custom
+    /// targets); the default is deliberately not "any path", because markers
+    /// are discovered by globbing a writable directory and their target comes
+    /// from the marker's JSON - an unvalidated target is an arbitrary write.
+    /// </summary>
+    public BackupService(string backupsDirectory, IEnumerable<string>? allowedTargetPaths = null)
     {
         _backupsDirectory = backupsDirectory;
+        _allowedTargets = NormalizeTargets(allowedTargetPaths ?? DefaultAllowedTargets(backupsDirectory));
         Directory.CreateDirectory(_backupsDirectory);
     }
 
@@ -123,6 +134,18 @@ public sealed class BackupService
                 continue;
             }
 
+            // The marker lives in a directory the user (or anything running as
+            // the user) can write, so its target is data, not authority. Never
+            // let a hand-authored marker steer a write outside the files this
+            // launcher owns. Leave the marker in place for diagnosis.
+            if (!IsAllowedTarget(record.TargetPath))
+            {
+                await Console.Error.WriteLineAsync(
+                    $"Ignoring backup marker '{Path.GetFileName(backupFile)}': " +
+                    "its target is not a file managed by HarnessShifter.").ConfigureAwait(false);
+                continue;
+            }
+
             if (record.Persisted)
             {
                 continue;
@@ -149,6 +172,75 @@ public sealed class BackupService
         {
             File.Delete(record.TargetPath);
         }
+    }
+
+    private bool IsAllowedTarget(string targetPath)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath))
+        {
+            return false;
+        }
+
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(targetPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+
+        return _allowedTargets.Contains(fullPath);
+    }
+
+    private static IReadOnlySet<string> NormalizeTargets(IEnumerable<string> paths)
+    {
+        StringComparer comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+
+        HashSet<string> result = new(comparer);
+        foreach (string path in paths)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                continue;
+            }
+
+            try
+            {
+                result.Add(Path.GetFullPath(path));
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                // An unusable default entry cannot authorize a write.
+            }
+        }
+
+        return result;
+    }
+
+    private static IEnumerable<string> DefaultAllowedTargets(string backupsDirectory)
+    {
+        // The launcher's backups directory always lives under the config
+        // directory; the two owned files are its siblings.
+        string configDirectory = Path.GetDirectoryName(Path.GetFullPath(backupsDirectory))
+            ?? Path.GetFullPath(backupsDirectory);
+
+        yield return Path.Combine(configDirectory, "HarnessShifter-launcher.json");
+        yield return Path.Combine(configDirectory, "HarnessShifter-keys.json");
+
+        // Same resolution rule as the Codex adapter: CODEX_HOME wins, else
+        // ~/.codex. Kept local deliberately - a configuration service should
+        // not depend on an adapter for its write boundary.
+        string? codexHome = Environment.GetEnvironmentVariable("CODEX_HOME");
+        yield return string.IsNullOrWhiteSpace(codexHome)
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".codex",
+                "config.toml")
+            : Path.Combine(codexHome, "config.toml");
     }
 
     private string GetBackupPath(string targetPath)

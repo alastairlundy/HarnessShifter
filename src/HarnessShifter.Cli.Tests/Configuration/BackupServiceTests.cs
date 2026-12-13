@@ -204,7 +204,7 @@ public class BackupServiceTests
 
             await File.WriteAllTextAsync(targetFile, "corrupted").ConfigureAwait(true);
 
-            BackupService service = new BackupService(backupDir);
+            BackupService service = new BackupService(backupDir, [targetFile]);
             await service.SelfHealAsync().ConfigureAwait(true);
 
             string restored = await File.ReadAllTextAsync(targetFile).ConfigureAwait(true);
@@ -234,7 +234,7 @@ public class BackupServiceTests
             string json = System.Text.Json.JsonSerializer.Serialize(record);
             await File.WriteAllTextAsync(backupPath, json).ConfigureAwait(true);
 
-            BackupService service = new BackupService(backupDir);
+            BackupService service = new BackupService(backupDir, [targetFile]);
             await service.SelfHealAsync().ConfigureAwait(true);
 
             string content = await File.ReadAllTextAsync(targetFile).ConfigureAwait(true);
@@ -263,11 +263,44 @@ public class BackupServiceTests
             string json = System.Text.Json.JsonSerializer.Serialize(record);
             await File.WriteAllTextAsync(backupPath, json).ConfigureAwait(true);
 
-            BackupService service = new BackupService(backupDir);
+            BackupService service = new BackupService(backupDir, [targetFile]);
             await service.SelfHealAsync().ConfigureAwait(true);
 
             string restored = await File.ReadAllTextAsync(targetFile).ConfigureAwait(true);
             await Assert.That(restored).IsEqualTo("was here");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task SelfHeal_refuses_a_marker_targeting_an_unowned_file()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            // Simulate a hand-authored marker in the writable backups dir. The
+            // default allowlist contains only the launcher's own files, so a
+            // target reached through ".." must not be written or deleted.
+            string victim = Path.Combine(tempDir, "victim.txt");
+            await File.WriteAllTextAsync(victim, "do not touch").ConfigureAwait(true);
+
+            string backupDir = Path.Combine(tempDir, "backups");
+            Directory.CreateDirectory(backupDir);
+            BackupRecord record = new(
+                Path.Combine(backupDir, "..", "victim.txt"),
+                System.Text.Encoding.UTF8.GetBytes("pwned"),
+                Persisted: false);
+            string marker = Path.Combine(backupDir, "evil.json");
+            await File.WriteAllTextAsync(marker, System.Text.Json.JsonSerializer.Serialize(record)).ConfigureAwait(true);
+
+            BackupService service = new BackupService(backupDir);
+            await service.SelfHealAsync().ConfigureAwait(true);
+
+            await Assert.That(await File.ReadAllTextAsync(victim).ConfigureAwait(true)).IsEqualTo("do not touch");
+            await Assert.That(File.Exists(marker)).IsTrue();
         }
         finally
         {

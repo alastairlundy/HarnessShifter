@@ -152,11 +152,9 @@ public static class ProviderResolution
             return null;
         }
 
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri))
+        if (!EndpointValidator.TryParse(endpoint, out Uri? uri))
         {
-            return Fail(
-                ProviderResolutionFailure.InvalidEndpoint,
-                $"Invalid endpoint '{endpoint}': must be an absolute URL.");
+            return Fail(ProviderResolutionFailure.InvalidEndpoint, EndpointValidator.ErrorMessage(endpoint));
         }
 
         ProtocolKind? kind = TryParseProtocol(protocol);
@@ -254,6 +252,19 @@ public static class ProviderResolution
 
             protocol = listed.Protocol ?? entry.DefaultProtocol;
             baseUri = listed.Endpoint ?? entry.BaseUri;
+        }
+
+        // A stored endpoint (including a per-model override) comes from a
+        // settings file that may have been hand-edited. It crosses the same
+        // gate as a typed flag before any env var or catalogue fetch sees it.
+        if (applyUnlistedModelGuard && !EndpointValidator.IsAllowed(baseUri))
+        {
+            return new SessionOverrides(
+                baseUri,
+                protocol,
+                Fail(
+                    ProviderResolutionFailure.InvalidEndpoint,
+                    EndpointValidator.ErrorMessage(baseUri.ToString())));
         }
 
         return new SessionOverrides(baseUri, protocol, null);

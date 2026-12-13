@@ -668,7 +668,7 @@ public sealed class WizardPipeline
                 return (EndpointText.TrimTrailingPathSlash(chosen.BaseUri), chosen.DefaultProtocol, chosen);
 
             await Task.Run(() => _console.WriteError(
-                    $"Invalid endpoint '{chosen.BaseUri}' on saved provider '{chosen.Name}': must be an absolute http:// or https:// URL. Pick another provider or add a new one."),
+                    $"Invalid endpoint '{chosen.BaseUri}' on saved provider '{chosen.Name}': must be an absolute http:// or https:// URL (http:// only for a loopback host). Pick another provider or add a new one."),
                 cancellationToken).ConfigureAwait(false);
         }
     }
@@ -759,7 +759,7 @@ public sealed class WizardPipeline
 
                 await Task.Run(() => _console.WriteError(
                         $"Invalid endpoint '{input}': must be an absolute http:// or https:// URL " +
-                        $"({hint}). Press Ctrl+C to cancel."),
+                        $"(http:// only for a loopback host) ({hint}). Press Ctrl+C to cancel."),
                     cancellationToken).ConfigureAwait(false);
                 continue;
             }
@@ -771,17 +771,16 @@ public sealed class WizardPipeline
     }
 
     /// <summary>
-    /// True when <paramref name="value"/> parses as an absolute <c>http://</c> or <c>https://</c> URL - the same
-    /// <c>Uri.TryCreate(..., UriKind.Absolute, ...)</c> gate every other endpoint parse in the repo uses, narrowed to the two schemes the
-    /// launcher can actually speak. With <c>UriKind.Absolute</c> a schemeless entry does not parse at all (the one-arg <c>new Uri(string)</c> would
-    /// throw a UriFormatException that escapes the wizard), and any other scheme fails the check, so neither can reach
+    /// True when <paramref name="value"/> is an endpoint the launcher may
+    /// actually use. Delegates to <see cref="EndpointValidator"/>, the same
+    /// gate used by the CLI flags, config writes and launch resolution, so a
+    /// wizard-entered URL cannot be less restricted than one from any other
+    /// source. A schemeless entry does not parse, and neither <c>file:</c> nor
+    /// embedded credentials nor a non-loopback IP literal can reach
     /// <c>new Uri(providerResult.endpoint)</c> upstream.
     /// </summary>
     private static bool IsHttpEndpoint(string value) =>
-        Uri.TryCreate(value, UriKind.Absolute, out Uri? parsed)
-        && parsed is not null
-        && (string.Equals(parsed.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal)
-            || string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal));
+        EndpointValidator.TryParse(value, out _);
 
     private async Task<string?> RunKeyStepAsync(
         Provider effectiveProvider,

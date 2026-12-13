@@ -139,6 +139,11 @@ public sealed class LaunchCommand : Command
                 result.AddError($"Invalid protocol '{protocol}'. Must be one of: openai-chat, openai-responses, anthropic");
             }
 
+            if (endpoint is not null && !EndpointValidator.TryParse(endpoint, out _))
+            {
+                result.AddError(EndpointValidator.ErrorMessage(endpoint));
+            }
+
             string[]? persistValues = result.GetValue(PersistOption);
             if (persistValues is not null)
             {
@@ -274,7 +279,10 @@ public sealed class LaunchCommand : Command
 
     public static string ProtocolName(ProtocolKind protocol) => ProviderResolution.ProtocolName(protocol);
 
-    public static Uri ParseEndpoint(string value) => new(value, UriKind.Absolute);
+    public static Uri ParseEndpoint(string value) =>
+        EndpointValidator.TryParse(value, out Uri? uri)
+            ? uri!
+            : throw new ArgumentException(EndpointValidator.ErrorMessage(value), nameof(value));
 
     public static IReadOnlyList<string> ParsePersistValues(string[] values)
     {

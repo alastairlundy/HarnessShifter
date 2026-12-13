@@ -68,6 +68,33 @@ public class ConfigCommandTests
     private static string Fingerprint(SettingsStore store) =>
         Convert.ToBase64String(File.ReadAllBytes(store.SettingsFilePath));
 
+    [Test]
+    public async Task TryLoadSettingsAsync_malformed_json_is_a_typed_refusal()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            SettingsStore store = CreateSettingsStore(tempDir);
+            await File.WriteAllTextAsync(store.SettingsFilePath, """{ "schemaVersion": 3, "providers": [ }""")
+                .ConfigureAwait(true);
+            string before = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
+
+            ((LauncherSettings Settings, int ExitCode) result, string error) =
+                await ConsoleErrorCapture.RunAsync(() =>
+                    ConfigCommand.TryLoadSettingsAsync(store, default)).ConfigureAwait(true);
+
+            await Assert.That(result.ExitCode).IsEqualTo((int)LaunchExitCode.ConfigRestoreFailure);
+            await Assert.That(result.Settings.Providers).IsEmpty();
+            await Assert.That(error).Contains("not valid JSON");
+            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true))
+                .IsEqualTo(before);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
     private static LauncherSettings SettingsWithProviders(string reasoning = "") => new()
     {
         Providers =

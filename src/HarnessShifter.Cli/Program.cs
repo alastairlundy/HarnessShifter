@@ -189,6 +189,11 @@ static async Task<(WizardOutcome? Outcome, int ExitCode)> RunWizardGuardedAsync(
         Console.Error.WriteLine(ex.Message);
         return (null, (int)LaunchExitCode.UnsupportedSettingsSchema);
     }
+    catch (SettingsFileFormatException ex)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return (null, (int)LaunchExitCode.ConfigRestoreFailure);
+    }
     catch (SecureKeyStoreException ex)
     {
         Console.Error.WriteLine(ex.Message);

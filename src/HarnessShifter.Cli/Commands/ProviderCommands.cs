@@ -546,15 +546,15 @@ internal sealed class ProviderCommands : Command
                 protocolOverride = kind;
             }
 
-            // Same absolute-URL rule provider add enforces through LaunchCommand.ParseEndpoint: an endpoint that does not parse as
-            // absolute is a usage error here, before the entry is resolved or anything is written.
+            // Same endpoint rule provider add enforces through
+            // LaunchCommand.ParseEndpoint: an unsafe URL is a usage error here,
+            // before the entry is resolved or anything is written.
             Uri? endpointOverride = null;
             if (endpoint is not null)
             {
-                if (!Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? parsedEndpoint))
+                if (!EndpointValidator.TryParse(endpoint, out Uri? parsedEndpoint))
                 {
-                    await Console.Error.WriteLineAsync(
-                            $"Invalid endpoint '{endpoint}': must be an absolute URL.")
+                    await Console.Error.WriteLineAsync(EndpointValidator.ErrorMessage(endpoint))
                         .ConfigureAwait(true);
                     return (int)LaunchExitCode.UsageError;
                 }
