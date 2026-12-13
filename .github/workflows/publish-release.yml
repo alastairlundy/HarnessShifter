@@ -170,7 +170,13 @@ jobs:
 
   linux:
     name: Build linux tar.gz, deb and rpm packages
-    runs-on: ubuntu-latest
+    # Pinned to 24.04: the 26.04 image's package landscape resolves the
+    # arm64 cross-toolchain install into downgrades of the native
+    # toolchain packages, which plain `apt-get install -y` refuses
+    # ("Packages were downgraded and -y was used without
+    # --allow-downgrades"). 24.04 is the last image this step was
+    # verified against.
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
