@@ -84,7 +84,11 @@ enable = false
 
 [github]
 user = "alastairlundy"
-repo = "harness-shifter"
+# The repository name, exactly as GitHub spells it (GitHub's API does not
+# case-normalize repo slugs; a wrong-case name 404s in the tool's
+# connectivity probe). The lowercase harness-shifter spelling is the
+# executable/brand name, not the repository.
+repo = "HarnessShifter"
 base = "https://github.com"
 api = "https://api.github.com"
 # No version prefix: tags are unprefixed (0.1.0) and equal the csproj <Version>.
