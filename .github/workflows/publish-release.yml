@@ -184,6 +184,12 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag }}
+          # Full history: dotnet-releaser resolves the release branch
+          # (github.branches) from local git branches whose tip equals the
+          # checked-out commit. A shallow detached checkout of the tag has no
+          # branches to match, and the build exits 1 after the test gate with
+          # "Unable to retrieve the current branch from the commit ...".
+          fetch-depth: 0
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
