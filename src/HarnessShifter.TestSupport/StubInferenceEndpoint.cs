@@ -3,6 +3,8 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Primitives;
 
@@ -30,6 +32,10 @@ public static class StubInferenceEndpoint
 
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
+        // Kestrel endpoints from inherited configuration override UseUrls. Use
+        // an empty, non-reloading section so the stub binds only 127.0.0.1:0.
+        builder.WebHost.ConfigureKestrel(serverOptions =>
+            serverOptions.Configure(new ConfigurationBuilder().Build().GetSection("Kestrel"), reloadOnChange: false));
 
         WebApplication app = builder.Build();
         RecordedRequestCollection recordedRequests = new();
