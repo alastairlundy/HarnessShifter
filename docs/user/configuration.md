@@ -23,7 +23,7 @@ harness-shifter config path
 | `defaultReasoningLevel` | read/write | Global reasoning level used when a launch gives no `--reasoning`; empty when unset |
 | `schemaVersion` | read-only | Version of the settings-file schema, stamped by the loader |
 | `providers` | read-only | Saved provider names, one per line. Never endpoints, protocols, or keys |
-| `providers.<name>.endpoint` | read/write | Absolute URL of a saved entry |
+| `providers.<name>.endpoint` | read/write | Endpoint URL of a saved entry, within the [accepted set](#endpoint-conventions) |
 | `providers.<name>.protocol` | read/write | `openai-chat`, `openai-responses`, or `anthropic` |
 | `providers.<name>.defaultModel` | read/write | Per-entry default model |
 | `providers.<name>.sessionHeader` | read/write | Header name for a session identifier; an empty value unsets it |
@@ -64,7 +64,7 @@ harness-shifter provider set-key <name> [--key SECRET | --key-env VAR]
 harness-shifter provider clear-key <name>
 ```
 
-`provider add` creates an entry, or replaces an existing one of the same name. Both `--endpoint` and `--protocol` are required; the URL shape each protocol expects is covered in [Endpoint conventions](#endpoint-conventions). A malformed URL or an unknown protocol name exits with code 2. The command doesn't move the default pointer, so run `config set defaultProvider <name>` after your first `add`; the success message says the same thing.
+`provider add` creates an entry, or replaces an existing one of the same name. The command requires both `--endpoint` and `--protocol`. [Endpoint conventions](#endpoint-conventions) covers the URL shape each protocol expects and the accepted URL set. A URL outside that set or an unknown protocol name exits with code 2. The command doesn't move the default pointer, so run `config set defaultProvider <name>` after your first `add`; the success message says the same thing.
 
 Without `--key`, `provider add` shows a `Set an API key for '<name>'? [y/N]` prompt on an interactive terminal, or a `Replace` prompt when the entry already has a key, and hides what you type. Answering no, pressing Enter at the hidden prompt, or piping input through stdin all leave the entry keyless, which is valid. `--key` skips the prompt, which is convenient for scripts but puts the secret in your shell history. If talking to the credential store fails, the command exits with code 7 and writes nothing.
 
@@ -88,7 +88,7 @@ harness-shifter provider model remove <provider> <name>
 harness-shifter provider model list <provider>
 ```
 
-`provider model add` appends a new entry to the catalog. `--protocol` is optional; when omitted the entry inherits the provider's default protocol. `--endpoint URL` is optional too. It stores an endpoint override for that one model, so a single provider entry can serve a gateway that exposes a different endpoint per model. The URL must be absolute, as `provider add` also requires, and a malformed URL exits with code 2. Without the flag the entry inherits the provider's default endpoint, and the provider's API key stays the only credential: there is no per-model key.
+`provider model add` appends a new entry to the catalog. `--protocol` is optional; when omitted the entry inherits the provider's default protocol. `--endpoint URL` is optional too. It stores an endpoint override for that one model, so a single provider entry can serve a gateway that exposes a different endpoint per model. The URL follows the same accepted set as `provider add` (see [Endpoint conventions](#endpoint-conventions)), and a URL outside it exits with code 2. Without the flag the entry inherits the provider's default endpoint, and the provider's API key stays the only credential: there is no per-model key.
 
 A name that is already listed for the provider (case-insensitively) exits with code 2 rather than replacing the existing entry. Remove it first with `provider model remove` if you want to change it; there is no update verb, so changing a protocol or an endpoint means remove and re-add. `provider model remove` deletes the entry, and a model name that is not listed exits with code 2. `provider model list` prints each entry's name, its protocol (or `(provider default)`), and its endpoint (or `(provider default)`).
 
@@ -124,7 +124,9 @@ The maintainers set the list in a release rather than inferring it from variable
 
 ## Endpoint conventions
 
-The endpoint is the base URL the harness talks to, and the conventions differ by protocol:
+The endpoint is the base URL the harness talks to, and the conventions differ by protocol.
+
+An endpoint must be an absolute `https://` URL with a host name or IP address, or an `http://` URL whose host is `localhost`, a `.localhost` name, or an IP address literal (loopback or LAN). The launcher refuses credentials embedded in the authority (`https://user:pass@host/v1`) and caps the URL at 2048 characters. These rules apply at every entry point: `provider add`, `provider model add --endpoint`, `config set providers.<name>.endpoint`, `--endpoint`, the wizard's endpoint prompt and saved-provider picker, and a stored endpoint read at launch (including a per-model endpoint override). A URL outside the set exits with code 2. `config set providers.<name>.endpoint <url>` repairs a stored entry that no longer passes. A complete `--endpoint`/`--protocol` pair overrides it for one launch.
 
 - **OpenAI-style** (`openai-chat`, `openai-responses`; `codex`, `copilot`, `opencode`): include `/v1`, as in `https://api.example.com/v1`. These harnesses append request paths such as `/chat/completions` to the base themselves.
 - **Anthropic** (`anthropic`): the base depends on the harness. `claude-code` appends `/v1/messages` to `ANTHROPIC_BASE_URL`, so give it a base without `/v1`, as in `https://api.example.com`. `opencode` and `copilot` append only `/messages`, so give them a base that already ends in `/v1`, as in `https://api.anthropic.com/v1`. Giving Claude Code a `/v1` base requests `.../v1/v1/messages`; giving OpenCode a base without it requests `.../messages`.

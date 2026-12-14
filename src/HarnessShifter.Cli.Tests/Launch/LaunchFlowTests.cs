@@ -1382,6 +1382,54 @@ new FakeTerminalProbe(),
     }
 
     [Test]
+    public async Task ExecuteAsync_claude_unlisted_model_waiver_still_validates_the_stored_endpoint()
+    {
+        // The Claude Code waiver re-resolves with the unlisted-model guard off;
+        // the stored-endpoint gate still applies, so a hand-edited URL with
+        // embedded credentials never reaches ANTHROPIC_BASE_URL.
+        bool launched = false;
+        CallbackLaunchRunner runner = new(_ =>
+        {
+            launched = true;
+            return Task.FromResult(0);
+        });
+
+        LauncherSettings settings = new()
+        {
+            Providers =
+            [
+                new Provider
+                {
+                    Name = "primary",
+                    BaseUri = new Uri("https://user:pass@169.254.169.254/v1"),
+                    DefaultProtocol = ProtocolKind.Anthropic,
+                    Models = [new ModelEntry { Name = "listed" }],
+                },
+            ],
+            DefaultProvider = "primary",
+        };
+
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(
+            new ClaudeCodeAdapter((_, _) => Task.FromResult(AvailabilityResult.Found)),
+            settings: settings,
+            runner: runner);
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("claude-code", null, null, null, "unlisted", [], null))
+                .ConfigureAwait(true);
+
+            LaunchRefused refused = (LaunchRefused)outcome;
+            await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.InvalidEndpoint);
+            await Assert.That(launched).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
     public async Task ExecuteAsync_absent_default_provider_folds_to_refusal()
     {
         // DefaultProvider intentionally unset: multiple entries must not fall
