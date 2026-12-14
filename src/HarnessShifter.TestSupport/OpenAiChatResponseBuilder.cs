@@ -38,7 +38,10 @@ public static class OpenAiChatResponseBuilder
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
-    /// <summary>Builds a one-chunk chat completion SSE stream ending with the [DONE] marker.</summary>
+    /// <summary>
+    /// Builds a one-chunk chat completion SSE stream with a <c>stop</c> finish
+    /// reason, ending with the [DONE] marker.
+    /// </summary>
     public static string BuildStream(string model, string content)
     {
         static string Render(Action<Utf8JsonWriter> write)
@@ -65,7 +68,7 @@ public static class OpenAiChatResponseBuilder
             writer.WriteString("role", "assistant");
             writer.WriteString("content", content);
             writer.WriteEndObject();
-            writer.WriteNull("finish_reason");
+            writer.WriteString("finish_reason", "stop");
             writer.WriteEndObject();
             writer.WriteEndArray();
             writer.WriteEndObject();
