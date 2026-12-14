@@ -101,6 +101,35 @@ public static class EndpointValidator
             return string.Empty;
         }
 
-        return value.Length <= 80 ? value : string.Concat(value.AsSpan(0, 80), "...");
+        string redacted = RedactUserInfo(value);
+        return redacted.Length <= 80 ? redacted : string.Concat(redacted.AsSpan(0, 80), "...");
+    }
+
+    private static string RedactUserInfo(string value)
+    {
+        int schemeEnd = value.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd < 0)
+        {
+            return value;
+        }
+
+        int authorityStart = schemeEnd + 3;
+        int authorityEnd = value.IndexOfAny(['/', '?', '#'], authorityStart);
+        if (authorityEnd < 0)
+        {
+            authorityEnd = value.Length;
+        }
+
+        ReadOnlySpan<char> authority = value.AsSpan(authorityStart, authorityEnd - authorityStart);
+        int at = authority.LastIndexOf('@');
+        if (at < 0)
+        {
+            return value;
+        }
+
+        return string.Concat(
+            value.AsSpan(0, authorityStart),
+            "<redacted>@",
+            value.AsSpan(authorityStart + at + 1));
     }
 }

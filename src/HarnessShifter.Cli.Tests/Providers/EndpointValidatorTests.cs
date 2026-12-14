@@ -101,4 +101,13 @@ public class EndpointValidatorTests
         await Assert.That(message).Contains("Credentials embedded in the URL");
         await Assert.That(message.Length).IsLessThan(400);
     }
+
+    [Test]
+    public async Task Error_message_redacts_credentials_in_an_offending_url()
+    {
+        string message = EndpointValidator.ErrorMessage("https://user:secret@api.example.com/v1");
+
+        await Assert.That(message).Contains("Invalid endpoint 'https://<redacted>@api.example.com/v1'");
+        await Assert.That(message).DoesNotContain("secret");
+    }
 }
