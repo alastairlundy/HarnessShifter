@@ -123,4 +123,15 @@ public class EndpointValidatorTests
         await Assert.That(message).Contains($"Invalid endpoint '{expectedDisplay}'");
         await Assert.That(message).DoesNotContain("secret");
     }
+
+    [Test]
+    [Arguments("user:secret@https://example.com", "<redacted>@https://example.com")]
+    [Arguments("user:secret@https://user2:secret2@example.com", "<redacted>@https://<redacted>@example.com")]
+    public async Task Error_message_redacts_credentials_before_the_scheme(string value, string expectedDisplay)
+    {
+        string message = EndpointValidator.ErrorMessage(value);
+
+        await Assert.That(message).Contains($"Invalid endpoint '{expectedDisplay}'");
+        await Assert.That(message).DoesNotContain("secret");
+    }
 }

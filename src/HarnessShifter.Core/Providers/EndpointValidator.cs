@@ -107,10 +107,24 @@ public static class EndpointValidator
 
     private static string RedactUserInfo(string value)
     {
+        int schemeEnd = value.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd >= 0)
+        {
+            // User-info can sit before the scheme in a malformed value such
+            // as "user:secret@https://example.com". Redact it before looking
+            // at the authority, or it survives just because that authority
+            // has no user-info of its own.
+            int prefixAt = value.AsSpan(0, schemeEnd).LastIndexOf('@');
+            if (prefixAt >= 0)
+            {
+                value = string.Concat("<redacted>@".AsSpan(), value.AsSpan(prefixAt + 1));
+                schemeEnd = value.IndexOf("://", StringComparison.Ordinal);
+            }
+        }
+
         // A malformed or schemeless value has no locatable authority. Treat
         // the whole text as one so user-info before the last '@' is still
         // hidden rather than echoed verbatim in a refusal message.
-        int schemeEnd = value.IndexOf("://", StringComparison.Ordinal);
         int authorityStart = schemeEnd < 0 ? 0 : schemeEnd + 3;
         int authorityEnd = value.Length;
         if (schemeEnd >= 0)
