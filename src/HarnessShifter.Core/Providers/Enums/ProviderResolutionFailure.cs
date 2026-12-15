@@ -23,7 +23,7 @@ public enum ProviderResolutionFailure
     /// <summary>--endpoint was given without --protocol.</summary>
     EndpointWithoutProtocol,
 
-    /// <summary>--endpoint is not an absolute URL.</summary>
+    /// <summary>A typed or stored endpoint is outside the accepted URL set.</summary>
     InvalidEndpoint,
 
     /// <summary>--protocol is not one of the known protocol words.</summary>

@@ -697,4 +697,73 @@ public class ProviderResolutionTests
 
         await Assert.That(ProviderResolution.ProtocolName(parsed)).IsEqualTo("openai-responses");
     }
+
+    [Test]
+    public async Task Resolve_refuses_an_unsafe_stored_endpoint_even_when_the_model_guard_is_waived()
+    {
+        // Claude Code's model IDs are never in a curated list, so `LaunchFlow`
+        // re-resolves with the unlisted-model guard off. Waiving that guard
+        // must not waive the stored-endpoint gate. This path still reaches the
+        // spawned process's environment.
+        LauncherSettings settings = SettingsWith(
+            "primary",
+            Entry(
+                "primary",
+                uri: "https://user:pass@169.254.169.254/v1",
+                protocol: ProtocolKind.Anthropic,
+                models: [Model("listed")]));
+
+        ProviderResolutionResult result = ProviderResolution.Resolve(
+            settings, "primary", null, null, "unlisted", applyUnlistedModelGuard: false);
+
+        ProviderResolutionResult.Failed failed = (ProviderResolutionResult.Failed)result;
+        await Assert.That(failed.Failure).IsEqualTo(ProviderResolutionFailure.InvalidEndpoint);
+    }
+
+    [Test]
+    public async Task Resolve_refuses_an_over_length_stored_endpoint()
+    {
+        LauncherSettings settings = SettingsWith(
+            "primary",
+            Entry("primary", uri: "https://api.example.com/" + new string('a', EndpointValidator.MaxLength)));
+
+        ProviderResolutionResult result = ProviderResolution.Resolve(settings, "primary", null, null, null);
+
+        ProviderResolutionResult.Failed failed = (ProviderResolutionResult.Failed)result;
+        await Assert.That(failed.Failure).IsEqualTo(ProviderResolutionFailure.InvalidEndpoint);
+    }
+
+    [Test]
+    public async Task Resolve_accepts_a_local_http_stored_endpoint_when_the_model_guard_is_waived()
+    {
+        LauncherSettings settings = SettingsWith(
+            "primary",
+            Entry(
+                "primary",
+                uri: "http://192.168.1.10:11434/v1",
+                protocol: ProtocolKind.Anthropic,
+                models: [Model("listed")]));
+
+        ProviderResolutionResult result = ProviderResolution.Resolve(
+            settings, "primary", null, null, "unlisted", applyUnlistedModelGuard: false);
+
+        await Assert.That(CaseOf(result).BaseUri).IsEqualTo(new Uri("http://192.168.1.10:11434/v1"));
+    }
+
+    [Test]
+    public async Task ResolveEntry_skips_the_stored_endpoint_gate_for_management_paths()
+    {
+        // A saved entry with a URL that launch refuses must still be removable,
+        // re-keyable, and repairable through config set defaultProvider.
+        LauncherSettings settings = SettingsWith(
+            "primary",
+            Entry("primary", uri: "https://user:pass@api.example.com/v1"));
+
+        ProviderResolutionResult management = ProviderResolution.ResolveEntry(settings, "primary");
+        await Assert.That(CaseOf(management).Provider.Name).IsEqualTo("primary");
+
+        ProviderResolutionResult launch = ProviderResolution.Resolve(settings, "primary", null, null, null);
+        await Assert.That(((ProviderResolutionResult.Failed)launch).Failure)
+            .IsEqualTo(ProviderResolutionFailure.InvalidEndpoint);
+    }
 }

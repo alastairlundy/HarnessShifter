@@ -505,7 +505,7 @@ internal sealed class ProviderCommands : Command
         Option<string?> endpointOption = new("--endpoint")
         {
             Description =
-                "Endpoint override for this model (absolute URL); " +
+                "Endpoint override for this model (https:// URL, or http:// for localhost or an IP address); " +
                 "omit to inherit the provider default endpoint",
         };
 
