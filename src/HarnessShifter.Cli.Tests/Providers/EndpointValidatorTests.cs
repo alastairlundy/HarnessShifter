@@ -110,4 +110,17 @@ public class EndpointValidatorTests
         await Assert.That(message).Contains("Invalid endpoint 'https://<redacted>@api.example.com/v1'");
         await Assert.That(message).DoesNotContain("secret");
     }
+
+    [Test]
+    [Arguments("user:secret@example.com/v1", "<redacted>@example.com/v1")]
+    [Arguments("user:secret@example.com", "<redacted>@example.com")]
+    [Arguments("https:///user:secret@example.com/v1", "https://<redacted>@example.com/v1")]
+    public async Task Error_message_redacts_credentials_without_a_locatable_authority(
+        string value, string expectedDisplay)
+    {
+        string message = EndpointValidator.ErrorMessage(value);
+
+        await Assert.That(message).Contains($"Invalid endpoint '{expectedDisplay}'");
+        await Assert.That(message).DoesNotContain("secret");
+    }
 }

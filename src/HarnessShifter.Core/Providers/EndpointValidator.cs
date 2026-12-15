@@ -107,17 +107,21 @@ public static class EndpointValidator
 
     private static string RedactUserInfo(string value)
     {
+        // A malformed or schemeless value has no locatable authority. Treat
+        // the whole text as one so user-info before the last '@' is still
+        // hidden rather than echoed verbatim in a refusal message.
         int schemeEnd = value.IndexOf("://", StringComparison.Ordinal);
-        if (schemeEnd < 0)
+        int authorityStart = schemeEnd < 0 ? 0 : schemeEnd + 3;
+        int authorityEnd = value.Length;
+        if (schemeEnd >= 0)
         {
-            return value;
-        }
-
-        int authorityStart = schemeEnd + 3;
-        int authorityEnd = value.IndexOfAny(['/', '?', '#'], authorityStart);
-        if (authorityEnd < 0)
-        {
-            authorityEnd = value.Length;
+            int end = value.IndexOfAny(['/', '?', '#'], authorityStart);
+            // A delimiter immediately after "://" leaves the authority empty;
+            // fall back to the whole value so its user-info is redacted too.
+            if (end > authorityStart)
+            {
+                authorityEnd = end;
+            }
         }
 
         ReadOnlySpan<char> authority = value.AsSpan(authorityStart, authorityEnd - authorityStart);
