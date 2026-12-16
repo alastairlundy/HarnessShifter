@@ -45,7 +45,7 @@ public class EvidenceLogTests
             string path = Path.Combine(directory, "evidence.ndjson");
             EvidenceLog log = new(new ServiceSettings { LoggingEnabled = true, LogSinkPath = path });
 
-            log.WriteDecision(Start, RequestKind.Conversation, "ses_123", true, 3, 42, 16, "abc123");
+            log.WriteClassify(Start, RequestKind.Conversation, "ses_123", true, 3, 42, 16, "abc123");
             log.WriteTreeEvent(EvidenceLog.TreeEvent.Eviction, Start, "ses_123", 4, 8, 2);
 
             JsonObject[] entries = ReadEntries(path);
@@ -97,7 +97,7 @@ public class EvidenceLogTests
             SessionFlow flow = new(new PrefixTree(log: log), settings, log);
             JsonElement request = Request(("system", "Rules"), ("user", "Hello"));
 
-            SessionDecision decision = flow.Decide(request, RequestKind.Conversation, Declared, Start);
+            ClassifyOutcome decision = flow.Classify(request, RequestKind.Conversation, Declared, Start);
 
             JsonObject entry = ReadEntries(path).Single(item => item.ContainsKey("kind"));
             await Assert.That(entry["timestamp"]!.GetValue<string>().StartsWith("2026-12-10T12:00:00", StringComparison.Ordinal)).IsTrue();
@@ -131,11 +131,11 @@ public class EvidenceLogTests
             JsonElement extended = Request(("system", "Rules"), ("user", "Hello"), ("assistant", "Hi"));
             JsonElement unrelated = Request(("user", "Other"));
 
-            SessionDecision minted = flow.Decide(first, RequestKind.Conversation, Declared, Start);
-            SessionDecision extendedDecision = flow.Decide(extended, RequestKind.Conversation, Declared, Start.AddSeconds(1));
-            SessionDecision matched = flow.Decide(first, RequestKind.Conversation, Declared, Start.AddSeconds(2));
-            SessionDecision forked = flow.Decide(first, RequestKind.Conversation, new SessionContext("kilo", "main"), Start.AddSeconds(3));
-            SessionDecision afterEviction = flow.Decide(unrelated, RequestKind.Conversation, Declared, Start.AddSeconds(4));
+            ClassifyOutcome minted = flow.Classify(first, RequestKind.Conversation, Declared, Start);
+            ClassifyOutcome extendedDecision = flow.Classify(extended, RequestKind.Conversation, Declared, Start.AddSeconds(1));
+            ClassifyOutcome matched = flow.Classify(first, RequestKind.Conversation, Declared, Start.AddSeconds(2));
+            ClassifyOutcome forked = flow.Classify(first, RequestKind.Conversation, new SessionContext("kilo", "main"), Start.AddSeconds(3));
+            ClassifyOutcome afterEviction = flow.Classify(unrelated, RequestKind.Conversation, Declared, Start.AddSeconds(4));
 
             await Assert.That(extendedDecision.SessionId).IsEqualTo(minted.SessionId);
             await Assert.That(matched.SessionId).IsEqualTo(minted.SessionId);
@@ -170,7 +170,7 @@ public class EvidenceLogTests
             EvidenceLog log = new(settings);
             SessionFlow flow = new(new PrefixTree(log: log), settings, log);
 
-            SessionDecision decision = flow.Decide(Request(("user", "Hello")), RequestKind.Conversation, Declared, Start);
+            ClassifyOutcome decision = flow.Classify(Request(("user", "Hello")), RequestKind.Conversation, Declared, Start);
 
             await Assert.That(decision.Forked).IsTrue();
             await Assert.That(File.Exists(path)).IsFalse();
@@ -202,12 +202,12 @@ public class EvidenceLogTests
             SessionFlow flow = new(new PrefixTree(log: log), new ServiceSettings(), log);
             JsonElement request = Request(("system", "Rules"), ("user", "Hello"));
 
-            SessionDecision first = flow.Decide(request, RequestKind.Conversation, Declared, Start);
+            ClassifyOutcome first = flow.Classify(request, RequestKind.Conversation, Declared, Start);
 
             await Assert.That(first.Forked).IsTrue();
             await Assert.That(File.Exists(path)).IsFalse();
 
-            SessionDecision second = flow.Decide(request, RequestKind.Conversation, Declared, Start.AddSeconds(1));
+            ClassifyOutcome second = flow.Classify(request, RequestKind.Conversation, Declared, Start.AddSeconds(1));
 
             await Assert.That(second.SessionId).IsEqualTo(first.SessionId);
             await Assert.That(second.Forked).IsFalse();
@@ -226,7 +226,7 @@ public class EvidenceLogTests
         RecordingStream stream = new();
         EvidenceLog log = new(true, "evidence.ndjson", _ => stream);
 
-        log.WriteDecision(Start, RequestKind.Conversation, "ses_123", true, 3, 42, 16, "abc123");
+        log.WriteClassify(Start, RequestKind.Conversation, "ses_123", true, 3, 42, 16, "abc123");
 
         await Assert.That(stream.WriteCalls).IsEqualTo(1);
         string text = System.Text.Encoding.UTF8.GetString(stream.ToArray());
@@ -240,8 +240,8 @@ public class EvidenceLogTests
         RecordingStream stream = new() { FailFirstWrite = true };
         EvidenceLog log = new(true, "evidence.ndjson", _ => stream);
 
-        log.WriteDecision(Start, RequestKind.Conversation, "ses_bad", true, 3, 42, 16, "abc123");
-        log.WriteDecision(Start, RequestKind.Conversation, "ses_good", true, 3, 42, 16, "abc123");
+        log.WriteClassify(Start, RequestKind.Conversation, "ses_bad", true, 3, 42, 16, "abc123");
+        log.WriteClassify(Start, RequestKind.Conversation, "ses_good", true, 3, 42, 16, "abc123");
 
         string[] lines = System.Text.Encoding.UTF8.GetString(stream.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         await Assert.That(lines.Length).IsEqualTo(1);
@@ -254,8 +254,8 @@ public class EvidenceLogTests
         RecordingStream stream = new() { FailFirstFlush = true };
         EvidenceLog log = new(true, "evidence.ndjson", _ => stream);
 
-        log.WriteDecision(Start, RequestKind.Conversation, "ses_bad", true, 3, 42, 16, "abc123");
-        log.WriteDecision(Start, RequestKind.Conversation, "ses_good", true, 3, 42, 16, "abc123");
+        log.WriteClassify(Start, RequestKind.Conversation, "ses_bad", true, 3, 42, 16, "abc123");
+        log.WriteClassify(Start, RequestKind.Conversation, "ses_good", true, 3, 42, 16, "abc123");
 
         string[] lines = System.Text.Encoding.UTF8.GetString(stream.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         await Assert.That(lines.Length).IsEqualTo(1);
@@ -268,8 +268,8 @@ public class EvidenceLogTests
         RecordingStream stream = new() { FailFirstDispose = true };
         EvidenceLog log = new(true, "evidence.ndjson", _ => stream);
 
-        log.WriteDecision(Start, RequestKind.Conversation, "ses_bad", true, 3, 42, 16, "abc123");
-        log.WriteDecision(Start, RequestKind.Conversation, "ses_good", true, 3, 42, 16, "abc123");
+        log.WriteClassify(Start, RequestKind.Conversation, "ses_bad", true, 3, 42, 16, "abc123");
+        log.WriteClassify(Start, RequestKind.Conversation, "ses_good", true, 3, 42, 16, "abc123");
 
         string[] lines = System.Text.Encoding.UTF8.GetString(stream.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         await Assert.That(lines.Length).IsEqualTo(1);
@@ -285,7 +285,7 @@ public class EvidenceLogTests
             ServiceSettings settings = new() { LoggingEnabled = true, LogSinkPath = "evidence.ndjson" };
             EvidenceLog log = new(settings, directory);
 
-            log.WriteDecision(Start, RequestKind.Conversation, "ses_123", true, 3, 42, 16, "abc123");
+            log.WriteClassify(Start, RequestKind.Conversation, "ses_123", true, 3, 42, 16, "abc123");
 
             string anchored = Path.Combine(directory, "evidence.ndjson");
             await Assert.That(File.Exists(anchored)).IsTrue();
@@ -332,7 +332,7 @@ public class EvidenceLogTests
                 max_tokens = 16,
             }));
 
-            SessionDecision decision = flow.Decide(request, RequestKind.Conversation, Declared, Start);
+            ClassifyOutcome decision = flow.Classify(request, RequestKind.Conversation, Declared, Start);
 
             await Assert.That(decision.Forked).IsTrue();
             string output = File.ReadAllText(path);

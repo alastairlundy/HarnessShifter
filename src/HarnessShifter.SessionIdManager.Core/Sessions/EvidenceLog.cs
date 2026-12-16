@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace HarnessShifter.SessionIdManager.Core.Sessions;
 
 /// <summary>
-/// Opt-in NDJSON sink for decision metadata and tree events. Every field is a
+/// Opt-in NDJSON sink for classify metadata and tree events. Every field is a
 /// timestamp, a number, an identifier, a hash, or a fixed label, so message
 /// content cannot reach the file. A failed write drops that entry and the next
 /// call tries again. The sink owns its write lock, separate from the lock the
@@ -96,11 +96,11 @@ public sealed class EvidenceLog
     }
 
     /// <summary>
-    /// Writes one decision entry. Text length and limit value are numbers
+    /// Writes one classify entry. Text length and limit value are numbers
     /// extracted from the request; the history hash is a one-way hash of its
     /// canonical form.
     /// </summary>
-    public void WriteDecision(
+    public void WriteClassify(
         DateTimeOffset timestamp,
         RequestKind kind,
         string sessionId,
@@ -182,7 +182,7 @@ public sealed class EvidenceLog
             }
             catch (Exception)
             {
-                // A sink failure drops this entry only. No decision depends on the write.
+                // A sink failure drops this entry only. No classify call depends on the write.
             }
         }
     }

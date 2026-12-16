@@ -21,7 +21,7 @@ public static class Classification
     /// <summary>
     /// Classifies <paramref name="request"/> with the two thresholds in
     /// <paramref name="settings"/>. A malformed request is a conversation
-    /// request, so it reaches the decision pipeline.
+    /// request, so it reaches the classify pipeline.
     /// </summary>
     public static RequestKind Classify(JsonElement request, ServiceSettings settings)
     {

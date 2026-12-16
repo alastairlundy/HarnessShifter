@@ -53,7 +53,7 @@ public class InMemoryHostTests
             string[] bodies = ["{not json", "", "[]", "null", "\"text\"", "42"];
             foreach (string body in bodies)
             {
-                using HttpResponseMessage response = await host.PostDecisionAsync(body).ConfigureAwait(false);
+                using HttpResponseMessage response = await host.PostClassifyAsync(body).ConfigureAwait(false);
                 await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
             }
 
@@ -72,7 +72,7 @@ public class InMemoryHostTests
         InMemoryHostFixture host = await InMemoryHostFixture.StartAsync().ConfigureAwait(false);
         try
         {
-            using HttpResponseMessage decisionResponse = await host.PostDecisionAsync(AuxiliaryBody)
+            using HttpResponseMessage decisionResponse = await host.PostClassifyAsync(AuxiliaryBody)
                 .ConfigureAwait(false);
             await Assert.That(decisionResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
             JsonObject decision = await InMemoryHostFixture.ReadObjectAsync(decisionResponse).ConfigureAwait(false);
@@ -153,7 +153,7 @@ public class InMemoryHostTests
 
     private static async Task<string> RegisterChainsAsync(InMemoryHostFixture host)
     {
-        using HttpResponseMessage firstResponse = await host.PostDecisionAsync(
+        using HttpResponseMessage firstResponse = await host.PostClassifyAsync(
             FirstBody, harness: "opencode", agent: "main").ConfigureAwait(false);
         await Assert.That(firstResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
         JsonObject first = await InMemoryHostFixture.ReadObjectAsync(firstResponse).ConfigureAwait(false);
@@ -164,13 +164,13 @@ public class InMemoryHostTests
         await Assert.That(first["forked"]!.GetValue<bool>()).IsTrue();
         await Assert.That(first.Count).IsEqualTo(3);
 
-        using HttpResponseMessage repeatResponse = await host.PostDecisionAsync(
+        using HttpResponseMessage repeatResponse = await host.PostClassifyAsync(
             FirstBody, harness: "opencode", agent: "main").ConfigureAwait(false);
         JsonObject repeated = await InMemoryHostFixture.ReadObjectAsync(repeatResponse).ConfigureAwait(false);
         await Assert.That(repeated["sessionId"]!.GetValue<string>()).IsEqualTo(sessionId);
         await Assert.That(repeated["forked"]!.GetValue<bool>()).IsFalse();
 
-        using HttpResponseMessage divergedResponse = await host.PostDecisionAsync(
+        using HttpResponseMessage divergedResponse = await host.PostClassifyAsync(
             DivergedBody, harness: "opencode", agent: "main").ConfigureAwait(false);
         JsonObject diverged = await InMemoryHostFixture.ReadObjectAsync(divergedResponse).ConfigureAwait(false);
         await Assert.That(diverged["sessionId"]!.GetValue<string>()).IsEqualTo(sessionId);
@@ -226,7 +226,7 @@ public class InMemoryHostTests
         JsonArray remaining = await ReadListingAsync(host).ConfigureAwait(false);
         await Assert.That(remaining.Count).IsEqualTo(0);
 
-        using HttpResponseMessage remintResponse = await host.PostDecisionAsync(
+        using HttpResponseMessage remintResponse = await host.PostClassifyAsync(
             FirstBody, harness: "opencode", agent: "main").ConfigureAwait(false);
         JsonObject reminted = await InMemoryHostFixture.ReadObjectAsync(remintResponse).ConfigureAwait(false);
         await Assert.That(reminted["sessionId"]!.GetValue<string>()).IsNotEqualTo(sessionId);
@@ -288,7 +288,7 @@ public class InMemoryHostTests
 
         public Task<HttpResponseMessage> DeleteAsync(string path) => Client.DeleteAsync(path);
 
-        public async Task<HttpResponseMessage> PostDecisionAsync(
+        public async Task<HttpResponseMessage> PostClassifyAsync(
             string body,
             string? harness = null,
             string? agent = null,
@@ -300,12 +300,12 @@ public class InMemoryHostTests
             };
             if (harness is not null)
             {
-                request.Headers.Add(DecisionEndpoint.HarnessHeader, harness);
+                request.Headers.Add(ClassifyEndpoint.HarnessHeader, harness);
             }
 
             if (agent is not null)
             {
-                request.Headers.Add(DecisionEndpoint.AgentHeader, agent);
+                request.Headers.Add(ClassifyEndpoint.AgentHeader, agent);
             }
 
             return await Client.SendAsync(request).ConfigureAwait(false);

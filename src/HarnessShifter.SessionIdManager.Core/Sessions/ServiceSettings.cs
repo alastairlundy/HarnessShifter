@@ -43,8 +43,8 @@ public sealed record ServiceSettings
     /// <summary>Default loopback listen port.</summary>
     public const int DefaultListenPort = 8420;
 
-    /// <summary>Default route for the decision endpoint.</summary>
-    public const string DefaultEndpointPath = "/decision";
+    /// <summary>Default route for the classify endpoint.</summary>
+    public const string DefaultEndpointPath = "/classify";
 
     /// <summary>
     /// Identifier the health route returns as its <c>service</c> value. The
@@ -93,7 +93,7 @@ public sealed record ServiceSettings
     [JsonPropertyName(ListenPortKey)]
     public int ListenPort { get; init; } = DefaultListenPort;
 
-    /// <summary>Route the host registers for decisions.</summary>
+    /// <summary>Route the host registers for classify calls.</summary>
     [JsonPropertyName(EndpointPathKey)]
     public string EndpointPath { get; init; } = DefaultEndpointPath;
 

@@ -8,6 +8,7 @@ using HarnessShifter.Core.Providers.Models;
 using HarnessShifter.Core.Settings;
 using HarnessShifter.Core.Settings.Security;
 using HarnessShifter.Core.Sessions;
+using HarnessShifter.SessionIdManager.Core.Sessions;
 using ModelsDotDevSharp;
 
 namespace HarnessShifter.Core.Launch;
@@ -694,7 +695,7 @@ public sealed class LaunchFlow
     /// Starts the session service when the resolved stored provider names a
     /// session header. An invalid stored name is ignored with a warning, and
     /// a service that cannot start warns without failing the launch. No
-    /// harness sends requests to the decision endpoint in this release, so
+    /// harness sends requests to the classify endpoint in this release, so
     /// the output says so instead of implying the header is in use.
     /// </summary>
     private async Task StartSessionServiceIfRequestedAsync(LaunchSession session, CancellationToken ct)

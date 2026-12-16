@@ -75,7 +75,7 @@ public partial class Program
         }
 
         app.MapHealthEndpoint();
-        app.MapDecisionEndpoint();
+        app.MapClassifyEndpoint();
         app.MapSessionEndpoints();
         return app;
     }
@@ -110,7 +110,7 @@ public partial class Program
 
     /// <summary>
     /// The single lock the host holds around tree access. Endpoints take it for
-    /// every decision, timestamp update, delete, and listing. The held section
+    /// every classify call, timestamp update, delete, and listing. The held section
     /// stays short because no I/O happens inside the lock.
     /// </summary>
     public sealed class SessionTreeLock

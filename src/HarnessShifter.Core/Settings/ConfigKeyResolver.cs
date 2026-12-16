@@ -1,3 +1,5 @@
+using HarnessShifter.SessionIdManager.Core.Sessions;
+
 namespace HarnessShifter.Core.Settings;
 
 /// <summary>
@@ -243,7 +245,7 @@ public static class ConfigKeyResolver
                         with { Message = $"{key} unset; no session header is sent." };
                 }
 
-                if (!Sessions.SessionHeaderValidator.IsValid(value))
+                if (!SessionHeaderValidator.IsValid(value))
                 {
                     return Fail(
                         ConfigKeyFailure.InvalidValue,

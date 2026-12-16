@@ -263,14 +263,14 @@ public sealed class PrefixTree
         return entries;
     }
 
-    /// <summary>Records decision time on one node.</summary>
+    /// <summary>Records classify time on one node.</summary>
     public void RecordActivity(PrefixTreeNode node, DateTimeOffset? timestamp = null)
     {
         ArgumentNullException.ThrowIfNull(node);
         node.LastActivityUtc = timestamp ?? DateTimeOffset.UtcNow;
     }
 
-    /// <summary>Records decision time on the last node of every chain a session owns.</summary>
+    /// <summary>Records classify time on the last node of every chain a session owns.</summary>
     public void RecordActivity(string sessionId, DateTimeOffset? timestamp = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(sessionId);

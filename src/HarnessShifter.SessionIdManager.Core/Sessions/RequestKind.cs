@@ -8,6 +8,6 @@ public enum RequestKind
     /// <summary>A short one-shot request that joins no session.</summary>
     Auxiliary,
 
-    /// <summary>A request that enters the session decision pipeline.</summary>
+    /// <summary>A request that enters the session classify pipeline.</summary>
     Conversation,
 }

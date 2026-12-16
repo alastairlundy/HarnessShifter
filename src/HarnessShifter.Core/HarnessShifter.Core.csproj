@@ -10,7 +10,7 @@
         <IsAotCompatible>true</IsAotCompatible>
 
         <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
-        <Version>0.1.2</Version>
+        <Version>0.1.3</Version>
     </PropertyGroup>
 
     <ItemGroup>

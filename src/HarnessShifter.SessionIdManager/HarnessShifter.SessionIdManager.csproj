@@ -15,7 +15,7 @@
         <!-- Binary is `hshifter-sessionid-manager`; the project and namespace keep
              the full HarnessShifter.SessionIdManager name. -->
         <AssemblyName>hshifter-sessionid-manager</AssemblyName>
-        <Version>0.1.2</Version>
+        <Version>0.1.3</Version>
     </PropertyGroup>
 
     <ItemGroup>

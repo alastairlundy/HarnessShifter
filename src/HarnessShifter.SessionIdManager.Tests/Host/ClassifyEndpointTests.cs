@@ -15,14 +15,14 @@ namespace HarnessShifter.SessionIdManager.Tests.Host;
 /// drive it through an in-memory TestServer, so routing, settings, and the
 /// tree lock come from the running service without binding a socket.
 /// </summary>
-public class DecisionEndpointTests
+public class ClassifyEndpointTests
 {
     private const string LoopbackUrl = "http://127.0.0.1:0";
     private const string ConversationBodyText =
         """{"model":"gpt-test","messages":[{"role":"system","content":"Rules"},{"role":"user","content":"Hello"}]}""";
 
     [Test]
-    public async Task Decision_endpoint_returns_identifier_kind_and_forked_flag()
+    public async Task Classify_endpoint_returns_identifier_kind_and_forked_flag()
     {
         string directory = CreateTempDir();
         WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
@@ -31,7 +31,7 @@ public class DecisionEndpointTests
             await app.StartAsync().ConfigureAwait(false);
             using HttpClient client = app.GetTestServer().CreateClient();
 
-            JsonObject decision = await PostDecisionAsync(
+            JsonObject decision = await PostClassifyAsync(
                 client, ConversationBodyText, ServiceSettings.DefaultEndpointPath).ConfigureAwait(false);
 
             string sessionId = decision["sessionId"]!.GetValue<string>();
@@ -59,15 +59,15 @@ public class DecisionEndpointTests
             using HttpClient client = app.GetTestServer().CreateClient();
             string path = ServiceSettings.DefaultEndpointPath;
 
-            JsonObject first = await PostDecisionAsync(
+            JsonObject first = await PostClassifyAsync(
                 client, ConversationBodyText, path, harness: "opencode", agent: "main").ConfigureAwait(false);
-            JsonObject repeated = await PostDecisionAsync(
+            JsonObject repeated = await PostClassifyAsync(
                 client, ConversationBodyText, path, harness: "opencode", agent: "main").ConfigureAwait(false);
-            JsonObject otherHarness = await PostDecisionAsync(
+            JsonObject otherHarness = await PostClassifyAsync(
                 client, ConversationBodyText, path, harness: "kilo", agent: "main").ConfigureAwait(false);
-            JsonObject otherAgent = await PostDecisionAsync(
+            JsonObject otherAgent = await PostClassifyAsync(
                 client, ConversationBodyText, path, harness: "opencode", agent: "review").ConfigureAwait(false);
-            JsonObject omitted = await PostDecisionAsync(client, ConversationBodyText, path).ConfigureAwait(false);
+            JsonObject omitted = await PostClassifyAsync(client, ConversationBodyText, path).ConfigureAwait(false);
 
             string firstId = first["sessionId"]!.GetValue<string>();
             await Assert.That(repeated["sessionId"]!.GetValue<string>()).IsEqualTo(firstId);
@@ -98,7 +98,7 @@ public class DecisionEndpointTests
             const string body =
                 """{"model":"gpt-test","messages":[{"role":"user","content":"short"}],"max_tokens":8}""";
 
-            JsonObject decision = await PostDecisionAsync(
+            JsonObject decision = await PostClassifyAsync(
                 client, body, ServiceSettings.DefaultEndpointPath).ConfigureAwait(false);
 
             await Assert.That(decision["kind"]!.GetValue<string>()).IsEqualTo("auxiliary");
@@ -142,7 +142,7 @@ public class DecisionEndpointTests
     }
 
     [Test]
-    public async Task Decision_route_comes_from_service_settings()
+    public async Task Classify_route_comes_from_service_settings()
     {
         string directory = CreateTempDir();
         File.WriteAllText(
@@ -154,7 +154,7 @@ public class DecisionEndpointTests
             await app.StartAsync().ConfigureAwait(false);
             using HttpClient client = app.GetTestServer().CreateClient();
 
-            JsonObject decision = await PostDecisionAsync(
+            JsonObject decision = await PostClassifyAsync(
                 client, ConversationBodyText, "/custom/decision").ConfigureAwait(false);
             await Assert.That(decision["sessionId"]!.GetValue<string>().StartsWith("ses_", StringComparison.Ordinal)).IsTrue();
 
@@ -171,7 +171,7 @@ public class DecisionEndpointTests
     }
 
     [Test]
-    public async Task Enabled_evidence_log_receives_decision_metadata_from_the_endpoint()
+    public async Task Enabled_evidence_log_receives_classify_metadata_from_the_endpoint()
     {
         string directory = CreateTempDir();
         string sinkPath = Path.Combine(directory, "evidence.ndjson");
@@ -184,7 +184,7 @@ public class DecisionEndpointTests
             await app.StartAsync().ConfigureAwait(false);
             using HttpClient client = app.GetTestServer().CreateClient();
 
-            JsonObject decision = await PostDecisionAsync(
+            JsonObject decision = await PostClassifyAsync(
                 client, ConversationBodyText, ServiceSettings.DefaultEndpointPath).ConfigureAwait(false);
 
             JsonObject[] entries = File.ReadAllLines(sinkPath)
@@ -205,7 +205,7 @@ public class DecisionEndpointTests
         }
     }
 
-    private static async Task<JsonObject> PostDecisionAsync(
+    private static async Task<JsonObject> PostClassifyAsync(
         HttpClient client,
         string body,
         string path,
@@ -216,12 +216,12 @@ public class DecisionEndpointTests
         request.Content = JsonBody(body);
         if (harness is not null)
         {
-            request.Headers.Add(DecisionEndpoint.HarnessHeader, harness);
+            request.Headers.Add(ClassifyEndpoint.HarnessHeader, harness);
         }
 
         if (agent is not null)
         {
-            request.Headers.Add(DecisionEndpoint.AgentHeader, agent);
+            request.Headers.Add(ClassifyEndpoint.AgentHeader, agent);
         }
 
         using HttpResponseMessage response = await client.SendAsync(request).ConfigureAwait(false);
@@ -236,7 +236,7 @@ public class DecisionEndpointTests
     {
         string directory = Path.Combine(
             Path.GetTempPath(),
-            $"hshifter-sessionid-decision-test-{Guid.NewGuid():N}");
+            $"hshifter-sessionid-classify-test-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
         return directory;
     }

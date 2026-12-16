@@ -4,13 +4,13 @@ using System.Text.Json;
 namespace HarnessShifter.SessionIdManager.Core.Sessions;
 
 /// <summary>
-/// Single decision entry point. An auxiliary request mints an identifier that
+/// Single classify entry point. An auxiliary request mints an identifier that
 /// joins no session and leaves the tree untouched. A conversation request
 /// matches the registered chains under the same system prompt, harness, and
-/// agent. A decision inside the unwind window continues the session, and a
+/// agent. A request inside the unwind window continues the session, and a
 /// divergence under that context registers another chain under the same
 /// identifier. Any other conversation request mints a new session. This type
-/// holds no lock; the host locks around a complete decision.
+/// holds no lock; the host locks around a complete classify call.
 /// </summary>
 public sealed class SessionFlow
 {
@@ -38,8 +38,8 @@ public sealed class SessionFlow
     private readonly List<SessionState> _sessions = [];
 
     /// <summary>
-    /// Creates a decision entry point over <paramref name="tree"/>. An evidence
-    /// log adds decision and tree events; without one the flow emits nothing.
+    /// Creates a classify entry point over <paramref name="tree"/>. An evidence
+    /// log adds classify and tree events; without one the flow emits nothing.
     /// </summary>
     public SessionFlow(PrefixTree tree, ServiceSettings settings, EvidenceLog? log = null)
     {
@@ -51,31 +51,31 @@ public sealed class SessionFlow
     }
 
     /// <summary>
-    /// Decides a Chat Completions request of the given kind. Message hashes
+    /// Classifies a Chat Completions request of the given kind. Message hashes
     /// come from the canonical form of each history message; the first system
     /// and user messages supply the history's context. The optional
-    /// <paramref name="timestamp"/> supplies decision time for tests, and
+    /// <paramref name="timestamp"/> supplies the timestamp for tests, and
     /// callers normally omit it to use the current UTC time.
     /// </summary>
-    public SessionDecision Decide(
+    public ClassifyOutcome Classify(
         JsonElement request,
         RequestKind kind,
         SessionContext context,
         DateTimeOffset? timestamp = null)
     {
         ReadHistory(request, out string[] hashes, out string systemPromptHash, out string startingUserHash);
-        DecisionMetadata metadata = ReadMetadata(request, hashes);
-        return DecideCore(hashes, kind, context, timestamp, systemPromptHash, startingUserHash, metadata);
+        ClassifyMetadata metadata = ReadMetadata(request, hashes);
+        return ClassifyCore(hashes, kind, context, timestamp, systemPromptHash, startingUserHash, metadata);
     }
 
     /// <summary>
-    /// Decides a request whose hashes are already computed. Conversation and
+    /// Classifies a request whose hashes are already computed. Conversation and
     /// auxiliary requests both need the caller's declarations. An empty
     /// conversation history mints an identifier without registering a chain.
     /// A null system or starting-user hash leaves that history value
     /// unconstrained, for callers that supply only message hashes.
     /// </summary>
-    public SessionDecision Decide(
+    public ClassifyOutcome Classify(
         IReadOnlyList<string> messageHashes,
         RequestKind kind,
         SessionContext context,
@@ -84,12 +84,12 @@ public sealed class SessionFlow
         string? startingUserHash = null)
     {
         ArgumentNullException.ThrowIfNull(messageHashes);
-        DecisionMetadata metadata = new(
+        ClassifyMetadata metadata = new(
             messageHashes.Count,
             0,
             0,
             messageHashes.Count == 0 ? string.Empty : messageHashes[^1]);
-        return DecideCore(messageHashes, kind, context, timestamp, systemPromptHash, startingUserHash, metadata);
+        return ClassifyCore(messageHashes, kind, context, timestamp, systemPromptHash, startingUserHash, metadata);
     }
 
     /// <summary>
@@ -183,47 +183,47 @@ public sealed class SessionFlow
         return null;
     }
 
-    private SessionDecision DecideCore(
+    private ClassifyOutcome ClassifyCore(
         IReadOnlyList<string> messageHashes,
         RequestKind kind,
         SessionContext context,
         DateTimeOffset? timestamp,
         string? systemPromptHash,
         string? startingUserHash,
-        DecisionMetadata metadata)
+        ClassifyMetadata metadata)
     {
         DateTimeOffset now = timestamp ?? DateTimeOffset.UtcNow;
         string freshId = SessionIdMinter.Mint();
 
-        SessionDecision decision;
+        ClassifyOutcome outcome;
         if (kind == RequestKind.Auxiliary)
         {
             TreeEvent(EvidenceLog.TreeEvent.Mint, freshId, now);
-            decision = new SessionDecision(freshId, RequestKind.Auxiliary, false);
+            outcome = new ClassifyOutcome(freshId, RequestKind.Auxiliary, false);
         }
         else if (messageHashes.Count == 0)
         {
             TreeEvent(EvidenceLog.TreeEvent.Mint, freshId, now);
-            decision = new SessionDecision(freshId, RequestKind.Conversation, true);
+            outcome = new ClassifyOutcome(freshId, RequestKind.Conversation, true);
         }
         else
         {
-            decision = DecideConversation(messageHashes, context, systemPromptHash, startingUserHash, now, freshId);
+            outcome = ClassifyConversation(messageHashes, context, systemPromptHash, startingUserHash, now, freshId);
         }
 
-        _log?.WriteDecision(
+        _log?.WriteClassify(
             now,
-            decision.Kind,
-            decision.SessionId,
-            decision.Forked,
+            outcome.Kind,
+            outcome.SessionId,
+            outcome.Forked,
             metadata.MessageCount,
             metadata.TextLength,
             metadata.LimitValue,
             metadata.HistoryHash);
-        return decision;
+        return outcome;
     }
 
-    private SessionDecision DecideConversation(
+    private ClassifyOutcome ClassifyConversation(
         IReadOnlyList<string> messageHashes,
         SessionContext context,
         string? systemPromptHash,
@@ -235,16 +235,16 @@ public sealed class SessionFlow
         SessionContext declared = Normalize(context);
 
         // Drop sessions whose chains the tree evicted since the last
-        // decision; without this the retained list grows without bound
+        // classify call; without this the retained list grows without bound
         // for the life of the (never stopped) service.
         PruneDeadSessions();
 
         SessionState? exact = FindExact(hashes, declared, systemPromptHash, startingUserHash);
         if (exact is not null)
         {
-            RecordDecision(exact, now);
+            RecordClassify(exact, now);
             TreeEvent(EvidenceLog.TreeEvent.Match, exact.SessionId, now);
-            return new SessionDecision(exact.SessionId, RequestKind.Conversation, false);
+            return new ClassifyOutcome(exact.SessionId, RequestKind.Conversation, false);
         }
 
         int eligibleMatchedCount = FindEligiblePrefixLength(hashes, declared, systemPromptHash, startingUserHash, now);
@@ -257,13 +257,13 @@ public sealed class SessionFlow
             // before enforcing the retained-chain cap.
             _tree.Register(hashes, continued.SessionId, now);
             continued.AddChain(hashes, systemPromptHash, startingUserHash, _tree);
-            RecordDecision(continued, now);
+            RecordClassify(continued, now);
 
             // Registration may have evicted other sessions' root children.
             PruneDeadSessions();
 
             TreeEvent(EvidenceLog.TreeEvent.Extend, continued.SessionId, now);
-            return new SessionDecision(continued.SessionId, RequestKind.Conversation, false);
+            return new ClassifyOutcome(continued.SessionId, RequestKind.Conversation, false);
         }
 
         // The log uses fork when any chain in the tree shares a prefix with
@@ -283,7 +283,7 @@ public sealed class SessionFlow
         TrimRetainedSessions();
 
         TreeEvent(matchedCount > 0 ? EvidenceLog.TreeEvent.Fork : EvidenceLog.TreeEvent.Mint, freshId, now);
-        return new SessionDecision(freshId, RequestKind.Conversation, true);
+        return new ClassifyOutcome(freshId, RequestKind.Conversation, true);
     }
 
     private void TreeEvent(EvidenceLog.TreeEvent treeEvent, string sessionId, DateTimeOffset timestamp) =>
@@ -443,13 +443,13 @@ public sealed class SessionFlow
         return bestStartingMatched ?? best;
     }
 
-    private void RecordDecision(SessionState state, DateTimeOffset now)
+    private void RecordClassify(SessionState state, DateTimeOffset now)
     {
         _tree.RecordActivity(state.SessionId, now);
         state.LastActivityUtc = now;
     }
 
-    private static DecisionMetadata ReadMetadata(JsonElement request, IReadOnlyList<string> hashes)
+    private static ClassifyMetadata ReadMetadata(JsonElement request, IReadOnlyList<string> hashes)
     {
         int textLength = 0;
         if (request.ValueKind == JsonValueKind.Object
@@ -462,7 +462,7 @@ public sealed class SessionFlow
             }
         }
 
-        return new DecisionMetadata(
+        return new ClassifyMetadata(
             hashes.Count,
             textLength,
             ReadLimitValue(request),
@@ -726,7 +726,7 @@ public sealed class SessionFlow
         }
     }
 
-    private readonly record struct DecisionMetadata(
+    private readonly record struct ClassifyMetadata(
         int MessageCount,
         int TextLength,
         int LimitValue,

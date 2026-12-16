@@ -20,7 +20,7 @@ public class ServiceSettingsTests
         await Assert.That(settings.LoggingEnabled).IsFalse();
         await Assert.That(settings.LogSinkPath).IsEqualTo("hshifter-sessionid-manager.ndjson");
         await Assert.That(settings.ListenPort).IsEqualTo(8420);
-        await Assert.That(settings.EndpointPath).IsEqualTo("/decision");
+        await Assert.That(settings.EndpointPath).IsEqualTo("/classify");
         await Assert.That(settings.Warnings.Count).IsEqualTo(0);
     }
 

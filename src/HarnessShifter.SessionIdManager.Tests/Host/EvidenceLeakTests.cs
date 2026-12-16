@@ -154,7 +154,7 @@ public class EvidenceLeakTests
 
     private static async Task<string> SendTrafficAsync(InMemoryHostFixture host, TrafficBodies bodies)
     {
-        using HttpResponseMessage firstResponse = await host.PostDecisionAsync(bodies.Conversation)
+        using HttpResponseMessage firstResponse = await host.PostClassifyAsync(bodies.Conversation)
             .ConfigureAwait(false);
         await Assert.That(firstResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
         JsonObject first = await InMemoryHostFixture.ReadObjectAsync(firstResponse).ConfigureAwait(false);
@@ -164,7 +164,7 @@ public class EvidenceLeakTests
         JsonObject repeated = await PostAndReadAsync(host, bodies.Conversation).ConfigureAwait(false);
         await Assert.That(repeated["sessionId"]!.GetValue<string>()).IsEqualTo(sessionId);
 
-        using HttpResponseMessage divergedResponse = await host.PostDecisionAsync(bodies.Diverged)
+        using HttpResponseMessage divergedResponse = await host.PostClassifyAsync(bodies.Diverged)
             .ConfigureAwait(false);
         await Assert.That(divergedResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
         JsonObject diverged = await InMemoryHostFixture.ReadObjectAsync(divergedResponse).ConfigureAwait(false);
@@ -227,7 +227,7 @@ public class EvidenceLeakTests
 
     private static async Task<JsonObject> PostAndReadAsync(InMemoryHostFixture host, string body)
     {
-        using HttpResponseMessage response = await host.PostDecisionAsync(body).ConfigureAwait(false);
+        using HttpResponseMessage response = await host.PostClassifyAsync(body).ConfigureAwait(false);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
         return await InMemoryHostFixture.ReadObjectAsync(response).ConfigureAwait(false);
     }

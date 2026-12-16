@@ -57,9 +57,9 @@ public class SessionEndpointsTests
             await app.StartAsync().ConfigureAwait(false);
             using HttpClient client = app.GetTestServer().CreateClient();
 
-            JsonObject first = await PostDecisionAsync(client, FirstBody).ConfigureAwait(false);
-            await PostDecisionAsync(client, DivergedBody).ConfigureAwait(false);
-            await PostDecisionAsync(client, OtherBody).ConfigureAwait(false);
+            JsonObject first = await PostClassifyAsync(client, FirstBody).ConfigureAwait(false);
+            await PostClassifyAsync(client, DivergedBody).ConfigureAwait(false);
+            await PostClassifyAsync(client, OtherBody).ConfigureAwait(false);
 
             JsonArray entries = await GetJsonAsync(client, SessionEndpoints.ListingPath).ConfigureAwait(false);
             string firstId = first["sessionId"]!.GetValue<string>();
@@ -90,9 +90,9 @@ public class SessionEndpointsTests
             await app.StartAsync().ConfigureAwait(false);
             using HttpClient client = app.GetTestServer().CreateClient();
 
-            JsonObject first = await PostDecisionAsync(
+            JsonObject first = await PostClassifyAsync(
                 client, FirstBody, harness: "opencode", agent: "main").ConfigureAwait(false);
-            await PostDecisionAsync(
+            await PostClassifyAsync(
                 client, DivergedBody, harness: "opencode", agent: "main").ConfigureAwait(false);
             string sessionId = first["sessionId"]!.GetValue<string>();
 
@@ -128,7 +128,7 @@ public class SessionEndpointsTests
         {
             await app.StartAsync().ConfigureAwait(false);
             using HttpClient client = app.GetTestServer().CreateClient();
-            JsonObject auxiliary = await PostDecisionAsync(client, AuxiliaryBody).ConfigureAwait(false);
+            JsonObject auxiliary = await PostClassifyAsync(client, AuxiliaryBody).ConfigureAwait(false);
 
             string[] ids = [auxiliary["sessionId"]!.GetValue<string>(), "ses_unknown"];
             foreach (string id in ids)
@@ -157,9 +157,9 @@ public class SessionEndpointsTests
             await app.StartAsync().ConfigureAwait(false);
             using HttpClient client = app.GetTestServer().CreateClient();
 
-            JsonObject first = await PostDecisionAsync(client, FirstBody).ConfigureAwait(false);
-            await PostDecisionAsync(client, DivergedBody).ConfigureAwait(false);
-            await PostDecisionAsync(client, OtherBody).ConfigureAwait(false);
+            JsonObject first = await PostClassifyAsync(client, FirstBody).ConfigureAwait(false);
+            await PostClassifyAsync(client, DivergedBody).ConfigureAwait(false);
+            await PostClassifyAsync(client, OtherBody).ConfigureAwait(false);
             string sessionId = first["sessionId"]!.GetValue<string>();
 
             using HttpResponseMessage deleted = await client.DeleteAsync(
@@ -171,7 +171,7 @@ public class SessionEndpointsTests
             await Assert.That(remaining.Count).IsEqualTo(1);
             await Assert.That(remaining[0]!["sessionId"]!.GetValue<string>()).IsNotEqualTo(sessionId);
 
-            JsonObject reminted = await PostDecisionAsync(client, FirstBody).ConfigureAwait(false);
+            JsonObject reminted = await PostClassifyAsync(client, FirstBody).ConfigureAwait(false);
             await Assert.That(reminted["sessionId"]!.GetValue<string>()).IsNotEqualTo(sessionId);
             await Assert.That(reminted["forked"]!.GetValue<bool>()).IsTrue();
 
@@ -196,7 +196,7 @@ public class SessionEndpointsTests
         {
             await app.StartAsync().ConfigureAwait(false);
             using HttpClient client = app.GetTestServer().CreateClient();
-            JsonObject auxiliary = await PostDecisionAsync(client, AuxiliaryBody).ConfigureAwait(false);
+            JsonObject auxiliary = await PostClassifyAsync(client, AuxiliaryBody).ConfigureAwait(false);
 
             using HttpResponseMessage response = await client.DeleteAsync(
                 SessionEndpoints.SessionPath.Replace(
@@ -225,7 +225,7 @@ public class SessionEndpointsTests
         {
             await app.StartAsync().ConfigureAwait(false);
             using HttpClient client = app.GetTestServer().CreateClient();
-            JsonObject decision = await PostDecisionAsync(client, FirstBody).ConfigureAwait(false);
+            JsonObject decision = await PostClassifyAsync(client, FirstBody).ConfigureAwait(false);
             string sessionId = decision["sessionId"]!.GetValue<string>();
 
             using HttpResponseMessage response = await client.DeleteAsync(
@@ -248,7 +248,7 @@ public class SessionEndpointsTests
         }
     }
 
-    private static async Task<JsonObject> PostDecisionAsync(
+    private static async Task<JsonObject> PostClassifyAsync(
         HttpClient client,
         string body,
         string? harness = null,
@@ -260,12 +260,12 @@ public class SessionEndpointsTests
         };
         if (harness is not null)
         {
-            request.Headers.Add(DecisionEndpoint.HarnessHeader, harness);
+            request.Headers.Add(ClassifyEndpoint.HarnessHeader, harness);
         }
 
         if (agent is not null)
         {
-            request.Headers.Add(DecisionEndpoint.AgentHeader, agent);
+            request.Headers.Add(ClassifyEndpoint.AgentHeader, agent);
         }
 
         using HttpResponseMessage response = await client.SendAsync(request).ConfigureAwait(false);

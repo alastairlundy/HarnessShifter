@@ -6,7 +6,7 @@ using HarnessShifter.SessionIdManager.Core.Sessions;
 namespace HarnessShifter.SessionIdManager.Tests.Sessions;
 
 /// <summary>
-/// One test per continuation rule keeps the decision matrix readable:
+/// One test per continuation rule keeps the classify matrix readable:
 /// auxiliary minting, exact matches, each new-session rule, divergence under
 /// the unwind window, subagents, and missing declarations.
 /// </summary>
@@ -16,13 +16,13 @@ public class SessionFlowTests
     private static readonly SessionContext Declared = new("opencode", "main");
 
     [Test]
-    public async Task Decision_record_round_trips_identifier_kind_and_forked_flag()
+    public async Task Classify_outcome_round_trips_identifier_kind_and_forked_flag()
     {
         JsonSerializerOptions options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        SessionDecision original = new("ses_abc123abc123abc123", RequestKind.Conversation, true);
+        ClassifyOutcome original = new("ses_abc123abc123abc123", RequestKind.Conversation, true);
 
         string json = JsonSerializer.Serialize(original, options);
-        SessionDecision restored = JsonSerializer.Deserialize<SessionDecision>(json, options);
+        ClassifyOutcome restored = JsonSerializer.Deserialize<ClassifyOutcome>(json, options);
 
         await Assert.That(restored).IsEqualTo(original);
         await Assert.That(restored.SessionId).IsEqualTo(original.SessionId);
@@ -36,7 +36,7 @@ public class SessionFlowTests
         PrefixTree tree = new();
         SessionFlow flow = new(tree, new ServiceSettings());
 
-        SessionDecision decision = flow.Decide(Request(("user", "Make a title")), RequestKind.Auxiliary, Declared, Start);
+        ClassifyOutcome decision = flow.Classify(Request(("user", "Make a title")), RequestKind.Auxiliary, Declared, Start);
 
         await Assert.That(decision.Kind).IsEqualTo(RequestKind.Auxiliary);
         await Assert.That(decision.Forked).IsFalse();
@@ -54,8 +54,8 @@ public class SessionFlowTests
         JsonElement request = Request(("system", "Be brief"), ("user", "Hello"));
         DateTimeOffset later = Start.AddMinutes(5);
 
-        SessionDecision first = flow.Decide(request, RequestKind.Conversation, Declared, Start);
-        SessionDecision second = flow.Decide(request, RequestKind.Conversation, Declared, later);
+        ClassifyOutcome first = flow.Classify(request, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome second = flow.Classify(request, RequestKind.Conversation, Declared, later);
 
         await Assert.That(first.Forked).IsTrue();
         await Assert.That(second.SessionId).IsEqualTo(first.SessionId);
@@ -72,8 +72,8 @@ public class SessionFlowTests
         JsonElement firstRequest = Request(("system", "Be brief"), ("user", "Hello"));
         JsonElement nextRequest = Request(("system", "Be brief"), ("user", "Hello"), ("assistant", "Hi"));
 
-        SessionDecision first = flow.Decide(firstRequest, RequestKind.Conversation, Declared, Start);
-        SessionDecision second = flow.Decide(nextRequest, RequestKind.Conversation, Declared, Start.AddSeconds(30));
+        ClassifyOutcome first = flow.Classify(firstRequest, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome second = flow.Classify(nextRequest, RequestKind.Conversation, Declared, Start.AddSeconds(30));
 
         await Assert.That(second.SessionId).IsEqualTo(first.SessionId);
         await Assert.That(second.Forked).IsFalse();
@@ -89,8 +89,8 @@ public class SessionFlowTests
         JsonElement firstRequest = Request(("system", "Be brief"), ("user", "Hello"));
         JsonElement secondRequest = Request(("system", "Be verbose"), ("user", "Hello"));
 
-        SessionDecision first = flow.Decide(firstRequest, RequestKind.Conversation, Declared, Start);
-        SessionDecision second = flow.Decide(secondRequest, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome first = flow.Classify(firstRequest, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome second = flow.Classify(secondRequest, RequestKind.Conversation, Declared, Start);
 
         await Assert.That(second.SessionId).IsNotEqualTo(first.SessionId);
         await Assert.That(second.Forked).IsTrue();
@@ -103,8 +103,8 @@ public class SessionFlowTests
         PrefixTree tree = new();
         SessionFlow flow = new(tree, new ServiceSettings());
 
-        SessionDecision first = flow.Decide(Request(("user", "Alpha")), RequestKind.Conversation, Declared, Start);
-        SessionDecision second = flow.Decide(Request(("user", "Beta")), RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome first = flow.Classify(Request(("user", "Alpha")), RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome second = flow.Classify(Request(("user", "Beta")), RequestKind.Conversation, Declared, Start);
 
         await Assert.That(second.SessionId).IsNotEqualTo(first.SessionId);
         await Assert.That(second.Forked).IsTrue();
@@ -118,8 +118,8 @@ public class SessionFlowTests
         SessionFlow flow = new(tree, new ServiceSettings());
         JsonElement request = Request(("system", "Be brief"), ("user", "Hello"));
 
-        SessionDecision first = flow.Decide(request, RequestKind.Conversation, Declared, Start);
-        SessionDecision second = flow.Decide(
+        ClassifyOutcome first = flow.Classify(request, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome second = flow.Classify(
             request,
             RequestKind.Conversation,
             new SessionContext("kilo", "main"),
@@ -137,8 +137,8 @@ public class SessionFlowTests
         SessionFlow flow = new(tree, new ServiceSettings());
         JsonElement request = Request(("user", "Hello"));
 
-        SessionDecision first = flow.Decide(request, RequestKind.Conversation, Declared, Start);
-        SessionDecision second = flow.Decide(
+        ClassifyOutcome first = flow.Classify(request, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome second = flow.Classify(
             request,
             RequestKind.Conversation,
             new SessionContext("opencode", "sub"),
@@ -165,9 +165,9 @@ public class SessionFlowTests
         {
             PrefixTree tree = new();
             SessionFlow flow = new(tree, new ServiceSettings());
-            SessionDecision first = flow.Decide(registered, RequestKind.Conversation, Declared, Start);
+            ClassifyOutcome first = flow.Classify(registered, RequestKind.Conversation, Declared, Start);
 
-            SessionDecision second = flow.Decide(sameSystem, RequestKind.Conversation, changed, Start.AddSeconds(30));
+            ClassifyOutcome second = flow.Classify(sameSystem, RequestKind.Conversation, changed, Start.AddSeconds(30));
 
             await Assert.That(second.SessionId).IsNotEqualTo(first.SessionId);
             await Assert.That(second.Forked).IsTrue();
@@ -175,8 +175,8 @@ public class SessionFlowTests
 
         PrefixTree systemTree = new();
         SessionFlow systemFlow = new(systemTree, new ServiceSettings());
-        SessionDecision systemFirst = systemFlow.Decide(registered, RequestKind.Conversation, Declared, Start);
-        SessionDecision systemSecond = systemFlow.Decide(newSystem, RequestKind.Conversation, Declared, Start.AddSeconds(30));
+        ClassifyOutcome systemFirst = systemFlow.Classify(registered, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome systemSecond = systemFlow.Classify(newSystem, RequestKind.Conversation, Declared, Start.AddSeconds(30));
 
         await Assert.That(systemSecond.SessionId).IsNotEqualTo(systemFirst.SessionId);
         await Assert.That(systemSecond.Forked).IsTrue();
@@ -190,8 +190,8 @@ public class SessionFlowTests
 
         PrefixTree insideTree = new();
         SessionFlow inside = new(insideTree, new ServiceSettings());
-        SessionDecision insideFirst = inside.Decide(registered, RequestKind.Conversation, Declared, Start);
-        SessionDecision insideSecond = inside.Decide(diverged, RequestKind.Conversation, Declared, Start.AddMinutes(29).AddSeconds(59));
+        ClassifyOutcome insideFirst = inside.Classify(registered, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome insideSecond = inside.Classify(diverged, RequestKind.Conversation, Declared, Start.AddMinutes(29).AddSeconds(59));
 
         await Assert.That(insideSecond.SessionId).IsEqualTo(insideFirst.SessionId);
         await Assert.That(insideSecond.Forked).IsFalse();
@@ -199,15 +199,15 @@ public class SessionFlowTests
 
         PrefixTree boundaryTree = new();
         SessionFlow boundary = new(boundaryTree, new ServiceSettings());
-        SessionDecision boundaryFirst = boundary.Decide(registered, RequestKind.Conversation, Declared, Start);
-        SessionDecision boundarySecond = boundary.Decide(diverged, RequestKind.Conversation, Declared, Start.AddMinutes(30));
+        ClassifyOutcome boundaryFirst = boundary.Classify(registered, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome boundarySecond = boundary.Classify(diverged, RequestKind.Conversation, Declared, Start.AddMinutes(30));
 
         await Assert.That(boundarySecond.SessionId).IsEqualTo(boundaryFirst.SessionId);
 
         PrefixTree outsideTree = new();
         SessionFlow outside = new(outsideTree, new ServiceSettings());
-        SessionDecision outsideFirst = outside.Decide(registered, RequestKind.Conversation, Declared, Start);
-        SessionDecision outsideSecond = outside.Decide(diverged, RequestKind.Conversation, Declared, Start.AddMinutes(30).AddSeconds(1));
+        ClassifyOutcome outsideFirst = outside.Classify(registered, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome outsideSecond = outside.Classify(diverged, RequestKind.Conversation, Declared, Start.AddMinutes(30).AddSeconds(1));
 
         await Assert.That(outsideSecond.SessionId).IsNotEqualTo(outsideFirst.SessionId);
         await Assert.That(outsideSecond.Forked).IsTrue();
@@ -223,15 +223,15 @@ public class SessionFlowTests
 
         PrefixTree withinTree = new();
         SessionFlow within = new(withinTree, settings);
-        SessionDecision withinFirst = within.Decide(registered, RequestKind.Conversation, Declared, Start);
-        SessionDecision withinSecond = within.Decide(diverged, RequestKind.Conversation, Declared, Start.AddMinutes(9));
+        ClassifyOutcome withinFirst = within.Classify(registered, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome withinSecond = within.Classify(diverged, RequestKind.Conversation, Declared, Start.AddMinutes(9));
 
         await Assert.That(withinSecond.SessionId).IsEqualTo(withinFirst.SessionId);
 
         PrefixTree beyondTree = new();
         SessionFlow beyond = new(beyondTree, settings);
-        SessionDecision beyondFirst = beyond.Decide(registered, RequestKind.Conversation, Declared, Start);
-        SessionDecision beyondSecond = beyond.Decide(diverged, RequestKind.Conversation, Declared, Start.AddMinutes(11));
+        ClassifyOutcome beyondFirst = beyond.Classify(registered, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome beyondSecond = beyond.Classify(diverged, RequestKind.Conversation, Declared, Start.AddMinutes(11));
 
         await Assert.That(beyondSecond.SessionId).IsNotEqualTo(beyondFirst.SessionId);
     }
@@ -245,8 +245,8 @@ public class SessionFlowTests
         JsonElement diverged = Request(("system", "Rules"), ("user", "Hello"), ("assistant", "Edited"));
         DateTimeOffset later = Start.AddMinutes(5);
 
-        SessionDecision first = flow.Decide(registered, RequestKind.Conversation, Declared, Start);
-        SessionDecision second = flow.Decide(diverged, RequestKind.Conversation, Declared, later);
+        ClassifyOutcome first = flow.Classify(registered, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome second = flow.Classify(diverged, RequestKind.Conversation, Declared, later);
 
         IReadOnlyList<PrefixTree.ChainEntry> entries = tree.List();
         await Assert.That(second.SessionId).IsEqualTo(first.SessionId);
@@ -267,9 +267,9 @@ public class SessionFlowTests
         JsonElement subagentRequest = Request(("system", "Rules"), ("user", "Hello"), ("assistant", "Different"));
         SessionContext subagent = new("opencode", "sub");
 
-        SessionDecision parentDecision = flow.Decide(parent, RequestKind.Conversation, Declared, Start);
-        SessionDecision firstSubagent = flow.Decide(subagentRequest, RequestKind.Conversation, subagent, Start.AddSeconds(30));
-        SessionDecision secondSubagent = flow.Decide(subagentRequest, RequestKind.Conversation, subagent, Start.AddSeconds(60));
+        ClassifyOutcome parentDecision = flow.Classify(parent, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome firstSubagent = flow.Classify(subagentRequest, RequestKind.Conversation, subagent, Start.AddSeconds(30));
+        ClassifyOutcome secondSubagent = flow.Classify(subagentRequest, RequestKind.Conversation, subagent, Start.AddSeconds(60));
 
         await Assert.That(firstSubagent.SessionId).IsNotEqualTo(parentDecision.SessionId);
         await Assert.That(firstSubagent.Forked).IsTrue();
@@ -285,30 +285,30 @@ public class SessionFlowTests
 
         PrefixTree declaredFirstTree = new();
         SessionFlow declaredFirst = new(declaredFirstTree, new ServiceSettings());
-        SessionDecision declared = declaredFirst.Decide(request, RequestKind.Conversation, Declared, Start);
-        SessionDecision omitted = declaredFirst.Decide(request, RequestKind.Conversation, SessionContext.Empty, Start);
+        ClassifyOutcome declared = declaredFirst.Classify(request, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome omitted = declaredFirst.Classify(request, RequestKind.Conversation, SessionContext.Empty, Start);
 
         await Assert.That(omitted.SessionId).IsNotEqualTo(declared.SessionId);
 
         PrefixTree omittedFirstTree = new();
         SessionFlow omittedFirst = new(omittedFirstTree, new ServiceSettings());
-        SessionDecision noDeclarations = omittedFirst.Decide(request, RequestKind.Conversation, SessionContext.Empty, Start);
-        SessionDecision declaredLater = omittedFirst.Decide(request, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome noDeclarations = omittedFirst.Classify(request, RequestKind.Conversation, SessionContext.Empty, Start);
+        ClassifyOutcome declaredLater = omittedFirst.Classify(request, RequestKind.Conversation, Declared, Start);
 
         await Assert.That(declaredLater.SessionId).IsNotEqualTo(noDeclarations.SessionId);
 
         PrefixTree bothOmittedTree = new();
         SessionFlow bothOmitted = new(bothOmittedTree, new ServiceSettings());
-        SessionDecision firstOmitted = bothOmitted.Decide(request, RequestKind.Conversation, SessionContext.Empty, Start);
-        SessionDecision secondOmitted = bothOmitted.Decide(request, RequestKind.Conversation, SessionContext.Empty, Start);
+        ClassifyOutcome firstOmitted = bothOmitted.Classify(request, RequestKind.Conversation, SessionContext.Empty, Start);
+        ClassifyOutcome secondOmitted = bothOmitted.Classify(request, RequestKind.Conversation, SessionContext.Empty, Start);
 
         await Assert.That(secondOmitted.SessionId).IsEqualTo(firstOmitted.SessionId);
         await Assert.That(secondOmitted.Forked).IsFalse();
 
         PrefixTree agentOmittedTree = new();
         SessionFlow agentOmitted = new(agentOmittedTree, new ServiceSettings());
-        SessionDecision withAgent = agentOmitted.Decide(request, RequestKind.Conversation, Declared, Start);
-        SessionDecision withoutAgent = agentOmitted.Decide(
+        ClassifyOutcome withAgent = agentOmitted.Classify(request, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome withoutAgent = agentOmitted.Classify(
             request,
             RequestKind.Conversation,
             new SessionContext("opencode", null),
@@ -323,7 +323,7 @@ public class SessionFlowTests
         PrefixTree tree = new();
         SessionFlow flow = new(tree, new ServiceSettings());
 
-        SessionDecision decision = flow.Decide(Parse("{}"), RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome decision = flow.Classify(Parse("{}"), RequestKind.Conversation, Declared, Start);
 
         await Assert.That(decision.Kind).IsEqualTo(RequestKind.Conversation);
         await Assert.That(decision.Forked).IsTrue();
@@ -338,11 +338,11 @@ public class SessionFlowTests
 
         PrefixTree jsonTree = new();
         SessionFlow jsonFlow = new(jsonTree, new ServiceSettings());
-        SessionDecision fromJson = jsonFlow.Decide(request, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome fromJson = jsonFlow.Classify(request, RequestKind.Conversation, Declared, Start);
 
         PrefixTree hashTree = new();
         SessionFlow hashFlow = new(hashTree, new ServiceSettings());
-        SessionDecision fromHashes = hashFlow.Decide(
+        ClassifyOutcome fromHashes = hashFlow.Classify(
             Hashes(request),
             RequestKind.Conversation,
             Declared,
@@ -353,7 +353,7 @@ public class SessionFlowTests
         await Assert.That(fromHashes.Forked).IsTrue();
         await Assert.That(hashTree.List()[0].HistoryHash).IsEqualTo(jsonTree.List()[0].HistoryHash);
 
-        SessionDecision withoutRoleHashes = hashFlow.Decide(
+        ClassifyOutcome withoutRoleHashes = hashFlow.Classify(
             Hashes(request),
             RequestKind.Conversation,
             Declared,
@@ -363,9 +363,9 @@ public class SessionFlowTests
         await Assert.That(withoutRoleHashes.Forked).IsFalse();
 
         JsonElement nextRequest = Request(("system", "Rules"), ("user", "Hello"), ("assistant", "Hi"), ("user", "Again"));
-        SessionDecision fromJsonNext = jsonFlow.Decide(nextRequest, RequestKind.Conversation, Declared, later);
+        ClassifyOutcome fromJsonNext = jsonFlow.Classify(nextRequest, RequestKind.Conversation, Declared, later);
 
-        SessionDecision fromHashesNext = hashFlow.Decide(
+        ClassifyOutcome fromHashesNext = hashFlow.Classify(
             Hashes(nextRequest),
             RequestKind.Conversation,
             Declared,
@@ -391,11 +391,11 @@ public class SessionFlowTests
         PrefixTree tree = new();
         SessionFlow flow = new(tree, new ServiceSettings());
 
-        SessionDecision legit = flow.Decide(
+        ClassifyOutcome legit = flow.Classify(
             ["a", "b", "c"], RequestKind.Conversation, Declared, Start, systemPromptHash: "sys");
-        SessionDecision unrelated = flow.Decide(
+        ClassifyOutcome unrelated = flow.Classify(
             ["ab", "x"], RequestKind.Conversation, Declared, Start.AddMinutes(1), systemPromptHash: "sys");
-        SessionDecision diverged = flow.Decide(
+        ClassifyOutcome diverged = flow.Classify(
             ["a", "z", "z2"], RequestKind.Conversation, Declared, Start.AddMinutes(2), systemPromptHash: "sys");
 
         await Assert.That(unrelated.SessionId).IsNotEqualTo(legit.SessionId);
@@ -412,20 +412,20 @@ public class SessionFlowTests
         // keep the first's retained state matching or continuing.
         PrefixTree tree = new();
         SessionFlow flow = new(tree, new ServiceSettings());
-        SessionDecision first = flow.Decide(
+        ClassifyOutcome first = flow.Classify(
             ["a", "b"], RequestKind.Conversation, Declared, Start);
-        SessionDecision second = flow.Decide(
+        ClassifyOutcome second = flow.Classify(
             ["a", "b"], RequestKind.Conversation, new SessionContext("kilo", "main"), Start.AddMinutes(1));
         await Assert.That(second.SessionId).IsNotEqualTo(first.SessionId);
 
         tree.Delete(first.SessionId);
 
-        SessionDecision repeatedSecond = flow.Decide(
+        ClassifyOutcome repeatedSecond = flow.Classify(
             ["a", "b"], RequestKind.Conversation, new SessionContext("kilo", "main"), Start.AddMinutes(2));
         await Assert.That(repeatedSecond.SessionId).IsEqualTo(second.SessionId);
         await Assert.That(repeatedSecond.Forked).IsFalse();
 
-        SessionDecision repeatedFirst = flow.Decide(
+        ClassifyOutcome repeatedFirst = flow.Classify(
             ["a", "b"], RequestKind.Conversation, Declared, Start.AddMinutes(3));
         await Assert.That(repeatedFirst.SessionId).IsNotEqualTo(first.SessionId);
         await Assert.That(repeatedFirst.SessionId).IsNotEqualTo(second.SessionId);
@@ -443,15 +443,15 @@ public class SessionFlowTests
     {
         PrefixTree tree = new();
         SessionFlow flow = new(tree, new ServiceSettings());
-        SessionDecision first = flow.Decide(
+        ClassifyOutcome first = flow.Classify(
             ["a", "b", "c"], RequestKind.Conversation, Declared, Start, systemPromptHash: "sys");
-        SessionDecision second = flow.Decide(
+        ClassifyOutcome second = flow.Classify(
             ["a", "b", "c"], RequestKind.Conversation, new SessionContext("kilo", "main"), Start.AddMinutes(1), systemPromptHash: "sys");
         await Assert.That(second.SessionId).IsNotEqualTo(first.SessionId);
 
         tree.Delete(first.SessionId);
 
-        SessionDecision diverged = flow.Decide(
+        ClassifyOutcome diverged = flow.Classify(
             ["a", "z"], RequestKind.Conversation, Declared, Start.AddMinutes(2), systemPromptHash: "sys");
 
         await Assert.That(diverged.SessionId).IsNotEqualTo(first.SessionId);
@@ -472,14 +472,14 @@ public class SessionFlowTests
         {
             PrefixTree tree = new();
             SessionFlow flow = new(tree, new ServiceSettings());
-            SessionDecision eligible = flow.Decide(
+            ClassifyOutcome eligible = flow.Classify(
                 ["a", "b", "e1"], RequestKind.Conversation, Declared, Start, systemPromptHash: "sys");
-            SessionDecision ineligible = flow.Decide(
+            ClassifyOutcome ineligible = flow.Classify(
                 ["a", "b", "c", "new"], RequestKind.Conversation, context, Start.AddMinutes(1), systemPromptHash: systemPromptHash);
 
             await Assert.That(ineligible.SessionId).IsNotEqualTo(eligible.SessionId);
 
-            SessionDecision diverged = flow.Decide(
+            ClassifyOutcome diverged = flow.Classify(
                 ["a", "b", "c", "new"], RequestKind.Conversation, Declared, Start.AddMinutes(2), systemPromptHash: "sys");
 
             await Assert.That(diverged.SessionId).IsEqualTo(eligible.SessionId);
@@ -492,16 +492,16 @@ public class SessionFlowTests
     {
         PrefixTree tree = new();
         SessionFlow flow = new(tree, new ServiceSettings());
-        SessionDecision stale = flow.Decide(
+        ClassifyOutcome stale = flow.Classify(
             ["a", "b", "c", "s1"], RequestKind.Conversation, Declared, Start, systemPromptHash: "sys");
 
         // At 31 minutes the first session falls outside the default unwind
         // window. The flow mints a new session for this request.
-        SessionDecision fresh = flow.Decide(
+        ClassifyOutcome fresh = flow.Classify(
             ["a", "b", "f1"], RequestKind.Conversation, Declared, Start.AddMinutes(31), systemPromptHash: "sys");
         await Assert.That(fresh.SessionId).IsNotEqualTo(stale.SessionId);
 
-        SessionDecision diverged = flow.Decide(
+        ClassifyOutcome diverged = flow.Classify(
             ["a", "b", "c", "new"], RequestKind.Conversation, Declared, Start.AddMinutes(32), systemPromptHash: "sys");
 
         await Assert.That(diverged.SessionId).IsEqualTo(fresh.SessionId);
@@ -513,12 +513,12 @@ public class SessionFlowTests
     {
         PrefixTree tree = new(nodeCap: 3);
         SessionFlow flow = new(tree, new ServiceSettings());
-        SessionDecision first = flow.Decide(
+        ClassifyOutcome first = flow.Classify(
             ["s0", "u0"], RequestKind.Conversation, Declared, Start);
 
         for (int index = 1; index < 5; index++)
         {
-            flow.Decide(
+            flow.Classify(
                 [$"s{index}", $"u{index}"],
                 RequestKind.Conversation,
                 Declared,
@@ -539,12 +539,12 @@ public class SessionFlowTests
     {
         PrefixTree tree = new();
         SessionFlow flow = new(tree, new ServiceSettings());
-        SessionDecision first = flow.Decide(
+        ClassifyOutcome first = flow.Classify(
             ["a", "b"], RequestKind.Conversation, new SessionContext("opencode", "agent0"), Start);
-        SessionDecision last = first;
+        ClassifyOutcome last = first;
         for (int index = 1; index <= SessionFlow.MaxRetainedSessions + 2; index++)
         {
-            last = flow.Decide(
+            last = flow.Classify(
                 ["a", "b"],
                 RequestKind.Conversation,
                 new SessionContext("opencode", $"agent{index}"),
@@ -564,11 +564,11 @@ public class SessionFlowTests
     {
         PrefixTree tree = new();
         SessionFlow flow = new(tree, new ServiceSettings());
-        SessionDecision session = flow.Decide(
+        ClassifyOutcome session = flow.Classify(
             ["a", "x0"], RequestKind.Conversation, Declared, Start);
         for (int index = 1; index <= SessionFlow.MaxRetainedChainsPerSession + 2; index++)
         {
-            SessionDecision diverged = flow.Decide(
+            ClassifyOutcome diverged = flow.Classify(
                 ["a", $"x{index}"], RequestKind.Conversation, Declared, Start);
             await Assert.That(diverged.SessionId).IsEqualTo(session.SessionId);
         }
@@ -589,7 +589,7 @@ public class SessionFlowTests
         // Replaying the first history, which fell out of retention, registers
         // it again under the same identifier and retires the then-oldest
         // retained chain, so the tree never grows beyond the cap.
-        SessionDecision replayed = flow.Decide(
+        ClassifyOutcome replayed = flow.Classify(
             ["a", "x0"], RequestKind.Conversation, Declared, Start);
         await Assert.That(replayed.SessionId).IsEqualTo(session.SessionId);
         await Assert.That(tree.List().Count).IsEqualTo(SessionFlow.MaxRetainedChainsPerSession);
@@ -606,10 +606,10 @@ public class SessionFlowTests
         JsonElement original = Request(("system", "Rules"), ("user", "Hello"), ("assistant", "Hi"));
         JsonElement unwound = Request(("system", "Rules"), ("user", "Edited"));
 
-        SessionDecision first = flow.Decide(original, RequestKind.Conversation, Declared, Start);
-        SessionDecision accepted = flow.Decide(unwound, RequestKind.Conversation, Declared, Start.AddSeconds(30));
-        SessionDecision replayedUnwind = flow.Decide(unwound, RequestKind.Conversation, Declared, Start.AddSeconds(60));
-        SessionDecision replayedOriginal = flow.Decide(original, RequestKind.Conversation, Declared, Start.AddSeconds(90));
+        ClassifyOutcome first = flow.Classify(original, RequestKind.Conversation, Declared, Start);
+        ClassifyOutcome accepted = flow.Classify(unwound, RequestKind.Conversation, Declared, Start.AddSeconds(30));
+        ClassifyOutcome replayedUnwind = flow.Classify(unwound, RequestKind.Conversation, Declared, Start.AddSeconds(60));
+        ClassifyOutcome replayedOriginal = flow.Classify(original, RequestKind.Conversation, Declared, Start.AddSeconds(90));
 
         await Assert.That(accepted.SessionId).IsEqualTo(first.SessionId);
         await Assert.That(replayedUnwind.SessionId).IsEqualTo(first.SessionId);

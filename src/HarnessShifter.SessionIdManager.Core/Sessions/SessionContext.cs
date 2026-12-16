@@ -1,7 +1,7 @@
 namespace HarnessShifter.SessionIdManager.Core.Sessions;
 
 /// <summary>
-/// Harness and agent names a caller declares on a decision call. A missing
+/// Harness and agent names a caller declares on a classify call. A missing
 /// declaration stays distinct from a declared name. A request with no name
 /// cannot continue a session registered with one, and a request with a name
 /// cannot continue a session registered without it.

@@ -174,7 +174,7 @@ public class HostProgramTests
     }
 
     [Test]
-    public async Task Concurrent_decisions_use_one_shared_tree_lock_without_corruption()
+    public async Task Concurrent_classify_calls_use_one_shared_tree_lock_without_corruption()
     {
         string directory = CreateTempDir();
         WebApplication app = Program.CreateApp(["--urls", LoopbackUrl], directory, static builder => builder.WebHost.UseTestServer());
@@ -186,11 +186,11 @@ public class HostProgramTests
 
             await Assert.That(ReferenceEquals(gate, app.Services.GetRequiredService<Program.SessionTreeLock>())).IsTrue();
 
-            var decisions = new ConcurrentBag<SessionDecision>();
+            var decisions = new ConcurrentBag<ClassifyOutcome>();
             Parallel.For(0, 100, index =>
             {
                 string[] hashes = [$"h{index}", $"t{index}"];
-                decisions.Add(gate.Run(() => flow.Decide(hashes, RequestKind.Conversation, SessionContext.Empty)));
+                decisions.Add(gate.Run(() => flow.Classify(hashes, RequestKind.Conversation, SessionContext.Empty)));
             });
 
             await Assert.That(decisions.Count).IsEqualTo(100);

@@ -1,13 +1,13 @@
-namespace HarnessShifter.Core.Sessions;
+namespace HarnessShifter.SessionIdManager.Core.Sessions;
 
 /// <summary>
 /// The single definition of a usable session header name: an RFC 9110
 /// <c>token</c> (field-name), which is what an HTTP header name must be.
-/// Both the <c>config set</c> write path and the launch path check through
-/// here, so a hand-edited settings file carrying an invalid name is treated
-/// the same as one typed at the CLI.
+/// The <c>config set</c> write path, the launch path, and clients of the
+/// shared contract check through here, so a hand-edited settings file
+/// carrying an invalid name is treated the same as one typed at the CLI.
 /// </summary>
-internal static class SessionHeaderValidator
+public static class SessionHeaderValidator
 {
     private const string TokenSpecials = "!#$%&'*+-.^_`|~";
 

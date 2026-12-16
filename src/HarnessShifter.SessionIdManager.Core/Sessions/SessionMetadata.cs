@@ -7,7 +7,7 @@ namespace HarnessShifter.SessionIdManager.Core.Sessions;
 /// </summary>
 /// <param name="SessionId">Identifier owning the chains.</param>
 /// <param name="CreatedAtUtc">Time the session was first registered.</param>
-/// <param name="LastActivityUtc">Time of the last decision on the session.</param>
+/// <param name="LastActivityUtc">Time of the last classify call on the session.</param>
 /// <param name="MessageCount">Registered messages across all the session's chains.</param>
 /// <param name="Harness">Declared harness name, or null when omitted.</param>
 /// <param name="Agent">Declared agent name, or null when omitted.</param>

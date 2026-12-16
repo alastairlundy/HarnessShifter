@@ -203,7 +203,7 @@ public static class CanonicalMessage
         catch (JsonException)
         {
             // A provider may send arguments that are not JSON. Keep the text
-            // verbatim so the decision never fails on it, and mark it raw so
+            // verbatim so classification never fails on it, and mark it raw so
             // it cannot collide with the canonical form of parsed arguments.
             return "raw:" + text;
         }

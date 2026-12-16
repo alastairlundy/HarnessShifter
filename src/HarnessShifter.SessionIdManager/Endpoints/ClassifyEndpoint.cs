@@ -7,11 +7,11 @@ using Microsoft.Extensions.Primitives;
 namespace HarnessShifter.SessionIdManager.Endpoints;
 
 /// <summary>
-/// Maps the decision route. The endpoint reads a Chat Completions body as raw
+/// Maps the classify route. The endpoint reads a Chat Completions body as raw
 /// JSON, takes harness and agent declarations from request headers, and returns
-/// the session decision.
+/// the session classify outcome.
 /// </summary>
-public static class DecisionEndpoint
+public static class ClassifyEndpoint
 {
     /// <summary>Header carrying the caller's harness declaration.</summary>
     public const string HarnessHeader = "X-Session-Harness";
@@ -19,8 +19,8 @@ public static class DecisionEndpoint
     /// <summary>Header carrying the caller's agent declaration.</summary>
     public const string AgentHeader = "X-Session-Agent";
 
-    /// <summary>Registers the decision route at the path from service settings.</summary>
-    public static void MapDecisionEndpoint(this WebApplication app)
+    /// <summary>Registers the classify route at the path from service settings.</summary>
+    public static void MapClassifyEndpoint(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
         ServiceSettings settings = app.Services.GetRequiredService<ServiceSettings>();
@@ -36,7 +36,7 @@ public static class DecisionEndpoint
             // host at startup.)
             app.Logger.LogWarning(
                 exception,
-                "Invalid decision endpoint path '{EndpointPath}'; using default '{DefaultPath}'.",
+                "Invalid classify endpoint path '{EndpointPath}'; using default '{DefaultPath}'.",
                 settings.EndpointPath,
                 ServiceSettings.DefaultEndpointPath);
             app.MapPost(ServiceSettings.DefaultEndpointPath, HandleAsync);
@@ -70,11 +70,11 @@ public static class DecisionEndpoint
             ReadDeclaration(request, HarnessHeader),
             ReadDeclaration(request, AgentHeader));
 
-        SessionDecision decision = treeLock.Run(() => flow.Decide(body, kind, context));
-        return Results.Ok(new DecisionResponse(
-            decision.SessionId,
-            KindName(decision.Kind),
-            decision.Forked));
+        ClassifyOutcome outcome = treeLock.Run(() => flow.Classify(body, kind, context));
+        return Results.Ok(new ClassifyResponse(
+            outcome.SessionId,
+            KindName(outcome.Kind),
+            outcome.Forked));
     }
 
     private static string? ReadDeclaration(HttpRequest request, string headerName)
