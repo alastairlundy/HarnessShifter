@@ -229,7 +229,7 @@ public static class ConfigKeyResolver
                 {
                     return Fail(
                         ConfigKeyFailure.InvalidValue,
-                        $"Invalid protocol '{value}'. Must be one of: openai-chat, openai-responses, anthropic");
+                        $"Invalid protocol '{value}'. Must be one of: {string.Join(", ", ProtocolParser.Names)}");
                 }
 
                 return ApplyField(settings, entry, key, entry with { DefaultProtocol = kind.Value });

@@ -1,11 +1,10 @@
 using System.Text.Json.Serialization;
 
-namespace HarnessShifter.Core.Providers;
+namespace HarnessShifter.Protocols;
 
 /// <summary>
 /// Wire protocol of a provider. Settings store the lowercase name on each
-/// member through <see cref="ProtocolKindConverter"/>, which also reads the
-/// old numeric ordinals and accepts any casing.
+/// member through <see cref="ProtocolKindConverter"/>.
 /// </summary>
 [JsonConverter(typeof(ProtocolKindConverter))]
 public enum ProtocolKind

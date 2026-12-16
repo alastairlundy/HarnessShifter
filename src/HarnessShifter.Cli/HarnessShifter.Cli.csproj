@@ -57,6 +57,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\HarnessShifter.Core\HarnessShifter.Core.csproj" />
+      <Using Include="HarnessShifter.Protocols" />
     </ItemGroup>
 
     <!--

@@ -136,7 +136,8 @@ public sealed class LaunchCommand : Command
 
             if (protocol is not null && !IsValidProtocol(protocol))
             {
-                result.AddError($"Invalid protocol '{protocol}'. Must be one of: openai-chat, openai-responses, anthropic");
+                result.AddError(
+                    $"Invalid protocol '{protocol}'. Must be one of: {string.Join(", ", ProtocolParser.Names)}");
             }
 
             string[]? persistValues = result.GetValue(PersistOption);

@@ -451,11 +451,5 @@ public sealed class ConfigCommand : Command
         }
     }
 
-    private static string FormatProtocol(ProtocolKind protocol) => protocol switch
-    {
-        ProtocolKind.OpenAiChat => "openai-chat",
-        ProtocolKind.OpenAiResponses => "openai-responses",
-        ProtocolKind.Anthropic => "anthropic",
-        _ => protocol.ToString(),
-    };
+    private static string FormatProtocol(ProtocolKind protocol) => ProtocolParser.Name(protocol);
 }

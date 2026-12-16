@@ -13,9 +13,6 @@ namespace HarnessShifter.Core.Providers;
 /// </summary>
 public static class ProviderResolution
 {
-    private static readonly string[] ProtocolNames =
-        ["openai-chat", "openai-responses", "anthropic"];
-
     /// <summary>
     /// Resolve a launch: select a saved entry (by name when
     /// <paramref name="providerName"/> is given, otherwise via the strict
@@ -164,7 +161,7 @@ public static class ProviderResolution
         {
             return Fail(
                 ProviderResolutionFailure.InvalidProtocol,
-                $"Invalid protocol '{protocol}'. Must be one of: {string.Join(", ", ProtocolNames)}");
+                $"Invalid protocol '{protocol}'. Must be one of: {string.Join(", ", ProtocolParser.Names)}");
         }
 
         parsedEndpoint = uri;
@@ -259,33 +256,13 @@ public static class ProviderResolution
         return new SessionOverrides(baseUri, protocol, null);
     }
 
-    public static bool IsValidProtocol(string? value) =>
-        value is not null && TryParseProtocol(value) is not null;
+    // Protocol names have one home in HarnessShifter.Protocols. These keep the
+    // Core API for callers while the parser itself stays in the shared library.
+    public static bool IsValidProtocol(string? value) => ProtocolParser.IsValid(value);
 
-    public static ProtocolKind? TryParseProtocol(string value)
-    {
-        if (string.Equals(value, ProtocolNames[0], StringComparison.OrdinalIgnoreCase))
-        {
-            return ProtocolKind.OpenAiChat;
-        }
+    public static ProtocolKind? TryParseProtocol(string value) => ProtocolParser.TryParse(value);
 
-        if (string.Equals(value, ProtocolNames[1], StringComparison.OrdinalIgnoreCase))
-        {
-            return ProtocolKind.OpenAiResponses;
-        }
-
-        return string.Equals(value, ProtocolNames[2], StringComparison.OrdinalIgnoreCase)
-            ? ProtocolKind.Anthropic
-            : null;
-    }
-
-    public static string ProtocolName(ProtocolKind protocol) => protocol switch
-    {
-        ProtocolKind.OpenAiChat => "openai-chat",
-        ProtocolKind.OpenAiResponses => "openai-responses",
-        ProtocolKind.Anthropic => "anthropic",
-        _ => protocol.ToString(),
-    };
+    public static string ProtocolName(ProtocolKind protocol) => ProtocolParser.Name(protocol);
 
     private static Result<Provider> FindByName(LauncherSettings settings, string name) =>
         settings.Providers.FirstOrDefault(b =>

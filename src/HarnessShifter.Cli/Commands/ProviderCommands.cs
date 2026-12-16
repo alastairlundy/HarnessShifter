@@ -534,11 +534,11 @@ internal sealed class ProviderCommands : Command
             ProtocolKind? protocolOverride = null;
             if (protocol is not null)
             {
-                ProtocolKind? kind = ProviderResolution.TryParseProtocol(protocol);
+                ProtocolKind? kind = ProtocolParser.TryParse(protocol);
                 if (kind is null)
                 {
                     await Console.Error.WriteLineAsync(
-                            $"Invalid protocol '{protocol}'. Must be one of: openai-chat, openai-responses, anthropic")
+                            $"Invalid protocol '{protocol}'. Must be one of: {string.Join(", ", ProtocolParser.Names)}")
                         .ConfigureAwait(true);
                     return (int)LaunchExitCode.UsageError;
                 }

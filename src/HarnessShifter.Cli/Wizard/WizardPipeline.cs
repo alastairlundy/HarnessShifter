@@ -692,18 +692,15 @@ public sealed class WizardPipeline
 
     private async Task<ProtocolKind> PromptProtocolAsync(CancellationToken cancellationToken)
     {
-        List<ConsoleChoice> protocolChoices =
-        [
-            new("openai-chat"),
-            new("openai-responses"),
-            new("anthropic"),
-        ];
+        List<ConsoleChoice> protocolChoices = ProtocolParser.Names
+            .Select(name => new ConsoleChoice(name))
+            .ToList();
 
         string protocolStr = await _console.PromptChoiceAsync("Protocol:",
             protocolChoices, cancellationToken).ConfigureAwait(true);
 
-        // The three names above are the only choices offered; an unknown spelling keeps the openai-chat fallback the picker always had.
-        return ProviderResolution.TryParseProtocol(protocolStr) ?? ProtocolKind.OpenAiChat;
+        // The shared names are the only choices offered; an unknown spelling keeps the openai-chat fallback the picker always had.
+        return ProtocolParser.TryParse(protocolStr) ?? ProtocolKind.OpenAiChat;
     }
 
     /// <summary>

@@ -1,13 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace HarnessShifter.Core.Providers;
+namespace HarnessShifter.Protocols;
 
 /// <summary>
-/// Reads the protocol spellings in settings: canonical lowercase names in
-/// any casing, plus the numeric ordinals written by earlier builds. Writes
-/// only the canonical lowercase name. Uses the shared parser so the file
-/// format and the CLI agree on what a protocol is.
+/// Reads the protocol spellings used by settings: canonical names in any
+/// casing, plus the numeric ordinals written by earlier builds. Writes the
+/// lowercase name.
 /// </summary>
 public sealed class ProtocolKindConverter : JsonConverter<ProtocolKind>
 {
@@ -19,7 +18,7 @@ public sealed class ProtocolKindConverter : JsonConverter<ProtocolKind>
         if (reader.TokenType == JsonTokenType.String)
         {
             string value = reader.GetString()!;
-            return ProviderResolution.TryParseProtocol(value)
+            return ProtocolParser.TryParse(value)
                    ?? throw new JsonException($"Unknown protocol '{value}'.");
         }
 
@@ -41,5 +40,5 @@ public sealed class ProtocolKindConverter : JsonConverter<ProtocolKind>
         Utf8JsonWriter writer,
         ProtocolKind value,
         JsonSerializerOptions options) =>
-        writer.WriteStringValue(ProviderResolution.ProtocolName(value));
+        writer.WriteStringValue(ProtocolParser.Name(value));
 }

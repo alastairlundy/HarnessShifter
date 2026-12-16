@@ -19,6 +19,7 @@
     <ItemGroup>
         <ProjectReference Include="..\HarnessShifter.Core\HarnessShifter.Core.csproj" />
         <ProjectReference Include="..\HarnessShifter.Cli\HarnessShifter.Cli.csproj" />
+        <Using Include="HarnessShifter.Protocols" />
     </ItemGroup>
 
     <ItemGroup>

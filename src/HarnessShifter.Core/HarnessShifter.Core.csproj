@@ -20,9 +20,14 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Using Include="HarnessShifter.Protocols" />
+    </ItemGroup>
+
+    <ItemGroup>
         <!-- The launcher reads the service's own settings so the listen port
              has one home. The service Core has no launcher dependencies. -->
         <ProjectReference Include="..\HarnessShifter.SessionIdManager.Core\HarnessShifter.SessionIdManager.Core.csproj" />
+        <ProjectReference Include="..\HarnessShifter.Protocols\HarnessShifter.Protocols.csproj" />
     </ItemGroup>
 
     <ItemGroup>
