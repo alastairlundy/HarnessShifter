@@ -8,4 +8,6 @@
   <Project Path="HarnessShifter.SessionIdManager.Core/HarnessShifter.SessionIdManager.Core.csproj" />
   <Project Path="HarnessShifter.SessionIdManager/HarnessShifter.SessionIdManager.csproj" />
   <Project Path="HarnessShifter.SessionIdManager.Tests/HarnessShifter.SessionIdManager.Tests.csproj" />
+  <Project Path="HarnessShifter.SessionProxy.Core/HarnessShifter.SessionProxy.Core.csproj" />
+  <Project Path="HarnessShifter.SessionProxy.Tests/HarnessShifter.SessionProxy.Tests.csproj" />
 </Solution>

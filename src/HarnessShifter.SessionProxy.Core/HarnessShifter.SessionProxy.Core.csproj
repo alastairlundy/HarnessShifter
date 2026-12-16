@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsAotCompatible>true</IsAotCompatible>
+        <Version>0.1.3</Version>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\HarnessShifter.SessionIdManager.Core\HarnessShifter.SessionIdManager.Core.csproj" />
+        <ProjectReference Include="..\HarnessShifter.Protocols\HarnessShifter.Protocols.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Meziantou.Analyzer">
+          <PrivateAssets>all</PrivateAssets>
+          <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+    </ItemGroup>
+
+</Project>
