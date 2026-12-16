@@ -13,11 +13,19 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <PackageReference Include="TUnit" />
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Host tests drive the real application through an in-memory server and
+         need the ASP.NET Core shared framework without binding a socket. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\HarnessShifter.SessionProxy.Core\HarnessShifter.SessionProxy.Core.csproj" />
+    <ProjectReference Include="..\HarnessShifter.SessionProxy\HarnessShifter.SessionProxy.csproj" />
   </ItemGroup>
 
 </Project>
