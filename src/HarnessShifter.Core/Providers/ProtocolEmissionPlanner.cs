@@ -17,7 +17,7 @@ public sealed class ProtocolEmissionPlanner : IProtocolEmissionPlanner
 {
     public ProtocolEmission Plan(ProtocolKind protocol, Uri baseUri)
     {
-        string baseUrl = EndpointText.TrimTrailingPathSlash(baseUri);
+        string baseUrl = NormalizeBaseUrl(baseUri);
 
         return protocol switch
         {
@@ -41,6 +41,15 @@ public sealed class ProtocolEmissionPlanner : IProtocolEmissionPlanner
                 nameof(protocol), protocol, "unsupported protocol kind"),
         };
     }
+
+    /// <summary>
+    /// The one normalization of a base URI: a trailing path slash is dropped,
+    /// a query or fragment is left alone. Both the emission and the proxy's
+    /// argv use it, so the proxy's target is the base the harness would have
+    /// used without the proxy.
+    /// </summary>
+    internal static string NormalizeBaseUrl(Uri baseUri) =>
+        EndpointText.TrimTrailingPathSlash(baseUri);
 
     /// <summary>
     /// The API-key variable of a protocol as an empty-valued slot: the

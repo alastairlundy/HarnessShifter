@@ -92,6 +92,11 @@ services.AddSingleton<IApiKeyScrubList>(_ => new ApiKeyScrubList());
 // the process after the launcher exits, so one instance serves later launches.
 services.AddSingleton(_ => new SessionServiceLauncher(settingsDir));
 
+// The proxy is engaged by the same provider session header. It reuses a
+// compatible running proxy or starts one on a free loopback port, and reads
+// the shared registry from the same config directory as the service.
+services.AddSingleton(_ => new SessionProxyLauncher(settingsDir));
+
 // The models.dev catalog behind bare-model qualification: the
 // ModelsDotDevSharp client services register through the package's own
 // extension, and the cache that owns load, the freshness window, fetch,
@@ -139,7 +144,8 @@ services.AddSingleton(serviceProvider => new LaunchFlow(
     serviceProvider.GetRequiredService<ReasoningLevelValidator>(),
     serviceProvider.GetRequiredService<IModelChoicePrompt>(),
     serviceProvider.GetRequiredService<IApiKeyScrubList>(),
-    serviceProvider.GetRequiredService<SessionServiceLauncher>()));
+    serviceProvider.GetRequiredService<SessionServiceLauncher>(),
+    serviceProvider.GetRequiredService<SessionProxyLauncher>()));
 services.AddSingleton(serviceProvider =>
     new LaunchOrchestrator(serviceProvider.GetRequiredService<LaunchFlow>()));
 

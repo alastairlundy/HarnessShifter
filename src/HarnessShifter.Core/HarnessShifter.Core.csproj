@@ -25,9 +25,12 @@
 
     <ItemGroup>
         <!-- The launcher reads the service's own settings so the listen port
-             has one home. The service Core has no launcher dependencies. -->
+             has one home. The service Core has no launcher dependencies. The
+             proxy Core supplies the registry and health-payload types the
+             session-proxy launcher reads. -->
         <ProjectReference Include="..\HarnessShifter.SessionIdManager.Core\HarnessShifter.SessionIdManager.Core.csproj" />
         <ProjectReference Include="..\HarnessShifter.Protocols\HarnessShifter.Protocols.csproj" />
+        <ProjectReference Include="..\HarnessShifter.SessionProxy.Core\HarnessShifter.SessionProxy.Core.csproj" />
     </ItemGroup>
 
     <ItemGroup>

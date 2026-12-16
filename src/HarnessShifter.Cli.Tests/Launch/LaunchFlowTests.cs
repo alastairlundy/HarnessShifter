@@ -12,6 +12,8 @@ using HarnessShifter.Core.Providers.Abstractions;
 using HarnessShifter.Core.Settings;
 using HarnessShifter.Core.Settings.Security;
 using HarnessShifter.Core.Sessions;
+using HarnessShifter.SessionIdManager.Core.Sessions;
+using HarnessShifter.SessionProxy.Core;
 
 namespace HarnessShifter.Cli.Tests.Launch;
 
@@ -45,7 +47,8 @@ public class LaunchFlowTests
         ISecureKeyStore? keyStore = null,
         IProtocolEmissionPlanner? emissionPlanner = null,
         ITerminalProbe? terminalProbe = null,
-        SessionServiceLauncher? sessionServiceLauncher = null)
+        SessionServiceLauncher? sessionServiceLauncher = null,
+        SessionProxyLauncher? sessionProxyLauncher = null)
     {
         string tempDir = CreateTempDir();
         string settingsDir = Path.Combine(tempDir, "settings");
@@ -59,6 +62,21 @@ public class LaunchFlowTests
         {
             settingsStore.Save(settings);
         }
+
+        SessionProxyLauncher effectiveProxyLauncher = sessionProxyLauncher ?? new SessionProxyLauncher(
+            tempDir,
+            processStarter: _ => 0,
+            healthProbe: (_, _) => Task.FromResult<ProxyHealthPayload?>(new ProxyHealthPayload(
+                "ok",
+                ProxySettings.HealthServiceIdentifier,
+                SessionServiceVersion.Current,
+                "https://api.default.com/v1",
+                "openai-chat",
+                "X-Session-Id",
+                43210,
+                ProxyOrigin.Launcher)),
+            portAllocator: () => 43210,
+            startupTimeout: TimeSpan.Zero);
 
         LaunchFlow flow = new(
             settingsStore,
@@ -74,7 +92,8 @@ terminalProbe ?? new FakeTerminalProbe(),
             QualificationDeps.Cache(tempDir),
             QualificationDeps.Qualifier,
             QualificationDeps.Lookup(tempDir), QualificationDeps.Validator,
-            new ScriptedModelChoicePrompt(), new ApiKeyScrubList(), sessionServiceLauncher);
+            new ScriptedModelChoicePrompt(), new ApiKeyScrubList(),
+            sessionServiceLauncher, effectiveProxyLauncher);
         return (flow, tempDir, settingsDir, backupsDir);
     }
 

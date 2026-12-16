@@ -100,6 +100,57 @@ public class ProtocolEmissionPlannerTests
     }
 
     [Test]
+    [Arguments(ProtocolKind.OpenAiChat, "OPENAI_BASE_URL", "OPENAI_API_KEY")]
+    [Arguments(ProtocolKind.OpenAiResponses, "OPENAI_BASE_URL", "OPENAI_API_KEY")]
+    [Arguments(ProtocolKind.Anthropic, "ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY")]
+    public async Task Redirected_plan_emits_the_proxy_base_for_every_protocol(
+        ProtocolKind protocol, string expectedBaseUrlVariable, string expectedApiKeyVariable)
+    {
+        IProtocolEmissionPlanner redirected = new RedirectingEmissionPlanner(
+            new ProtocolEmissionPlanner(), new Uri("http://127.0.0.1:43210/"));
+
+        ProtocolEmission emission = redirected.Plan(protocol, BaseUri);
+
+        await Assert.That(emission.BaseUrlValue).IsEqualTo("http://127.0.0.1:43210");
+        await Assert.That(emission.BaseUrlVariable).IsEqualTo(expectedBaseUrlVariable);
+        await Assert.That(emission.Protocol).IsEqualTo(protocol);
+        await Assert.That(emission.ExtraVariables.ContainsKey(expectedApiKeyVariable)).IsTrue();
+    }
+
+    [Test]
+    public async Task Redirected_plan_changes_only_the_base_url_of_the_inner_emission()
+    {
+        ProtocolEmission canned = new()
+        {
+            Protocol = ProtocolKind.Anthropic,
+            BaseUrlVariable = "ANTHROPIC_BASE_URL",
+            BaseUrlValue = "https://gw.example/v1",
+            ExtraVariables = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["ANTHROPIC_API_KEY"] = string.Empty,
+            },
+        };
+        Fakes.FakeProtocolEmissionPlanner inner = new() { CannedEmission = canned };
+        IProtocolEmissionPlanner redirected = new RedirectingEmissionPlanner(
+            inner, new Uri("http://127.0.0.1:43210/"));
+
+        ProtocolEmission emission = redirected.Plan(ProtocolKind.Anthropic, BaseUri);
+
+        await Assert.That(emission.BaseUrlValue).IsEqualTo("http://127.0.0.1:43210");
+        await Assert.That(emission.BaseUrlVariable).IsEqualTo(canned.BaseUrlVariable);
+        await Assert.That(emission.Protocol).IsEqualTo(canned.Protocol);
+        await Assert.That(emission.ExtraVariables).IsSameReferenceAs(canned.ExtraVariables);
+        await Assert.That(inner.PlannedCalls[0].BaseUri).IsSameReferenceAs(BaseUri);
+    }
+
+    [Test]
+    public async Task NormalizeBaseUrl_gives_the_proxy_the_base_the_harness_would_have_used()
+    {
+        await Assert.That(ProtocolEmissionPlanner.NormalizeBaseUrl(new Uri("https://gw.example/v1/")))
+            .IsEqualTo("https://gw.example/v1");
+    }
+
+    [Test]
     public async Task Plan_signature_is_two_plain_inputs_one_output_and_no_async()
     {
         MethodInfo? plan = typeof(IProtocolEmissionPlanner).GetMethod("Plan");

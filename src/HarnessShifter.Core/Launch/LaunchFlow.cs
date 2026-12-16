@@ -60,6 +60,7 @@ public sealed class LaunchFlow
     private readonly IModelChoicePrompt _modelChoicePrompt;
     private readonly IApiKeyScrubList _apiKeyScrubList;
     private readonly SessionServiceLauncher _sessionServiceLauncher;
+    private readonly SessionProxyLauncher _sessionProxyLauncher;
 
     public LaunchFlow(
         SettingsStore settingsStore,
@@ -78,7 +79,8 @@ public sealed class LaunchFlow
         ReasoningLevelValidator reasoningValidator,
         IModelChoicePrompt modelChoicePrompt,
         IApiKeyScrubList apiKeyScrubList,
-        SessionServiceLauncher? sessionServiceLauncher = null)
+        SessionServiceLauncher? sessionServiceLauncher = null,
+        SessionProxyLauncher? sessionProxyLauncher = null)
     {
         _settingsStore = settingsStore;
         _backupService = backupService;
@@ -97,6 +99,7 @@ public sealed class LaunchFlow
         _modelChoicePrompt = modelChoicePrompt;
         _apiKeyScrubList = apiKeyScrubList;
         _sessionServiceLauncher = sessionServiceLauncher ?? new SessionServiceLauncher();
+        _sessionProxyLauncher = sessionProxyLauncher ?? new SessionProxyLauncher();
     }
 
     /// <summary>
@@ -658,8 +661,11 @@ public sealed class LaunchFlow
             }
         }
 
+        (IProtocolEmissionPlanner emissionPlanner, string? realBaseUrl, Uri? proxyBaseUri, string? sessionHeader) =
+            await PrepareSessionProxyAsync(session, ct).ConfigureAwait(false);
+
         ResolvedLaunch payload = new(
-            session.Launch!, session.ApiKey, session.WorkingDirectory, _emissionPlanner, session.ValidatedLevel);
+            session.Launch!, session.ApiKey, session.WorkingDirectory, emissionPlanner, session.ValidatedLevel);
 
         LaunchPlan plan;
         try
@@ -688,7 +694,75 @@ public sealed class LaunchFlow
 
         session.Plan = plan;
         await StartSessionServiceIfRequestedAsync(session, ct).ConfigureAwait(false);
+        if (sessionHeader is not null)
+        {
+            await ReportSessionProxyAsync(realBaseUrl!, proxyBaseUri).ConfigureAwait(false);
+        }
+
         return null;
+    }
+
+    /// <summary>
+    /// Chooses the planner the adapter will see. The proxy shares the session
+    /// service's gate: a stored provider with a valid session header. A
+    /// compatible proxy redirects the emitted base URL to its own loopback
+    /// address; every other launch keeps the shared planner unchanged.
+    /// </summary>
+    private async Task<(
+        IProtocolEmissionPlanner Planner,
+        string? RealBaseUrl,
+        Uri? ProxyBaseUri,
+        string? SessionHeader)> PrepareSessionProxyAsync(LaunchSession session, CancellationToken ct)
+    {
+        string? sessionHeader = ValidSessionHeader(session);
+        if (sessionHeader is null)
+        {
+            return (_emissionPlanner, null, null, null);
+        }
+
+        string targetEndpoint = ProtocolEmissionPlanner.NormalizeBaseUrl(session.Launch!.BaseUri);
+        string protocolName = ProtocolParser.Name(session.Launch.Protocol);
+        Uri? proxyBaseUri = await _sessionProxyLauncher
+            .EnsureAvailableAsync(targetEndpoint, protocolName, sessionHeader, ct).ConfigureAwait(false);
+        IProtocolEmissionPlanner planner = proxyBaseUri is null
+            ? _emissionPlanner
+            : new RedirectingEmissionPlanner(_emissionPlanner, proxyBaseUri);
+        return (planner, targetEndpoint, proxyBaseUri, sessionHeader);
+    }
+
+    /// <summary>
+    /// The session header that engages the proxy: only a stored provider can
+    /// carry one, and an invalid stored name is never handed to a child
+    /// process. The warning for that case stays in the service-start step.
+    /// </summary>
+    private static string? ValidSessionHeader(LaunchSession session)
+    {
+        if (session.SessionProvider?.SessionHeader is not { Length: > 0 } header)
+        {
+            return null;
+        }
+
+        return SessionHeaderValidator.IsValid(header) ? header : null;
+    }
+
+    /// <summary>
+    /// Prints the proxy's base URL and real target when it is engaged. A
+    /// proxy that could not start leaves the launch against the real endpoint
+    /// and reports that it is continuing without it.
+    /// </summary>
+    private static async Task ReportSessionProxyAsync(string realBaseUrl, Uri? proxyBaseUri)
+    {
+        if (proxyBaseUri is not null)
+        {
+            await Console.Error.WriteLineAsync(
+                $"Session proxy: {proxyBaseUri} -> {realBaseUrl}").ConfigureAwait(false);
+        }
+        else
+        {
+            await Console.Error.WriteLineAsync(
+                $"Session proxy could not be started for {realBaseUrl}; continuing without it.")
+                .ConfigureAwait(false);
+        }
     }
 
     /// <summary>
