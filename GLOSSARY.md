@@ -71,9 +71,13 @@ A reasoning mode the Codex harness defines itself, rather than an effort value a
 
 The OpenCode-operated model service whose client contract requires a stable per-conversation session identifier for routing and prompt-cache optimization.
 
+## Session Proxy
+
+A local reverse proxy that a harness's API traffic passes through. It forwards each request to the configured endpoint unchanged and supplies the Session identifier the request carries, obtaining that identifier from the Session ID manager service. HarnessShifter provides this proxy; the Session ID manager service remains the identifier authority.
+
 ## Session identifier
 
-The stable per-conversation identifier a coding-agent client supplies, or a third-party proxy mints on its behalf, that OpenCode Go uses for routing and cache reuse. HarnessShifter does not provide a proxy; the Session ID manager service mints identifiers on a caller's behalf.
+The stable per-conversation identifier a coding-agent client supplies, or a third-party proxy mints on its behalf, that OpenCode Go uses for routing and cache reuse. A harness-provided identifier takes precedence where one exists; otherwise the Session Proxy obtains one from the Session ID manager service.
 
 ## Conversation
 
