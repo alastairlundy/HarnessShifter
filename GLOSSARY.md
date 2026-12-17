@@ -75,6 +75,10 @@ The OpenCode-operated model service whose client contract requires a stable per-
 
 A local reverse proxy that a harness's API traffic passes through. It forwards each request to the configured endpoint unchanged and supplies the Session identifier the request carries, obtaining that identifier from the Session ID manager service. HarnessShifter provides this proxy; the Session ID manager service remains the identifier authority.
 
+## Lifecycle registry
+
+The JSON file `hshifter-session-proxy-registry.json` in the per-OS HarnessShifter config directory. It lists the Session Proxy processes currently running, with their process ids, loopback ports, real endpoints, protocols, session header names, origins, and start times. Launch reuse checks, `session-proxy start`, and `session-proxy stop` health-probe its entries and remove dead ones. It holds no credentials and has no background sweeper.
+
 ## Session identifier
 
 The stable per-conversation identifier a coding-agent client supplies, or a third-party proxy mints on its behalf, that OpenCode Go uses for routing and cache reuse. A harness-provided identifier takes precedence where one exists; otherwise the Session Proxy obtains one from the Session ID manager service.

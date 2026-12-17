@@ -62,6 +62,14 @@ Without `--provider`, the launcher uses only the `defaultProvider` pointer. It n
 
 Run `config set defaultProvider <name>` to fix either one. A `--provider` name that matches no entry is the third exit-code-8 refusal; it prints `unknown provider name '<name>'` plus a similar-name suggestion when a saved name is close.
 
+## Session Proxy
+
+When the chosen provider has a `sessionHeader`, the launch points the harness at a local Session Proxy and the harness sends its API traffic to the proxy instead of the real endpoint. The proxy listens on a free loopback port and prints `Session proxy: {base URL} -> {real endpoint}` on stderr, with the proxy address first and the provider's endpoint second. Alongside it the launch prints the session service base URL and the header name, as described in [Typed keys](configuration.md#typed-keys).
+
+The proxy forwards each request to the real endpoint. When the request carries no identifier the proxy recognises, it consults the session service for one and adds it under the configured header name; a service that cannot be reached never blocks the request, which goes through without the added header. A proxy is reused across launches only when its real endpoint, protocol, and header name all match, and the launcher never stops one it started. If none can start, the launch prints `Session proxy could not be started for {real endpoint}; continuing without it.` and runs against the real endpoint. Providers without a `sessionHeader` produce none of these lines and launch exactly as before.
+
+Run a proxy yourself, outside a launch, with the `session-proxy` verbs; see [Using the Session Proxy without the launcher](session-proxy.md).
+
 ## What `--persist config` does
 
 Most harnesses read their settings from environment variables and leave no trace on disk. `codex` is the exception. It reads its provider from `config.toml`, so HarnessShifter writes a `model_providers.harness-shifter` block there (`$CODEX_HOME/config.toml`, or `~/.codex/config.toml` by default) and passes the key through the environment variable that block names.

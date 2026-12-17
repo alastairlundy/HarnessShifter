@@ -36,7 +36,13 @@ Using any other key exits with code 2. That includes an unknown key, a key that 
 
 `config set defaultReasoningLevel <level>` stores the level verbatim: it is global, takes no provider name, and is not checked against the catalog. The same default is written by `launch --reasoning <level> --persist reasoning`, which saves the level that launch used. A per-run `--reasoning` always wins over the saved default; see [Reasoning levels](launch.md#reasoning-levels).
 
-When a resolved provider has `sessionHeader`, a launch starts the loopback session service if it is not already running and prints the service base URL and the header name on stderr. The service listens on the port in its own config file (`hshifter-sessionid-manager.json` in the HarnessShifter config directory). It starts detached, is reused while healthy, and is never stopped by the launcher; stop it yourself when you no longer need it. An empty header value unsets the setting and skips the service. No harness sends requests to the service in this pre-release. Per-request consultation is future work, and the launch does not send the header.
+When a resolved provider has `sessionHeader`, a launch sends the harness's API traffic through a local Session Proxy before it reaches the configured endpoint. Providers without a `sessionHeader` start neither a proxy nor a session service, and their launches behave exactly as before. An empty header value unsets the setting and has the same effect.
+
+The proxy binds a free loopback port and prints `Session proxy: {base URL} -> {real endpoint}` on stderr, with the proxy's own address first and the provider's real endpoint second. It forwards each request to that real endpoint, carrying the harness's headers, including its credentials, through to the configured endpoint and dropping hop-by-hop headers and the incoming content length. When the request carries none of the session identifiers the proxy recognises, the proxy asks the session service for one and adds it under the configured header name. If the service is unreachable or its reply cannot be used, the proxy forwards the request without that header. Response bodies stream back without buffering.
+
+The proxy and the session service start detached, are reused while healthy, and are never stopped by the launcher; stop them yourself when you no longer need them. The launcher reuses a proxy only when its real endpoint, protocol, and header name match the launch. The session service listens on the port in `hshifter-sessionid-manager.json` in the HarnessShifter config directory, and the launch prints its base URL and the header name on stderr. If a proxy cannot start, the launch prints a warning on stderr and goes straight to the real endpoint.
+
+You can also start and stop a proxy without a launch; see [Using the Session Proxy without the launcher](session-proxy.md).
 
 ## Clearing and resetting
 

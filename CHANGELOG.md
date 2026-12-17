@@ -4,6 +4,13 @@ All notable changes to HarnessShifter are documented in this file.
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and version headings follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) in release-tag form (`0.1.0`). The heading matches the git tag the publish workflow asserts against the project's pinned version. Nothing enforces this format automatically. Release notes are written by hand when the maintainer creates the draft release, and the same curation writes the matching entry below. The GitHub release page and this file therefore cannot drift apart. Generated changelogs are not used.
 
+## [0.1.3]
+
+### Added
+
+- A Session Proxy engages when a provider has a `sessionHeader`. The launch sends the harness's API traffic through a local proxy on `127.0.0.1`, prints `Session proxy: {base URL} -> {real endpoint}` on stderr, and forwards each request to the configured endpoint. The proxy obtains a session identifier from the session service when the request carries none it recognises and adds it under the configured header name; an unreachable service never blocks a request. Launches reuse a matching proxy and never stop one. Providers without a `sessionHeader` launch as before.
+- `session-proxy start --endpoint URL --protocol PROTOCOL --header NAME` runs a standalone proxy on a free loopback port and waits for it to exit. `session-proxy stop [targetEndpoint]` stops every running proxy or only the one whose real endpoint matches exactly, and exits 0 with a message when nothing matches. A manually started proxy has no idle window and does not start the session service.
+
 ## [0.1.2] - 2026-12-13
 
 ### Added
@@ -47,6 +54,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - OpenCode launches against an opencode.ai service root no longer request missing paths. The launcher expands `https://opencode.ai/inference[/go]` to `/openai/v1` for the OpenAI protocols and `/anthropic/v1` for Anthropic, dropping a trailing `/messages` that OpenCode's Anthropic runtime appends itself. The Anthropic endpoint-shape guard applies the same normalisation, so a legitimate `/v1` base is no longer refused as a Claude Code duplicate.
 - The codex config block the launcher writes for a custom endpoint now sets `requires_openai_auth = false`, and codex no longer demands OpenAI authentication against a gateway. `codex exec` one-shot launches also pass `--skip-git-repo-check`, so they run outside a git repository.
 
+[0.1.3]: https://github.com/alastairlundy/harness-shifter/compare/0.1.2...HEAD
 [0.1.2]: https://github.com/alastairlundy/harness-shifter/compare/0.1.1...HEAD
 
 ## [0.1.1] - 2026-11-20

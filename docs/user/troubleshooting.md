@@ -77,4 +77,16 @@ A keyless provider is valid. `provider add` leaves the entry keyless if you decl
 
 ## The session service is still running
 
-A provider with `sessionHeader` starts the `hshifter-sessionid-manager` loopback service if none is running. The launcher reuses it while healthy, leaves it running, and never stops it. Stop it yourself when you no longer need it. The port is set in `hshifter-sessionid-manager.json` in the HarnessShifter config directory. No harness sends requests to the service in this pre-release. See [Typed keys](configuration.md#typed-keys).
+A provider with `sessionHeader` starts the `hshifter-sessionid-manager` loopback service if none is running. The launcher reuses it while healthy, leaves it running, and never stops it. Stop it yourself when you no longer need it. The Session Proxy consults the service on requests that carry no identifier it recognises; harnesses do not call the service directly. The port is set in `hshifter-sessionid-manager.json` in the HarnessShifter config directory. See [Typed keys](configuration.md#typed-keys) and [Using the Session Proxy without the launcher](session-proxy.md).
+
+## The session proxy is not answering
+
+With a `sessionHeader` on the provider, the harness talks to a local proxy on `127.0.0.1`. If that process has exited, requests fail with a connection error against the loopback address. The launch may also have printed `Session proxy could not be started for {real endpoint}; continuing without it.` when it could not spawn a proxy, in which case it went straight to the real endpoint and is unaffected. Check `hshifter-session-proxy.log` in the config directory for start, degradation, and stop lines; it is on by default. Run `session-proxy stop` to prune dead registry entries, then launch again. The proxy binds only to loopback, so no other machine can reach it. See [Using the Session Proxy without the launcher](session-proxy.md) and [Configuration](configuration.md#typed-keys).
+
+## A session proxy entry is stale
+
+The lifecycle registry `hshifter-session-proxy-registry.json` in the config directory lists running proxies. A proxy that was killed can leave an entry behind until a reader health-probes it. Launch reuse checks, `session-proxy start`, and `session-proxy stop` all probe entries and drop dead ones, so the next command clears the stale entry; no background sweeper exists. Because a stop prunes before it acts, a stale entry can lead `session-proxy stop` to report that there was nothing to stop. The registry holds no credentials. See [Where the proxy keeps its state](session-proxy.md#where-the-proxy-keeps-its-state).
+
+## `session-proxy stop` finds nothing
+
+`session-proxy stop` with no argument stops every live proxy in the registry. With a `targetEndpoint` argument it stops only the proxy whose real endpoint matches that text exactly, which is the endpoint you passed to `start`, not the proxy's `http://127.0.0.1:<port>/` address. When nothing matches, the command prints `No running session proxy to stop.` to stderr and exits 0. That is the expected result when no proxy is running or the target text differs. See [Stopping proxies](session-proxy.md#stopping-proxies).

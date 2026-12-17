@@ -36,6 +36,7 @@ Running `harness-shifter` with no arguments opens the interactive wizard instead
 - [Harnesses](docs/user/harnesses.md): supported harnesses, identifiers, detection, and per-harness configuration.
 - [Launch](docs/user/launch.md): launch options, one-shot runs, the wizard, reasoning levels, GUI harnesses, and update checks.
 - [Configuration](docs/user/configuration.md): config and provider verbs, typed keys, models, endpoints, and where files are stored.
+- [Session Proxy](docs/user/session-proxy.md): running a proxy without the launcher, the `start` and `stop` verbs, and where the proxy keeps its state.
 - [Troubleshooting](docs/user/troubleshooting.md): what to check for each failure you can see.
 
 Agent-facing design notes live in [docs/agents](docs/agents), including the standing refusals in [out-of-scope.md](docs/agents/out-of-scope.md).
