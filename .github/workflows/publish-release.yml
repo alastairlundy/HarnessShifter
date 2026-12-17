@@ -18,9 +18,10 @@ name: Publish release
 #   macos   -> osx-arm64 (native) + osx-x64 (cross-arch via the Xcode
 #              toolchains) -> version-less tar.gz archives
 # The msi job (below) publishes the launcher AOT as each MSI's payload.
-# Each build job smoke-runs the one binary it can execute on its own runner
-# (win-x64, linux-x64, osx-arm64); win-arm64, linux-arm64 and osx-x64 are
-# published without execution, matching the old smoke matrix's practice.
+# Each build job smoke-runs the binaries it can execute on its own runner:
+# the launcher and the session proxy on win-x64, linux-x64, and osx-arm64.
+# win-arm64, linux-arm64, and osx-x64 are published without execution, matching
+# the old smoke matrix's practice.
 
 on:
   workflow_dispatch:
@@ -157,6 +158,37 @@ jobs:
           # win-arm64 is published without execution: an x64 Windows runner
           # cannot execute arm64 binaries (no emulation).
 
+      # The proxy ships beside the launcher in the publish directory. No
+      # --origin here, so it stays in manual mode until this step stops it.
+      - name: Smoke-run the session proxy (win-x64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          proxy="src/HarnessShifter.Cli/bin/Release/net11.0/win-x64/publish/hshifter-session-proxy.exe"
+          if [ ! -f "$proxy" ]; then
+            echo "::error::win-x64: no published session proxy found beside the launcher."
+            exit 1
+          fi
+          port=$(powershell.exe -NoProfile -Command '$listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop(); Write-Output $port' | tr -d '\r')
+          "$proxy" --endpoint https://example.invalid --protocol openai-chat --header x-session-id --urls "http://127.0.0.1:${port}" >/dev/null 2>&1 &
+          proxy_pid=$!
+          trap 'kill "$proxy_pid" 2>/dev/null || true' EXIT
+          health=""
+          for attempt in $(seq 1 50); do
+            health=$(curl -fsS "http://127.0.0.1:${port}/health" 2>/dev/null || true)
+            if [ -n "$health" ]; then
+              break
+            fi
+            sleep 0.2
+          done
+          case "$health" in
+            *'"status":"ok"'*'"service":"hshifter-session-proxy"'*'"targetEndpoint":"https://example.invalid"'*'"protocol":"openai-chat"'*) ;;
+            *)
+              echo "::error::win-x64: session proxy health check failed (got '$health')."
+              exit 1
+              ;;
+          esac
+
       - name: Upload the windows archives
         uses: actions/upload-artifact@v7
         with:
@@ -269,6 +301,42 @@ jobs:
           # linux-arm64 is published without execution: an x64 runner cannot
           # execute arm64 binaries.
 
+      # The proxy lands in the launcher's publish directory during the
+      # dotnet-releaser build. Check it is beside the launcher, then run its
+      # /health route in manual mode and stop it here.
+      - name: Smoke-run the session proxy (linux-x64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          proxy=$(find src/HarnessShifter.Cli/bin -type f -path '*linux-x64*' -name hshifter-session-proxy -print -quit)
+          if [ -z "$proxy" ]; then
+            echo "::error::linux-x64: no published session proxy found."
+            exit 1
+          fi
+          if [ ! -f "$(dirname "$proxy")/harness-shifter" ]; then
+            echo "::error::linux-x64: session proxy is not beside the launcher."
+            exit 1
+          fi
+          port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
+          "$proxy" --endpoint https://example.invalid --protocol openai-chat --header x-session-id --urls "http://127.0.0.1:${port}" >/dev/null 2>&1 &
+          proxy_pid=$!
+          trap 'kill "$proxy_pid" 2>/dev/null || true' EXIT
+          health=""
+          for attempt in $(seq 1 50); do
+            health=$(curl -fsS "http://127.0.0.1:${port}/health" 2>/dev/null || true)
+            if [ -n "$health" ]; then
+              break
+            fi
+            sleep 0.2
+          done
+          case "$health" in
+            *'"status":"ok"'*'"service":"hshifter-session-proxy"'*'"targetEndpoint":"https://example.invalid"'*'"protocol":"openai-chat"'*) ;;
+            *)
+              echo "::error::linux-x64: session proxy health check failed (got '$health')."
+              exit 1
+              ;;
+          esac
+
       - name: Drop the releaser build logs before staging
         shell: bash
         run: rm -rf artifacts-dotnet-releaser/msbuild_logs
@@ -342,6 +410,37 @@ jobs:
           fi
           # osx-x64 is published without execution: Rosetta availability on
           # arm64 runners is not assumed.
+
+      # The proxy ships beside the launcher in the publish directory. No
+      # --origin here, so it stays in manual mode until this step stops it.
+      - name: Smoke-run the session proxy (osx-arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          proxy="src/HarnessShifter.Cli/bin/Release/net11.0/osx-arm64/publish/hshifter-session-proxy"
+          if [ ! -f "$proxy" ]; then
+            echo "::error::osx-arm64: no published session proxy found beside the launcher."
+            exit 1
+          fi
+          port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
+          "$proxy" --endpoint https://example.invalid --protocol openai-chat --header x-session-id --urls "http://127.0.0.1:${port}" >/dev/null 2>&1 &
+          proxy_pid=$!
+          trap 'kill "$proxy_pid" 2>/dev/null || true' EXIT
+          health=""
+          for attempt in $(seq 1 50); do
+            health=$(curl -fsS "http://127.0.0.1:${port}/health" 2>/dev/null || true)
+            if [ -n "$health" ]; then
+              break
+            fi
+            sleep 0.2
+          done
+          case "$health" in
+            *'"status":"ok"'*'"service":"hshifter-session-proxy"'*'"targetEndpoint":"https://example.invalid"'*'"protocol":"openai-chat"'*) ;;
+            *)
+              echo "::error::osx-arm64: session proxy health check failed (got '$health')."
+              exit 1
+              ;;
+          esac
 
       - name: Upload the macos archives
         uses: actions/upload-artifact@v7

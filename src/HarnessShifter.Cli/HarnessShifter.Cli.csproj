@@ -61,16 +61,8 @@
     </ItemGroup>
 
     <!--
-      The session service is a separate executable the launcher spawns by
-      name next to itself (see SessionServiceLauncher). It must ship wherever
-      the launcher ships. Publishing the host into the launcher's publish
-      directory makes that happen. The release archives glob the publish
-      directory, and the installer's payload is the same publish. No pipeline
-      step restates the host. The host is Native AOT and self-contained like
-      the launcher, with source-generated HTTP responses. A framework-dependent
-      host would demand a .NET runtime the AOT launcher never asks users to
-      install. AOT implies single-file and trimming, so those switches are not
-      restated here.
+      The launcher spawns the session service as a sibling, so publish it into
+      the launcher's publish directory.
     -->
     <Target Name="PublishSessionServiceHost" AfterTargets="Publish"
             Condition="'$(RuntimeIdentifier)' != '' and '$(PublishDir)' != ''">
@@ -84,6 +76,22 @@
             <_SessionHostPublishFiles Include="$(_SessionHostPublishDir)**/*" />
         </ItemGroup>
         <Copy SourceFiles="@(_SessionHostPublishFiles)"
+              DestinationFolder="$(PublishDir)%(RecursiveDir)" />
+    </Target>
+
+    <!-- Publish the proxy beside the launcher so the launcher can find it by name. -->
+    <Target Name="PublishSessionProxyHost" AfterTargets="Publish"
+            Condition="'$(RuntimeIdentifier)' != '' and '$(PublishDir)' != ''">
+        <PropertyGroup>
+            <_SessionProxyConfiguration Condition="'$(Configuration)' == ''">Debug</_SessionProxyConfiguration>
+            <_SessionProxyConfiguration Condition="'$(Configuration)' != ''">$(Configuration)</_SessionProxyConfiguration>
+            <_SessionProxyPublishDir>$(IntermediateOutputPath)session-proxy-publish/</_SessionProxyPublishDir>
+        </PropertyGroup>
+        <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)/../HarnessShifter.SessionProxy/HarnessShifter.SessionProxy.csproj&quot; -c $(_SessionProxyConfiguration) -r $(RuntimeIdentifier) --self-contained true -p:PublishAot=true -p:CopyOutputSymbolsToPublishDirectory=false -o &quot;$(_SessionProxyPublishDir)&quot;" />
+        <ItemGroup>
+            <_SessionProxyPublishFiles Include="$(_SessionProxyPublishDir)**/*" />
+        </ItemGroup>
+        <Copy SourceFiles="@(_SessionProxyPublishFiles)"
               DestinationFolder="$(PublishDir)%(RecursiveDir)" />
     </Target>
 
