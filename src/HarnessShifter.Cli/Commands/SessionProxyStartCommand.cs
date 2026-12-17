@@ -122,11 +122,12 @@ public sealed class SessionProxyStartCommand : Command
         }
 
         // The proxy binary applies the same rule to --endpoint at startup, so
-        // an invalid value never reaches a process spawn.
+        // an invalid value never reaches a process spawn. A query is allowed
+        // and forwarded as part of the real endpoint.
         if (!IsHttpEndpoint(endpoint))
         {
             await Console.Error.WriteLineAsync(
-                "Invalid endpoint: use an absolute HTTP or HTTPS URL without credentials, a query, or a fragment.")
+                "Invalid endpoint: use an absolute HTTP or HTTPS URL without credentials or a fragment.")
                 .ConfigureAwait(true);
             return ((int)LaunchExitCode.UsageError, null);
         }
@@ -201,10 +202,8 @@ public sealed class SessionProxyStartCommand : Command
             || string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         && !string.IsNullOrEmpty(parsed.Host)
         && string.IsNullOrEmpty(parsed.UserInfo)
-        && string.IsNullOrEmpty(parsed.Query)
         && string.IsNullOrEmpty(parsed.Fragment)
-        && value!.IndexOf('?') < 0
-        && value.IndexOf('#') < 0;
+        && value!.IndexOf('#') < 0;
 
     private static async Task WaitForProxyExitAsync(int processId, CancellationToken cancellationToken)
     {

@@ -329,7 +329,9 @@ terminalProbe ?? new FakeTerminalProbe(),
             await Assert.That(starts).IsEqualTo(1);
             await Assert.That(error).Contains(sessionLauncher.BaseUri.ToString());
             await Assert.That(error).Contains("X-Session-Id");
-            await Assert.That(error).Contains("future work");
+            // The proxy is engaged in this setup, so the header is reported as sent.
+            await Assert.That(error).Contains("The configured session header is sent by the Session Proxy");
+            await Assert.That(error.Contains("this launch does not send the header")).IsFalse();
         }
         finally
         {

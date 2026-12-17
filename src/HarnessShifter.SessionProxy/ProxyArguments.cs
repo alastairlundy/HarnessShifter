@@ -73,18 +73,21 @@ internal sealed record ProxyArguments(
     private static string ReadEndpoint(Dictionary<string, string> options)
     {
         string value = Require(options, EndpointOption);
+
+        // A query is part of the real endpoint (a gateway's api-version, for
+        // instance) and is preserved through forwarding. Credentials and
+        // fragments stay forbidden: the former must live in the credential
+        // store, the latter is never sent on the wire.
         if (!Uri.TryCreate(value, UriKind.Absolute, out Uri? parsed)
             || (!string.Equals(parsed.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
             || string.IsNullOrEmpty(parsed.Host)
             || !string.IsNullOrEmpty(parsed.UserInfo)
-            || !string.IsNullOrEmpty(parsed.Query)
             || !string.IsNullOrEmpty(parsed.Fragment)
-            || value.IndexOf('?') >= 0
             || value.IndexOf('#') >= 0)
         {
             throw Invalid(
-                $"'{EndpointOption}' must be an absolute HTTP or HTTPS URL without credentials, a query, or a fragment.");
+                $"'{EndpointOption}' must be an absolute HTTP or HTTPS URL without credentials or a fragment.");
         }
 
         return value;

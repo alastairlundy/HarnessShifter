@@ -133,6 +133,65 @@ public class ProxyForwarderTests
     }
 
     [Test]
+    public async Task Target_reconstruction_keeps_a_path_only_base_without_a_query()
+    {
+        ForwardCapture capture = new();
+        ProxyForwarder sut = new(capture.Send, "X-Session-Id");
+
+        await sut.ForwardAsync(new ProxyForwardRequest(
+            HttpMethod.Post,
+            "https://api.example.com/v1",
+            "/chat/completions")).ConfigureAwait(false);
+
+        await Assert.That(capture.Url).IsEqualTo("https://api.example.com/v1/chat/completions");
+    }
+
+    [Test]
+    public async Task Target_reconstruction_merges_the_base_query_with_the_request_query()
+    {
+        ForwardCapture capture = new();
+        ProxyForwarder sut = new(capture.Send, "X-Session-Id");
+
+        await sut.ForwardAsync(new ProxyForwardRequest(
+            HttpMethod.Post,
+            "https://api.example.com/v1?api-version=2024-01-01",
+            "/messages?stream=true")).ConfigureAwait(false);
+
+        await Assert.That(capture.Url)
+            .IsEqualTo("https://api.example.com/v1/messages?api-version=2024-01-01&stream=true");
+    }
+
+    [Test]
+    public async Task Target_reconstruction_keeps_the_base_query_when_the_request_has_none()
+    {
+        ForwardCapture capture = new();
+        ProxyForwarder sut = new(capture.Send, "X-Session-Id");
+
+        await sut.ForwardAsync(new ProxyForwardRequest(
+            HttpMethod.Post,
+            "https://api.example.com/v1/?api-version=2024-01-01",
+            "/models")).ConfigureAwait(false);
+
+        await Assert.That(capture.Url)
+            .IsEqualTo("https://api.example.com/v1/models?api-version=2024-01-01");
+    }
+
+    [Test]
+    public async Task Target_reconstruction_lets_the_request_query_override_a_base_parameter()
+    {
+        ForwardCapture capture = new();
+        ProxyForwarder sut = new(capture.Send, "X-Session-Id");
+
+        await sut.ForwardAsync(new ProxyForwardRequest(
+            HttpMethod.Post,
+            "https://api.example.com/v1?api-version=old&keep=1",
+            "/messages?API-VERSION=new&flag")).ConfigureAwait(false);
+
+        await Assert.That(capture.Url)
+            .IsEqualTo("https://api.example.com/v1/messages?keep=1&API-VERSION=new&flag");
+    }
+
+    [Test]
     public async Task Request_body_is_fully_read_before_forwarding()
     {
         ForwardCapture capture = new();

@@ -48,6 +48,10 @@ public class LaunchFlowSessionProxyTests
             await Assert.That(requests[0].Protocol).IsEqualTo("openai-chat");
             await Assert.That(requests[0].Header).IsEqualTo("X-Session-Id");
             await Assert.That(error).Contains("Session proxy: http://127.0.0.1:43210/ -> " + RealEndpoint);
+            // An engaged proxy sends the header, so the diagnostic must not
+            // claim the launch leaves it unsent.
+            await Assert.That(error).Contains("The configured session header is sent by the Session Proxy");
+            await Assert.That(error.Contains("this launch does not send the header")).IsFalse();
         }
         finally
         {
@@ -137,6 +141,11 @@ public class LaunchFlowSessionProxyTests
                 .IsEqualTo(RealEndpoint);
             await Assert.That(error).Contains("Session proxy could not be started");
             await Assert.That(error).Contains("continuing without it");
+            // With no proxy engaged the harness still sends nothing, so the
+            // direct-fallback note applies rather than the proxy-sent one.
+            await Assert.That(error).Contains(
+                "Harness-side session consultation is future work; this launch does not send the header.");
+            await Assert.That(error.Contains("sent by the Session Proxy")).IsFalse();
         }
         finally
         {

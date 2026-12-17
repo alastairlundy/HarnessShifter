@@ -31,6 +31,17 @@ public class ProxyArgumentsTests
     }
 
     [Test]
+    public async Task Query_bearing_endpoints_are_accepted_verbatim()
+    {
+        const string endpoint = "https://api.example.com/v1?api-version=2024-01-01&next=/";
+
+        ProxyArguments arguments = ProxyArguments.Parse(
+            ["--endpoint", endpoint, "--protocol", "openai-chat", "--header", "X-Session-Id", "--urls", "http://127.0.0.1:1"]);
+
+        await Assert.That(arguments.TargetEndpoint).IsEqualTo(endpoint);
+    }
+
+    [Test]
     public async Task Protocol_names_are_canonicalized()
     {
         ProxyArguments arguments = ProxyArguments.Parse(
@@ -88,7 +99,7 @@ public class ProxyArgumentsTests
             ["--endpoint", "api.example.com", "--protocol", "openai-chat", "--header", "X-Session-Id", "--urls", "http://127.0.0.1:1"],
             ["--endpoint", "ftp://example.com", "--protocol", "openai-chat", "--header", "X-Session-Id", "--urls", "http://127.0.0.1:1"],
             ["--endpoint", "https://user@example.com", "--protocol", "openai-chat", "--header", "X-Session-Id", "--urls", "http://127.0.0.1:1"],
-            ["--endpoint", "https://example.com/v1?key=1", "--protocol", "openai-chat", "--header", "X-Session-Id", "--urls", "http://127.0.0.1:1"],
+            ["--endpoint", "https://example.com/v1#frag", "--protocol", "openai-chat", "--header", "X-Session-Id", "--urls", "http://127.0.0.1:1"],
             ["--endpoint", "https://api.example.com", "--protocol", "bogus", "--header", "X-Session-Id", "--urls", "http://127.0.0.1:1"],
             ["--endpoint", "https://api.example.com", "--protocol", "openai-chat", "--header", "bad header", "--urls", "http://127.0.0.1:1"],
             ["--endpoint", "https://api.example.com", "--protocol", "openai-chat", "--header", "X-Session-Id", "--urls", "http://127.0.0.1:1", "--origin", "other"],

@@ -75,18 +75,80 @@ public sealed class ProxyForwarder
         headers is not null
         && headers.Any(header => HarnessIdentifierHeaders.Contains(header.Key));
 
-    /// <summary>Joins the real base URL and the incoming path into an upstream URL.</summary>
+    /// <summary>
+    /// Joins the real base URL and the incoming path into an upstream URL.
+    /// The two are combined structurally: the incoming path extends the base
+    /// path, and the two query strings become one - base parameters first,
+    /// then incoming ones. When both name a parameter (compared case
+    /// insensitively), the incoming value wins; base-only parameters and
+    /// repeated incoming parameters are kept. Raw value text is preserved
+    /// so a query the operator escaped (a signed api-version, for example)
+    /// is not re-encoded.
+    /// </summary>
     public static Uri BuildTarget(string realBase, string incomingPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(realBase);
-        string baseText = realBase.TrimEnd('/');
-        string path = string.IsNullOrEmpty(incomingPath) ? "/" : incomingPath;
-        if (!path.StartsWith('/'))
+
+        (string baseLocation, string baseQuery) = SplitQuery(realBase);
+        (string requestPath, string requestQuery) = SplitQuery(incomingPath);
+
+        string location = baseLocation.TrimEnd('/');
+        string path = string.IsNullOrEmpty(requestPath)
+            ? "/"
+            : requestPath.StartsWith('/') ? requestPath : "/" + requestPath;
+        string query = MergeQuery(baseQuery, requestQuery);
+        return new Uri(location + path + (query.Length == 0 ? string.Empty : "?" + query), UriKind.Absolute);
+    }
+
+    private static (string Location, string Query) SplitQuery(string value)
+    {
+        int start = value.IndexOf('?');
+        return start < 0 ? (value, string.Empty) : (value[..start], value[(start + 1)..]);
+    }
+
+    private static string MergeQuery(string baseQuery, string requestQuery)
+    {
+        if (baseQuery.Length == 0)
         {
-            path = "/" + path;
+            return requestQuery;
         }
 
-        return new Uri(baseText + path, UriKind.Absolute);
+        if (requestQuery.Length == 0)
+        {
+            return baseQuery;
+        }
+
+        List<KeyValuePair<string, string>> requestPairs = ParsePairs(requestQuery);
+        HashSet<string> requestNames = new(
+            requestPairs.Select(pair => pair.Key), StringComparer.OrdinalIgnoreCase);
+        List<string> parts = [];
+        foreach (KeyValuePair<string, string> pair in ParsePairs(baseQuery))
+        {
+            if (!requestNames.Contains(pair.Key))
+            {
+                parts.Add(pair.Value);
+            }
+        }
+
+        foreach (KeyValuePair<string, string> pair in requestPairs)
+        {
+            parts.Add(pair.Value);
+        }
+
+        return string.Join('&', parts);
+    }
+
+    private static List<KeyValuePair<string, string>> ParsePairs(string query)
+    {
+        List<KeyValuePair<string, string>> pairs = [];
+        foreach (string part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int equals = part.IndexOf('=');
+            string name = equals < 0 ? part : part[..equals];
+            pairs.Add(new KeyValuePair<string, string>(name, part));
+        }
+
+        return pairs;
     }
 
     public async Task<ProxyForwardResponse> ForwardAsync(

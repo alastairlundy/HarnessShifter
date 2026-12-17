@@ -693,7 +693,7 @@ public sealed class LaunchFlow
         }
 
         session.Plan = plan;
-        await StartSessionServiceIfRequestedAsync(session, ct).ConfigureAwait(false);
+        await StartSessionServiceIfRequestedAsync(session, proxyBaseUri is not null, ct).ConfigureAwait(false);
         if (sessionHeader is not null)
         {
             await ReportSessionProxyAsync(realBaseUrl!, proxyBaseUri).ConfigureAwait(false);
@@ -768,11 +768,13 @@ public sealed class LaunchFlow
     /// <summary>
     /// Starts the session service when the resolved stored provider names a
     /// session header. An invalid stored name is ignored with a warning, and
-    /// a service that cannot start warns without failing the launch. No
-    /// harness sends requests to the classify endpoint in this release, so
-    /// the output says so instead of implying the header is in use.
+    /// a service that cannot start warns without failing the launch. The
+    /// closing note reflects how the header is used: an engaged Session Proxy
+    /// sends it and consults the service, while a launch that fell back to the
+    /// real endpoint does neither (harness-side consultation is future work).
     /// </summary>
-    private async Task StartSessionServiceIfRequestedAsync(LaunchSession session, CancellationToken ct)
+    private async Task StartSessionServiceIfRequestedAsync(
+        LaunchSession session, bool proxyEngaged, CancellationToken ct)
     {
         if (session.SessionProvider?.SessionHeader is not { Length: > 0 } sessionHeader)
         {
@@ -797,8 +799,10 @@ public sealed class LaunchFlow
                 $"Session service base URL: {_sessionServiceLauncher.BaseUri}").ConfigureAwait(false);
             await Console.Error.WriteLineAsync(
                 $"Session header name: {sessionHeader}").ConfigureAwait(false);
-            await Console.Error.WriteLineAsync(
-                "Harness-side session consultation is future work; this launch does not send the header.")
+            await Console.Error.WriteLineAsync(proxyEngaged
+                ? "The configured session header is sent by the Session Proxy; " +
+                  "harness-side session consultation is future work."
+                : "Harness-side session consultation is future work; this launch does not send the header.")
                 .ConfigureAwait(false);
         }
         else

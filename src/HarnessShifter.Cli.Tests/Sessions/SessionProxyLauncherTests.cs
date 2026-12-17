@@ -110,6 +110,77 @@ public class SessionProxyLauncherTests
     }
 
     [Test]
+    public async Task EnsureAvailableAsync_reuses_a_proxy_whose_health_carries_a_fingerprint()
+    {
+        string directory = Directory.CreateTempSubdirectory("hshifter-proxy-launcher-").FullName;
+        try
+        {
+            WriteRegistry(directory, Entry(43210));
+            int starts = 0;
+            SessionProxyLauncher launcher = new(
+                directory,
+                processStarter: _ =>
+                {
+                    starts++;
+                    return 1;
+                },
+                healthProbe: (_, _) => Task.FromResult<ProxyHealthPayload?>(Payload(43210) with
+                {
+                    TargetEndpoint = ProxyTargetIdentity.Fingerprint(Target),
+                }));
+
+            Uri? baseUri = await launcher.EnsureAvailableAsync(Target, Protocol, Header).ConfigureAwait(true);
+
+            await Assert.That(baseUri?.ToString()).IsEqualTo("http://127.0.0.1:43210/");
+            await Assert.That(starts).IsEqualTo(0);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Test]
+    public async Task EnsureAvailableAsync_does_not_reuse_a_proxy_with_a_different_query()
+    {
+        string directory = Directory.CreateTempSubdirectory("hshifter-proxy-launcher-").FullName;
+        try
+        {
+            const string requested = Target + "?key=requested";
+            WriteRegistry(directory, Entry(43210));
+            int starts = 0;
+            SessionProxyLauncher launcher = new(
+                directory,
+                processStarter: _ =>
+                {
+                    starts++;
+                    return 2;
+                },
+                healthProbe: (entry, _) => Task.FromResult<ProxyHealthPayload?>(
+                    entry.Port == 43210
+                        ? Payload(43210) with
+                        {
+                            TargetEndpoint = ProxyTargetIdentity.Fingerprint(Target + "?key=other"),
+                        }
+                        : Payload(entry.Port) with
+                        {
+                            TargetEndpoint = ProxyTargetIdentity.Fingerprint(requested),
+                        }),
+                portAllocator: () => 43211,
+                startupTimeout: TimeSpan.Zero);
+
+            Uri? baseUri = await launcher.EnsureAvailableAsync(requested, Protocol, Header).ConfigureAwait(true);
+
+            await Assert.That(starts).IsEqualTo(1);
+            await Assert.That(baseUri?.ToString()).IsEqualTo("http://127.0.0.1:43211/");
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Test]
     public async Task EnsureAvailableAsync_does_not_reuse_a_proxy_with_a_different_protocol_or_header()
     {
         string directory = Directory.CreateTempSubdirectory("hshifter-proxy-launcher-").FullName;

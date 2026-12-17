@@ -136,7 +136,7 @@ public sealed class SessionProxyLauncher
         ProxyHealthPayload? payload, string targetEndpoint, string protocol, string headerName) =>
         payload is not null
         && IsExpectedHealthPayload(payload)
-        && string.Equals(payload.TargetEndpoint, targetEndpoint, StringComparison.Ordinal)
+        && ProxyTargetIdentity.Matches(payload.TargetEndpoint, targetEndpoint)
         && string.Equals(payload.Protocol, protocol, StringComparison.Ordinal)
         && string.Equals(payload.HeaderName, headerName, StringComparison.Ordinal);
 

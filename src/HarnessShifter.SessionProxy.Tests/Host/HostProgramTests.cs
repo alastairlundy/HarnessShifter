@@ -44,7 +44,7 @@ public class HostProgramTests
             await Assert.That(root.GetProperty("version").GetString())
                 .IsEqualTo(SessionServiceVersion.Current);
             await Assert.That(root.GetProperty("targetEndpoint").GetString())
-                .IsEqualTo(TargetEndpoint);
+                .IsEqualTo(ProxyTargetIdentity.Fingerprint(TargetEndpoint));
             await Assert.That(root.GetProperty("protocol").GetString())
                 .IsEqualTo("openai-chat");
             await Assert.That(root.GetProperty("headerName").GetString())
@@ -53,6 +53,48 @@ public class HostProgramTests
                 .IsEqualTo(ServiceSettings.DefaultListenPort);
             await Assert.That(root.GetProperty("origin").GetInt32())
                 .IsEqualTo((int)ProxyOrigin.Launcher);
+        }
+        finally
+        {
+            await app.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    [Test]
+    public async Task Health_and_registry_do_not_disclose_a_query_credential()
+    {
+        const string endpoint = "https://api.example.com/v1?key=SECRET_QUERY_VALUE";
+        using TempDirectory directory = new();
+        WebApplication app = Program.CreateApp(
+            [
+                "--endpoint", endpoint,
+                "--protocol", "openai-chat",
+                "--header", HeaderName,
+                "--urls", LoopbackUrl,
+            ],
+            directory.Path,
+            static builder => builder.WebHost.UseTestServer());
+        try
+        {
+            await app.StartAsync().ConfigureAwait(false);
+
+            using HttpClient client = app.GetTestServer().CreateClient();
+            string health = await client.GetStringAsync(Program.HealthPath).ConfigureAwait(false);
+            await Assert.That(health).DoesNotContain("SECRET_QUERY_VALUE", StringComparison.Ordinal);
+            using (JsonDocument document = JsonDocument.Parse(health))
+            {
+                await Assert.That(document.RootElement.GetProperty("targetEndpoint").GetString())
+                    .IsEqualTo(ProxyTargetIdentity.Fingerprint(endpoint));
+            }
+
+            string registry = await File.ReadAllTextAsync(
+                Path.Combine(directory.Path, ProxyRegistry.RegistryFileName)).ConfigureAwait(false);
+            await Assert.That(registry).DoesNotContain("SECRET_QUERY_VALUE", StringComparison.Ordinal);
+            await Assert.That(registry).Contains(ProxyTargetIdentity.Fingerprint(endpoint), StringComparison.Ordinal);
+
+            // The forwarding path still receives the whole endpoint.
+            ProxyArguments arguments = app.Services.GetRequiredService<ProxyArguments>();
+            await Assert.That(arguments.TargetEndpoint).IsEqualTo(endpoint);
         }
         finally
         {
@@ -100,7 +142,7 @@ public class HostProgramTests
             ProxyRegistryEntry entry = entries[0];
             await Assert.That(entry.Pid).IsEqualTo(Environment.ProcessId);
             await Assert.That(entry.Port).IsEqualTo(0);
-            await Assert.That(entry.TargetEndpoint).IsEqualTo(TargetEndpoint);
+            await Assert.That(entry.TargetEndpoint).IsEqualTo(ProxyTargetIdentity.Fingerprint(TargetEndpoint));
             await Assert.That(entry.Protocol).IsEqualTo("openai-chat");
             await Assert.That(entry.HeaderName).IsEqualTo(HeaderName);
             await Assert.That(entry.Origin).IsEqualTo(ProxyOrigin.Manual);

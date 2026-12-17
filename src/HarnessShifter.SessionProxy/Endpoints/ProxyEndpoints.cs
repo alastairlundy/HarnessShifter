@@ -7,8 +7,9 @@ namespace HarnessShifter.SessionProxy.Endpoints;
 
 /// <summary>
 /// The two routes the host serves: the reuse handshake and the catch-all
-/// forwarder. Forwarding is the same for every wire protocol, so the route
-/// needs no protocol branch.
+/// forwarder. Forwarding is the same for every wire protocol, but consulting
+/// the session service is not: the classify body is projected from the
+/// request's protocol before the request itself is forwarded unchanged.
 /// </summary>
 internal static class ProxyEndpoints
 {
@@ -28,7 +29,7 @@ internal static class ProxyEndpoints
             "ok",
             ProxySettings.HealthServiceIdentifier,
             SessionServiceVersion.Current,
-            arguments.TargetEndpoint,
+            ProxyTargetIdentity.Fingerprint(arguments.TargetEndpoint),
             arguments.Protocol,
             arguments.HeaderName,
             settings.ListenPort,
@@ -47,7 +48,8 @@ internal static class ProxyEndpoints
         byte[] body = await ReadBodyAsync(request, cancellationToken).ConfigureAwait(false);
         List<KeyValuePair<string, string>> headers = ReadHeaders(request);
         string? sessionValue = await ResolveSessionAsync(
-            request, headers, body, classifyClient, diagnosticLog, cancellationToken).ConfigureAwait(false);
+            request, headers, body, arguments.Protocol, classifyClient, diagnosticLog, cancellationToken)
+            .ConfigureAwait(false);
 
         ProxyForwardRequest outgoing = new(
             new HttpMethod(request.Method),
@@ -89,6 +91,7 @@ internal static class ProxyEndpoints
         HttpRequest request,
         IReadOnlyList<KeyValuePair<string, string>> headers,
         byte[] body,
+        string protocol,
         ISessionClassifyClient classifyClient,
         ProxyDiagnosticLog diagnosticLog,
         CancellationToken cancellationToken)
@@ -98,8 +101,12 @@ internal static class ProxyEndpoints
             return null;
         }
 
+        // Only the conversation fields leave the proxy for the classify
+        // service. Headers (including credentials) go solely to the upstream.
+        string classifyBody = ClassifyBodyNormalizer.ForClassify(
+            Encoding.UTF8.GetString(body), protocol);
         ClassifyResponse? outcome = await classifyClient.ConsultAsync(
-            Encoding.UTF8.GetString(body),
+            classifyBody,
             ReadHeader(request, SessionClassifyClient.HarnessHeader),
             ReadHeader(request, SessionClassifyClient.AgentHeader),
             cancellationToken).ConfigureAwait(false);

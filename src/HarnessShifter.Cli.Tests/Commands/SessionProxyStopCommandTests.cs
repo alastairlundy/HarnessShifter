@@ -57,8 +57,58 @@ public class SessionProxyStopCommandTests
             ProxyRegistry registry = new(directory, probe);
             IReadOnlyList<ProxyRegistryEntry> remaining = await registry.ReadLiveAsync().ConfigureAwait(true);
             await Assert.That(remaining.Count).IsEqualTo(1);
-            await Assert.That(remaining[0].TargetEndpoint).IsEqualTo(OtherTarget);
+            await Assert.That(ProxyTargetIdentity.Matches(remaining[0].TargetEndpoint, OtherTarget)).IsTrue();
             await Assert.That(error).Contains("Stopped 1 session proxy process.", StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Test]
+    public async Task Stop_matches_a_query_bearing_endpoint_by_fingerprint_only()
+    {
+        string directory = Directory.CreateTempSubdirectory("hshifter-stop-query-").FullName;
+        try
+        {
+            const string endpoint = "https://api.example.com/v1?key=SECRET_QUERY_VALUE";
+            FixedProbe probe = new(_ => true);
+            await SeedAsync(directory, probe, Entry(101, 43210, endpoint)).ConfigureAwait(true);
+            List<int> stopped = [];
+            SessionProxyStopCommand command = new(directory, probe, stopped.Add);
+
+            (int exitCode, string error) = await InvokeAsync(command, endpoint).ConfigureAwait(true);
+
+            await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.Ok);
+            await Assert.That(stopped).IsEquivalentTo([101]);
+            await Assert.That(error).Contains("Stopped 1 session proxy process.", StringComparison.Ordinal);
+            string registry = await File.ReadAllTextAsync(
+                Path.Combine(directory, ProxyRegistry.RegistryFileName)).ConfigureAwait(true);
+            await Assert.That(registry).DoesNotContain("SECRET_QUERY_VALUE", StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Test]
+    public async Task Stop_with_a_different_query_stops_nothing()
+    {
+        string directory = Directory.CreateTempSubdirectory("hshifter-stop-query-miss-").FullName;
+        try
+        {
+            FixedProbe probe = new(_ => true);
+            await SeedAsync(directory, probe, Entry(101, 43210, Target + "?key=one")).ConfigureAwait(true);
+            List<int> stopped = [];
+            SessionProxyStopCommand command = new(directory, probe, stopped.Add);
+
+            (int exitCode, string error) = await InvokeAsync(command, Target + "?key=two").ConfigureAwait(true);
+
+            await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.Ok);
+            await Assert.That(stopped).IsEmpty();
+            await Assert.That(error).Contains("No running session proxy to stop.", StringComparison.Ordinal);
         }
         finally
         {

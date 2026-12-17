@@ -59,6 +59,30 @@ public class SessionProxyStartCommandTests
     }
 
     [Test]
+    public async Task Start_accepts_an_endpoint_with_a_query_verbatim()
+    {
+        const string endpoint = "https://api.example.com/v1?api-version=2024-01-01";
+        ProcessConfiguration? started = null;
+        SessionProxyStartCommand command = new(
+            processStarter: configuration =>
+            {
+                started = configuration;
+                return 4242;
+            },
+            portAllocator: () => 43210,
+            waitForExit: (_, _) => Task.CompletedTask);
+
+        (int exitCode, string error) = await InvokeAsync(
+            command, "--endpoint", endpoint, "--protocol", "openai-chat", "--header", "X-Session-Id")
+            .ConfigureAwait(true);
+
+        await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.Ok);
+        await Assert.That(error).DoesNotContain("Invalid endpoint", StringComparison.Ordinal);
+        string commandLine = started!.Arguments + " " + string.Join(' ', started.ArgumentList);
+        await Assert.That(commandLine).Contains(endpoint, StringComparison.Ordinal);
+    }
+
+    [Test]
     public async Task Start_rejects_a_header_that_is_not_a_token()
     {
         SessionProxyStartCommand command = new(

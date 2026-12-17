@@ -71,8 +71,7 @@ public sealed class SessionProxyStopCommand : Command
         try
         {
             removed = await _registry.RemoveAsync(
-                entry => target is null
-                    || string.Equals(entry.TargetEndpoint, target, StringComparison.Ordinal),
+                entry => target is null || ProxyTargetIdentity.Matches(entry.TargetEndpoint, target),
                 cancellationToken).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

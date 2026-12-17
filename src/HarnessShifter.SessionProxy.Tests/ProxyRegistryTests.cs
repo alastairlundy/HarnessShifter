@@ -35,16 +35,33 @@ public class ProxyRegistryTests
         await Assert.That(live.Count).IsEqualTo(1);
         IReadOnlyList<ProxyRegistryEntry> read = await registry.ReadLiveAsync().ConfigureAwait(false);
         await Assert.That(read.Count).IsEqualTo(2);
-        await Assert.That(read[0]).IsEqualTo(First);
-        await Assert.That(read[1]).IsEqualTo(Second);
+        await Assert.That(read[0]).IsEqualTo(First with { TargetEndpoint = ProxyTargetIdentity.Normalize(First.TargetEndpoint) });
+        await Assert.That(read[1]).IsEqualTo(Second with { TargetEndpoint = ProxyTargetIdentity.Normalize(Second.TargetEndpoint) });
 
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(registry.RegistryPath));
         await Assert.That(document.RootElement.ValueKind).IsEqualTo(JsonValueKind.Array);
         await Assert.That(document.RootElement[0].GetProperty("pid").GetInt32()).IsEqualTo(101);
         await Assert.That(document.RootElement[0].GetProperty("targetEndpoint").GetString())
-            .IsEqualTo("https://api.example.com/v1");
+            .IsEqualTo(ProxyTargetIdentity.Fingerprint("https://api.example.com/v1"));
         await Assert.That(document.RootElement[0].GetProperty("headerName").GetString())
             .IsEqualTo("X-Session-Id");
+    }
+
+    [Test]
+    public async Task Registry_persists_only_a_fingerprint_of_a_query_bearing_endpoint()
+    {
+        const string endpoint = "https://api.example.com/v1?key=SECRET_QUERY_VALUE";
+        using TempDirectory directory = new();
+        ProxyRegistry registry = new(directory.Path, new StubProbe(_ => true));
+        await registry.AddAsync(First with { TargetEndpoint = endpoint }).ConfigureAwait(false);
+
+        string json = await File.ReadAllTextAsync(registry.RegistryPath).ConfigureAwait(false);
+        await Assert.That(json).DoesNotContain("SECRET_QUERY_VALUE", StringComparison.Ordinal);
+        await Assert.That(json).DoesNotContain("key=", StringComparison.Ordinal);
+        await Assert.That(json).Contains(ProxyTargetIdentity.Fingerprint(endpoint), StringComparison.Ordinal);
+
+        IReadOnlyList<ProxyRegistryEntry> read = await registry.ReadLiveAsync().ConfigureAwait(false);
+        await Assert.That(ProxyTargetIdentity.Matches(read[0].TargetEndpoint, endpoint)).IsTrue();
     }
 
     [Test]

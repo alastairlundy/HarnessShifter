@@ -118,7 +118,13 @@ public sealed class ProxyRegistry
 
     private async Task WriteAsync(List<ProxyRegistryEntry> entries, CancellationToken cancellationToken)
     {
-        string json = JsonSerializer.Serialize(entries, ProxyJsonContext.Default.ListProxyRegistryEntry);
+        // The endpoint can carry a credential in its query. Persist only its
+        // one-way identity; normalization is idempotent for entries read back
+        // from an existing registry file.
+        List<ProxyRegistryEntry> persisted = entries
+            .Select(entry => entry with { TargetEndpoint = ProxyTargetIdentity.Normalize(entry.TargetEndpoint) })
+            .ToList();
+        string json = JsonSerializer.Serialize(persisted, ProxyJsonContext.Default.ListProxyRegistryEntry);
         string tempPath = _registryPath + ".tmp";
         await File.WriteAllTextAsync(tempPath, json, cancellationToken).ConfigureAwait(false);
         File.Move(tempPath, _registryPath, overwrite: true);
