@@ -90,7 +90,8 @@ public sealed class SessionProxyLauncher
         }
 
         int port = _portAllocator();
-        ProcessConfiguration configuration = BuildProxyConfiguration(port, targetEndpoint, protocol, headerName);
+        ProcessConfiguration configuration = BuildProxyConfiguration(
+            port, targetEndpoint, protocol, headerName, ProxyOrigin.Launcher);
         try
         {
             _processStarter(configuration);
@@ -139,7 +140,7 @@ public sealed class SessionProxyLauncher
         && string.Equals(payload.Protocol, protocol, StringComparison.Ordinal)
         && string.Equals(payload.HeaderName, headerName, StringComparison.Ordinal);
 
-    private static Uri BaseUri(int port) =>
+    internal static Uri BaseUri(int port) =>
         new($"http://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}/");
 
     private async Task<ProxyHealthPayload?> ProbeOnceAsync(
@@ -159,7 +160,7 @@ public sealed class SessionProxyLauncher
         }
     }
 
-    private static int AllocateFreePort()
+    internal static int AllocateFreePort()
     {
         TcpListener listener = new(IPAddress.Loopback, 0);
         listener.Start();
@@ -173,16 +174,25 @@ public sealed class SessionProxyLauncher
         }
     }
 
-    // The proxy outlives this launcher, so it must not inherit the launcher's
-    // standard handles. Nobody stays behind to drain redirected pipes, so the
-    // shell connects all three to the null device. On Unix, exec replaces the
-    // shell with the proxy, and setsid where present also puts it in a new
-    // session. The explicit --urls pin makes the child bind the chosen port
-    // even when an inherited ASPNETCORE_URLS or a stray appsettings.json says
-    // otherwise: command-line configuration outranks both.
-    private static ProcessConfiguration BuildProxyConfiguration(
-        int port, string targetEndpoint, string protocol, string headerName)
+    // The proxy outlives the process that starts it and must not inherit
+    // standard handles. Nobody stays behind to drain redirected pipes. The
+    // shell connects all three handles to the null device. On Unix, exec
+    // replaces the shell with the proxy, and setsid where present also puts it
+    // in a new session. The explicit --urls pin makes the child bind the
+    // chosen port even when an inherited ASPNETCORE_URLS or a stray
+    // appsettings.json says otherwise. Command-line configuration outranks
+    // both.
+    // A manually started proxy gets no --origin. The binary defaults to Manual,
+    // which leaves the proxy running until someone stops it. The launch path
+    // passes Launcher so the binary applies its idle window.
+    internal static ProcessConfiguration BuildProxyConfiguration(
+        int port,
+        string targetEndpoint,
+        string protocol,
+        string headerName,
+        ProxyOrigin origin = ProxyOrigin.Launcher)
     {
+        string originArgument = origin == ProxyOrigin.Manual ? string.Empty : " --origin launcher";
         string executable = ResolveProxyExecutable();
         string url = $"http://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}";
         if (OperatingSystem.IsWindows())
@@ -192,24 +202,29 @@ public sealed class SessionProxyLauncher
             // even when its path contains parentheses. The endpoint is quoted
             // because a URL can carry a shell metacharacter such as '&'.
             string arguments = $"--endpoint \"{targetEndpoint}\" --protocol {protocol} "
-                + $"--header {headerName} --origin launcher --urls {url}";
+                + $"--header {headerName}{originArgument} --urls {url}";
             return new ProcessConfiguration(
                 "cmd.exe",
                 $"/c \"\"{executable}\" {arguments} >NUL 2>&1 <NUL\"",
                 outputRedirection: false);
         }
 
-        string setsid = OperatingSystem.IsLinux() && File.Exists("/usr/bin/setsid")
-            ? "/usr/bin/setsid "
-            : string.Empty;
+        // setsid can fork, which would replace the waited-for pid with one
+        // that exits while the proxy keeps running. Only launcher spawns need
+        // a new session, so manual spawns exec the proxy directly.
+        string setsid = origin == ProxyOrigin.Launcher
+            && OperatingSystem.IsLinux()
+            && File.Exists("/usr/bin/setsid")
+                ? "/usr/bin/setsid "
+                : string.Empty;
         return new ProcessConfiguration("/bin/sh")
         {
             ArgumentList =
             [
                 "-c",
                 $"exec {setsid}{QuoteForShell(executable)} --endpoint {QuoteForShell(targetEndpoint)} "
-                    + $"--protocol {QuoteForShell(protocol)} --header {QuoteForShell(headerName)} "
-                    + $"--origin launcher --urls {QuoteForShell(url)} </dev/null >/dev/null 2>&1",
+                    + $"--protocol {QuoteForShell(protocol)} --header {QuoteForShell(headerName)}"
+                    + $"{originArgument} --urls {QuoteForShell(url)} </dev/null >/dev/null 2>&1",
             ],
             OutputRedirection = false,
         };

@@ -53,6 +53,7 @@ public static class RootCommandFactory
             new ProviderCommands(settingsStore, keyStore, new TerminalKeyPrompt()),
             // `update` is check-only and refuses when invoked bare; the production instance is built here so the tests drive the same registration path the entry point uses.
             new UpdateCommand(),
+            CreateSessionProxyCommand(),
         };
 
         // RootCommand ships a standard --version option: its help entry, its "cannot be combined with other arguments" validator, and a default
@@ -69,6 +70,22 @@ public static class RootCommandFactory
             await wizardAction(cancellationToken).ConfigureAwait(true));
 
         return rootCommand;
+    }
+
+    private static Command CreateSessionProxyCommand()
+    {
+        Command command = new("session-proxy", "Start and stop a Session Proxy")
+        {
+            new SessionProxyStartCommand(),
+            new SessionProxyStopCommand(),
+        };
+
+        command.SetAction(_ =>
+        {
+            Console.Error.WriteLine("Specify 'session-proxy start' or 'session-proxy stop'.");
+            return (int)LaunchExitCode.UsageError;
+        });
+        return command;
     }
 
     /// <summary>
