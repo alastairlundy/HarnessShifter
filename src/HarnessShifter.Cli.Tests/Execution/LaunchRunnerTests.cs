@@ -172,6 +172,13 @@ public class LaunchRunnerTests
     }
 
     [Test]
+    // The assertion counts every line in a process-global stderr
+    // redirect. A parallel test can add a line to that redirect. A child
+    // process can inherit stderr, and a test can write to Console.Error
+    // directly. ConsoleOutputCapture documents this hazard for exact
+    // assertions. [NotInParallel] keeps other tests out of the capture
+    // window.
+    [NotInParallel]
     public async Task RunWithoutTimeoutAsync_truncates_a_real_child_and_notices_once()
     {
         // A real child that writes well past a tiny per-stream cap. The
