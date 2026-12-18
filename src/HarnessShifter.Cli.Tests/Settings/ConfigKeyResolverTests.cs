@@ -474,4 +474,96 @@ public class ConfigKeyResolverTests
         await Assert.That(result.Failure).IsEqualTo(ConfigKeyFailure.UnknownKey);
         await Assert.That(settings.DefaultProvider).IsEqualTo("default");
     }
+
+    [Test]
+    public async Task Get_maxCapturedOutputBytes_reads_the_stored_value()
+    {
+        LauncherSettings settings = SettingsWith() with { MaxCapturedOutputBytes = 8_388_608 };
+
+        ConfigKeyResult result = ConfigKeyResolver.Get(settings, "maxCapturedOutputBytes");
+
+        await Assert.That(result.IsSuccess).IsTrue();
+        await Assert.That(result.Value).IsEqualTo("8388608");
+    }
+
+    [Test]
+    public async Task Get_unset_maxCapturedOutputBytes_reads_empty_not_the_default()
+    {
+        ConfigKeyResult result = ConfigKeyResolver.Get(SettingsWith(), "maxCapturedOutputBytes");
+
+        await Assert.That(result.IsSuccess).IsTrue();
+        await Assert.That(result.Value).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task Set_maxCapturedOutputBytes_stores_zero_and_a_positive_integer_verbatim()
+    {
+        LauncherSettings settings = SettingsWith();
+
+        ConfigKeyResult zero = ConfigKeyResolver.Set(settings, "maxCapturedOutputBytes", "0");
+        await Assert.That(zero.IsSuccess).IsTrue();
+        await Assert.That(zero.Settings).IsNotNull();
+        await Assert.That(zero.Settings.MaxCapturedOutputBytes).IsEqualTo(0L);
+        await Assert.That(zero.Message).Contains("maxCapturedOutputBytes set to 0");
+
+        ConfigKeyResult positive = ConfigKeyResolver.Set(settings, "maxCapturedOutputBytes", "8388608");
+        await Assert.That(positive.IsSuccess).IsTrue();
+        await Assert.That(positive.Settings).IsNotNull();
+        await Assert.That(positive.Settings.MaxCapturedOutputBytes).IsEqualTo(8_388_608L);
+        // The write returns a snapshot; the caller's settings stay untouched.
+        await Assert.That(settings.MaxCapturedOutputBytes).IsNull();
+    }
+
+    [Test]
+    public async Task Set_maxCapturedOutputBytes_accepts_the_ceiling()
+    {
+        ConfigKeyResult result = ConfigKeyResolver.Set(SettingsWith(), "maxCapturedOutputBytes", "1073741824");
+
+        await Assert.That(result.IsSuccess).IsTrue();
+        await Assert.That(result.Settings).IsNotNull();
+        await Assert.That(result.Settings.MaxCapturedOutputBytes).IsEqualTo(1_073_741_824L);
+    }
+
+    [Test]
+    public async Task Set_maxCapturedOutputBytes_refuses_values_outside_the_accept_table()
+    {
+        string[] refused = ["-1", "1M", "1KB", "1073741825", "1.5", " 10", "+10", "", "abc"];
+        LauncherSettings settings = SettingsWith();
+
+        foreach (string value in refused)
+        {
+            ConfigKeyResult result = ConfigKeyResolver.Set(settings, "maxCapturedOutputBytes", value);
+
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.Failure).IsEqualTo(ConfigKeyFailure.InvalidValue);
+            await Assert.That(result.Settings).IsNull();
+            await Assert.That(settings.MaxCapturedOutputBytes).IsNull();
+        }
+    }
+
+    [Test]
+    public async Task Clear_maxCapturedOutputBytes_removes_the_stored_value()
+    {
+        LauncherSettings settings = SettingsWith() with { MaxCapturedOutputBytes = 8_388_608 };
+
+        ConfigKeyResult result = ConfigKeyResolver.Clear(settings, "maxCapturedOutputBytes");
+
+        await Assert.That(result.IsSuccess).IsTrue();
+        await Assert.That(result.AlreadySatisfied).IsFalse();
+        await Assert.That(result.Settings).IsNotNull();
+        await Assert.That(result.Settings.MaxCapturedOutputBytes).IsNull();
+        await Assert.That(result.Settings.DefaultProvider).IsEqualTo("default");
+    }
+
+    [Test]
+    public async Task Clear_maxCapturedOutputBytes_is_idempotent_and_rejects_a_provider()
+    {
+        ConfigKeyResult alreadyUnset = ConfigKeyResolver.Clear(SettingsWith(), "maxCapturedOutputBytes");
+        ConfigKeyResult scoped = ConfigKeyResolver.Clear(SettingsWith(), "maxCapturedOutputBytes", "default");
+
+        await Assert.That(alreadyUnset.IsSuccess).IsTrue();
+        await Assert.That(alreadyUnset.AlreadySatisfied).IsTrue();
+        await Assert.That(scoped.IsSuccess).IsFalse();
+        await Assert.That(scoped.Failure).IsEqualTo(ConfigKeyFailure.InvalidValue);
+    }
 }

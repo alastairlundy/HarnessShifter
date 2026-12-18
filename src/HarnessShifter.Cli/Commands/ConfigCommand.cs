@@ -5,6 +5,7 @@
     file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+using System.Globalization;
 using HarnessShifter.Cli.Wizard;
 using HarnessShifter.Core.Execution.Abstractions;
 using HarnessShifter.Core.Launch.Abstractions;
@@ -49,7 +50,7 @@ public sealed class ConfigCommand : Command
 
     private Command CreateShowCommand()
     {
-        Command command = new("show", "Display the current default provider configuration");
+        Command command = new("show", "Display the current defaults and the output capture cap");
 
         command.SetAction(async (result, cancellationToken) =>
         {
@@ -76,14 +77,18 @@ public sealed class ConfigCommand : Command
                         $"Run '{ExecutableName.Value} provider add <name> --endpoint <url> --protocol <protocol>' " +
                         "to create one.");
                 }
-
-                return 0;
+            }
+            else
+            {
+                Console.WriteLine($"Endpoint: {backend.BaseUri}");
+                Console.WriteLine($"Protocol: {FormatProtocol(backend.DefaultProtocol)}");
+                Console.WriteLine($"Saved key: {(string.IsNullOrEmpty(backend.ApiKey) ? "(not set)" : "(set)")}");
+                Console.WriteLine($"Default model: {backend.DefaultModel ?? "(not set)"}");
             }
 
-            Console.WriteLine($"Endpoint: {backend.BaseUri}");
-            Console.WriteLine($"Protocol: {FormatProtocol(backend.DefaultProtocol)}");
-            Console.WriteLine($"Saved key: {(string.IsNullOrEmpty(backend.ApiKey) ? "(not set)" : "(set)")}");
-            Console.WriteLine($"Default model: {backend.DefaultModel ?? "(not set)"}");
+            string effectiveCap = (settings.MaxCapturedOutputBytes ?? ConfigKeyResolver.DefaultMaxCapturedOutputBytes)
+                .ToString(CultureInfo.InvariantCulture);
+            Console.WriteLine($"maxCapturedOutputBytes: {effectiveCap}");
             return 0;
         });
 
@@ -110,9 +115,10 @@ public sealed class ConfigCommand : Command
         Argument<string> keyArg = new("key")
         {
             Description =
-                "The typed settings key: defaultProvider, defaultReasoningLevel, schemaVersion, " +
-                "providers, providers.<name>.endpoint, providers.<name>.protocol, " +
-                "providers.<name>.defaultModel, or providers.<name>.sessionHeader",
+                "The typed settings key: defaultProvider, defaultReasoningLevel, " +
+                "maxCapturedOutputBytes, schemaVersion, providers, providers.<name>.endpoint, " +
+                "providers.<name>.protocol, providers.<name>.defaultModel, or " +
+                "providers.<name>.sessionHeader",
         };
 
         Command cmd = new("get", "Read a non-secret setting by its typed key") { keyArg };
@@ -148,7 +154,7 @@ public sealed class ConfigCommand : Command
         {
             Description =
                 "The typed settings key: defaultProvider, defaultReasoningLevel, " +
-                "providers.<name>.endpoint, providers.<name>.protocol, " +
+                "maxCapturedOutputBytes, providers.<name>.endpoint, providers.<name>.protocol, " +
                 "providers.<name>.defaultModel, or providers.<name>.sessionHeader",
         };
         Argument<string> valueArg = new("value")
@@ -200,7 +206,7 @@ public sealed class ConfigCommand : Command
     {
         Argument<string> keyArg = new("key")
         {
-            Description = "The default to clear: defaultReasoningLevel, or defaultModel",
+            Description = "The default to clear: defaultReasoningLevel, defaultModel, or maxCapturedOutputBytes",
         };
         Argument<string?> providerArg = new("provider")
         {
