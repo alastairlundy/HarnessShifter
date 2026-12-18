@@ -1793,9 +1793,6 @@ new FakeTerminalProbe(),
 
     private sealed class NoopLaunchRunner : ILaunchRunner
     {
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default) =>
-            Task.FromResult(0);
-
         public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default) =>
             Task.FromResult(0);
 

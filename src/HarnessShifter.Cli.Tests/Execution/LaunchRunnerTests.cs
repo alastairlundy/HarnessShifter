@@ -7,53 +7,54 @@ namespace HarnessShifter.Cli.Tests.Execution;
 public class LaunchRunnerTests
 {
     [Test]
-    public async Task RunAsync_propagates_exit_code()
+    public async Task RunWithoutTimeoutAsync_propagates_exit_code()
     {
         LaunchRunner runner = new LaunchRunner();
         ProcessConfiguration config = ShellCommand("exit 42", outputRedirection: false);
         LaunchPlan plan = new LaunchPlan(config, []);
 
-        int exitCode = await runner.RunAsync(plan).ConfigureAwait(true);
+        int exitCode = await runner.RunWithoutTimeoutAsync(plan).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo(42);
     }
 
     [Test]
-    public async Task RunAsync_propagates_zero_exit_code()
+    public async Task RunWithoutTimeoutAsync_propagates_zero_exit_code()
     {
         LaunchRunner runner = new LaunchRunner();
         ProcessConfiguration config = ShellCommand("exit 0", outputRedirection: false);
         LaunchPlan plan = new LaunchPlan(config, []);
 
-        int exitCode = await runner.RunAsync(plan).ConfigureAwait(true);
+        int exitCode = await runner.RunWithoutTimeoutAsync(plan).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo(0);
     }
 
     [Test]
-    public async Task RunAsync_sets_output_redirection_to_false()
+    public async Task RunWithoutTimeoutAsync_sets_output_redirection_to_false()
     {
         LaunchRunner runner = new LaunchRunner();
         ProcessConfiguration config = ShellCommand("exit 0", outputRedirection: true);
         LaunchPlan plan = new LaunchPlan(config, []);
 
-        int exitCode = await runner.RunAsync(plan).ConfigureAwait(true);
+        int exitCode = await runner.RunWithoutTimeoutAsync(plan).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo(0);
     }
 
     [Test]
-    public async Task RunAsync_executes_in_foreground_and_blocks()
+    public async Task RunWithoutTimeoutAsync_executes_in_foreground_and_blocks()
     {
         LaunchRunner runner = new LaunchRunner();
         ProcessConfiguration config = ShellCommand("echo hello", outputRedirection: false);
         LaunchPlan plan = new LaunchPlan(config, []);
 
-        // RunAsync always buffers and echoes the child's stdout through this
+        // The buffered member always echoes the child's stdout through this
         // process's Console.Out - "hello\n" here. Capture and discard it so
         // the echo cannot land inside a parallel capturing test's window
         // (see ConsoleOutputCapture on foreign output).
-        (int exitCode, string _) = await ConsoleOutputCapture.RunAsync(() => runner.RunAsync(plan)).ConfigureAwait(true);
+        (int exitCode, string _) = await ConsoleOutputCapture.RunAsync(
+            () => runner.RunWithoutTimeoutAsync(plan)).ConfigureAwait(true);
 
         await Assert.That(exitCode).IsEqualTo(0);
     }
@@ -171,6 +172,60 @@ public class LaunchRunnerTests
     }
 
     [Test]
+    public async Task RunWithoutTimeoutAsync_truncates_a_real_child_and_notices_once()
+    {
+        // A real child that writes well past a tiny per-stream cap. The
+        // library drains and discards the excess, so the child keeps running
+        // to its own end: the marker and the exit code both prove that.
+        LaunchRunner runner = new LaunchRunner();
+        string marker = Path.Combine(
+            Path.GetTempPath(), $"hgw-truncated-{Guid.NewGuid():N}.txt");
+        const int cap = 64;
+        const string prefix = "KEPT-PREFIX";
+        const string tail = "SHOULD-NOT-APPEAR";
+        const string errorEcho = "STDERR-ECHO";
+        const int childExitCode = 37;
+        string childOutput = prefix + new string('x', 512) + tail;
+        try
+        {
+            LaunchPlan plan = new LaunchPlan(
+                ShellCommand(
+                    TruncatingChildCommand(childOutput, errorEcho, marker, childExitCode),
+                    outputRedirection: true),
+                [],
+                BufferedOutputCap: cap);
+
+            string? capturedError = null;
+            (int exitCode, string capturedOutput) = await ConsoleOutputCapture.RunAsync(async () =>
+            {
+                (int code, string error) = await ConsoleErrorCapture.RunAsync(
+                    () => runner.RunWithoutTimeoutAsync(plan)).ConfigureAwait(true);
+                capturedError = error;
+                return code;
+            }).ConfigureAwait(true);
+
+            await Assert.That(capturedOutput).Contains(prefix);
+            await Assert.That(capturedOutput).DoesNotContain(tail);
+            await Assert.That(File.Exists(marker)).IsTrue();
+            await Assert.That(exitCode).IsEqualTo(childExitCode);
+
+            // One notice line, after the child's stderr echo. Wording is not
+            // a contract; only its count and position are.
+            string error = capturedError!;
+            await Assert.That(error).Contains(errorEcho);
+            string notice = error.Replace(errorEcho, string.Empty, StringComparison.Ordinal).Trim();
+            await Assert.That(notice.Length).IsGreaterThan(0);
+            await Assert.That(error.IndexOf(notice, StringComparison.Ordinal))
+                .IsGreaterThan(error.IndexOf(errorEcho, StringComparison.Ordinal));
+            await Assert.That(error.Split(notice, StringSplitOptions.None).Length).IsEqualTo(2);
+        }
+        finally
+        {
+            File.Delete(marker);
+        }
+    }
+
+    [Test]
     public async Task RunInteractiveAsync_treats_a_failing_prerun_as_nothing()
     {
         // Best effort by contract: the pre-launch step clears the way for
@@ -195,6 +250,17 @@ public class LaunchRunnerTests
         return OperatingSystem.IsWindows()
             ? new ProcessConfiguration("cmd", $"/c {command}", outputRedirection)
             : new ProcessConfiguration("/bin/sh", ["-c", command], outputRedirection);
+    }
+
+    // A child that overflows the cap on stdout, writes one stderr line, then
+    // leaves a marker and exits with a distinctive code. Everything after the
+    // overflow proves the child was drained rather than killed.
+    private static string TruncatingChildCommand(
+        string output, string errorEcho, string marker, int exitCode)
+    {
+        return OperatingSystem.IsWindows()
+            ? $"echo {output} && echo {errorEcho} 1>&2 && echo done> \"{marker}\" && exit /b {exitCode}"
+            : $"printf '%s\\n' '{output}'; printf '%s\\n' '{errorEcho}' >&2; echo done > \"{marker}\"; exit {exitCode}";
     }
 
     // The pre-launch step of the ordering test: creates the marker file.

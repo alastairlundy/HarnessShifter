@@ -2870,7 +2870,6 @@ new FakeTerminalProbe(),
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
             await Assert.That(runner.InteractiveRunCallCount).IsEqualTo(1);
             await Assert.That(runner.NoTimeoutRunCallCount).IsEqualTo(0);
-            await Assert.That(runner.RunCallCount).IsEqualTo(0);
         }
         finally
         {
@@ -2908,19 +2907,14 @@ new FakeTerminalProbe(),
 
     private sealed class TestLaunchRunner : ILaunchRunner
     {
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
+        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(0);
         }
 
-        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            return RunAsync(plan, cancellationToken);
-        }
-
         public Task<int> RunInteractiveAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
-            return RunAsync(plan, cancellationToken);
+            return Task.FromResult(0);
         }
 
         public int Handoff(LaunchPlan plan)
@@ -2931,19 +2925,14 @@ new FakeTerminalProbe(),
 
     private sealed class FaultingLaunchRunner(Exception exception) : ILaunchRunner
     {
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
+        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
             throw exception;
         }
 
-        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            return RunAsync(plan, cancellationToken);
-        }
-
         public Task<int> RunInteractiveAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
-            return RunAsync(plan, cancellationToken);
+            throw exception;
         }
 
         public int Handoff(LaunchPlan plan)
@@ -2954,19 +2943,14 @@ new FakeTerminalProbe(),
 
     private sealed class CallbackLaunchRunner(Func<LaunchPlan, Task<int>> onRun) : ILaunchRunner
     {
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
+        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
             return onRun(plan);
         }
 
-        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            return RunAsync(plan, cancellationToken);
-        }
-
         public Task<int> RunInteractiveAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
-            return RunAsync(plan, cancellationToken);
+            return onRun(plan);
         }
 
         public int Handoff(LaunchPlan plan)
@@ -2981,20 +2965,16 @@ new FakeTerminalProbe(),
 
         private int HandoffCallCount { get; set; }
 
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
+        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
             RunCallCount++;
             return Task.FromResult(0);
         }
 
-        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            return RunAsync(plan, cancellationToken);
-        }
-
         public Task<int> RunInteractiveAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
-            return RunAsync(plan, cancellationToken);
+            RunCallCount++;
+            return Task.FromResult(0);
         }
 
         public int Handoff(LaunchPlan plan)
@@ -3011,20 +2991,11 @@ new FakeTerminalProbe(),
     /// </summary>
     private sealed class ModeRecordingLaunchRunner : ILaunchRunner
     {
-        public int RunCallCount { get; private set; }
-
         public int NoTimeoutRunCallCount { get; private set; }
 
         public int InteractiveRunCallCount { get; private set; }
 
         public LaunchPlan? LastPlan { get; private set; }
-
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            RunCallCount++;
-            LastPlan = plan;
-            return Task.FromResult(0);
-        }
 
         public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {

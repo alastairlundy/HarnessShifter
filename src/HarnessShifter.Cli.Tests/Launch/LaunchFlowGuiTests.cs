@@ -723,11 +723,6 @@ new FakeTerminalProbe(),
 
         public Exception? HandoffFault { get; set; }
 
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            return BlockingRunCoreAsync(plan, noTimeoutMember: false);
-        }
-
         public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
             return BlockingRunCoreAsync(plan, noTimeoutMember: true);

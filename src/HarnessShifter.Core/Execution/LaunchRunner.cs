@@ -12,18 +12,10 @@ public sealed class LaunchRunner : ILaunchRunner
     // `app-server daemon stop` takes, including the not-running case.
     private const int PreLaunchTimeoutSeconds = 10;
 
-    public async Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-    {
-        await RunPreLaunchProcessAsync(plan, cancellationToken).ConfigureAwait(false);
-
-        // No exit configuration of our own: the process library's default
-        // applies - a graceful cancellation exit under its standard timeout
-        // policy, with unexpected-exit exceptions left to propagate.
-        return await RunBufferedAndEchoAsync(
-            BuildProcessConfiguration(plan, outputRedirection: true),
-            exitConfiguration: null,
-            cancellationToken).ConfigureAwait(false);
-    }
+    // Written once, after the echoed output, when the library reports that a
+    // stream exceeded the plan's cap. It names no stream because the library
+    // exposes a single flag for both.
+    private const string TruncationNotice = "harness-shifter: harness output was truncated at the configured limit";
 
     public async Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
     {
@@ -32,10 +24,13 @@ public sealed class LaunchRunner : ILaunchRunner
         // The graceful default in every respect but the timeout: its policy is
         // replaced with ProcessTimeoutPolicy.None, so the child is never
         // interrupted or killed on a clock. Cancellation and every other exit
-        // behaviour stay exactly as the default carries them.
+        // behaviour stay exactly as the default carries them. The capture cap
+        // comes from the plan; null reaches the library as unbounded.
         return await RunBufferedAndEchoAsync(
             BuildProcessConfiguration(plan, outputRedirection: true),
-            ProcessExitConfiguration.CreateGraceful(ProcessTimeoutPolicy.None),
+            ProcessExitConfiguration.WithMaxBufferedOutputBytes(
+                ProcessExitConfiguration.CreateGraceful(ProcessTimeoutPolicy.None),
+                plan.BufferedOutputCap),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -84,12 +79,17 @@ public sealed class LaunchRunner : ILaunchRunner
             // diagnostics, not the harness session, and the interactive
             // path must not write into the terminal the TUI is about to
             // draw on.
+            // The same plan cap bounds this capture too. Its result stays
+            // discarded, so neither a notice nor the truncation flag surfaces
+            // here; only the harness's own buffered run reports truncation.
             await CliRun.RunBufferedAsync(
                 preLaunch,
-                ProcessExitConfiguration.CreateGraceful(
-                    ProcessTimeoutPolicy.FromTimeSpan(
-                        TimeSpan.FromSeconds(PreLaunchTimeoutSeconds),
-                        ProcessExitBehaviour.GracefulExit)),
+                ProcessExitConfiguration.WithMaxBufferedOutputBytes(
+                    ProcessExitConfiguration.CreateGraceful(
+                        ProcessTimeoutPolicy.FromTimeSpan(
+                            TimeSpan.FromSeconds(PreLaunchTimeoutSeconds),
+                            ProcessExitBehaviour.GracefulExit)),
+                    plan.BufferedOutputCap),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -173,6 +173,11 @@ public sealed class LaunchRunner : ILaunchRunner
         if (!string.IsNullOrEmpty(result.StandardError))
         {
             await Console.Error.WriteAsync(result.StandardError).ConfigureAwait(false);
+        }
+
+        if (result.WasTruncated)
+        {
+            await Console.Error.WriteLineAsync(TruncationNotice).ConfigureAwait(false);
         }
 
         return result.ExitCode;
