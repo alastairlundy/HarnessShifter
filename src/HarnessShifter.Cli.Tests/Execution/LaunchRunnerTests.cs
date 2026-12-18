@@ -213,11 +213,12 @@ public class LaunchRunnerTests
             // a contract; only its count and position are.
             string error = capturedError!;
             await Assert.That(error).Contains(errorEcho);
-            string notice = error.Replace(errorEcho, string.Empty, StringComparison.Ordinal).Trim();
-            await Assert.That(notice.Length).IsGreaterThan(0);
-            await Assert.That(error.IndexOf(notice, StringComparison.Ordinal))
+            string remainder = error.Replace(errorEcho, string.Empty, StringComparison.Ordinal);
+            string[] lines = remainder.Split(
+                '\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            await Assert.That(lines.Length).IsEqualTo(1);
+            await Assert.That(error.IndexOf(lines[0], StringComparison.Ordinal))
                 .IsGreaterThan(error.IndexOf(errorEcho, StringComparison.Ordinal));
-            await Assert.That(error.Split(notice, StringSplitOptions.None).Length).IsEqualTo(2);
         }
         finally
         {

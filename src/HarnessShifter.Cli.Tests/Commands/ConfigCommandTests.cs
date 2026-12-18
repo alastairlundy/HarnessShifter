@@ -1488,7 +1488,7 @@ public class ConfigCommandTests
             FakeSecureKeyStore keyStore = new();
             keyStore.Seed("harness-shifter-key:work", "secret-work");
             keyStore.Seed("harness-shifter-key:other", "secret-other");
-            store.Save(SettingsWithProviders("high"));
+            store.Save(SettingsWithProviders("high") with { MaxCapturedOutputBytes = 8_388_608 });
             TestConsole console = new();
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
@@ -1502,6 +1502,7 @@ public class ConfigCommandTests
             await Assert.That(saved.Providers).IsEmpty();
             await Assert.That(saved.DefaultProvider).IsEqualTo(string.Empty);
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo(string.Empty);
+            await Assert.That(saved.MaxCapturedOutputBytes).IsNull();
             await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsFalse();
             await Assert.That(keyStore.Contains("harness-shifter-key:other")).IsFalse();
             await Assert.That(keyStore.DeleteCallCount).IsEqualTo(2);
@@ -1522,7 +1523,7 @@ public class ConfigCommandTests
             FakeSecureKeyStore keyStore = new();
             keyStore.Seed("harness-shifter-key:work", "secret-work");
             keyStore.Seed("harness-shifter-key:other", "secret-other");
-            store.Save(SettingsWithProviders("high"));
+            store.Save(SettingsWithProviders("high") with { MaxCapturedOutputBytes = 8_388_608 });
             TestConsole console = new();
             console.EnqueueChoice("Yes");
 
@@ -1534,6 +1535,7 @@ public class ConfigCommandTests
             LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers).IsEmpty();
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo(string.Empty);
+            await Assert.That(saved.MaxCapturedOutputBytes).IsNull();
             await Assert.That(keyStore.DeleteCallCount).IsEqualTo(2);
         }
         finally

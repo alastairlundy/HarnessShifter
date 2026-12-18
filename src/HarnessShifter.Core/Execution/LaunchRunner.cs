@@ -177,6 +177,16 @@ public sealed class LaunchRunner : ILaunchRunner
 
         if (result.WasTruncated)
         {
+            // A child that leaves stderr without a trailing newline would
+            // otherwise weld the notice onto its last line. Stderr that is
+            // empty, or already ends its own line, gets no separator - the
+            // existing output.
+            if (!string.IsNullOrEmpty(result.StandardError)
+                && !result.StandardError.EndsWith('\n'))
+            {
+                await Console.Error.WriteLineAsync().ConfigureAwait(false);
+            }
+
             await Console.Error.WriteLineAsync(TruncationNotice).ConfigureAwait(false);
         }
 

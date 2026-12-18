@@ -380,6 +380,7 @@ public sealed class ConfigCommand : Command
             {
                 DefaultProvider = string.Empty,
                 DefaultReasoningLevel = string.Empty,
+                MaxCapturedOutputBytes = null,
             });
             return null;
         }
