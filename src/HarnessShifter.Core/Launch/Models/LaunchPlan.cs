@@ -1,5 +1,6 @@
 using HarnessShifter.Core.Configuration;
 using HarnessShifter.Core.Execution.Abstractions;
+using HarnessShifter.Core.Settings;
 
 namespace HarnessShifter.Core.Launch;
 
@@ -12,6 +13,12 @@ namespace HarnessShifter.Core.Launch;
 /// level is never a <see cref="ConfigurationAction"/> and never a
 /// launcher-process environment change.
 /// </summary>
+/// <param name="BufferedOutputCap">
+/// The per-stream capture limit in bytes, or <see langword="null"/> to disable
+/// the cap. LaunchFlow resolves it before dispatch and exempts GUI harnesses,
+/// so the runner never reads settings. A plan built outside that path starts
+/// with the default.
+/// </param>
 /// <remarks>
 /// The pre-launch process is deliberately not a <see cref="ConfigurationAction"/>:
 /// configuration actions are writes with a restore - the backup service takes a
@@ -23,4 +30,5 @@ namespace HarnessShifter.Core.Launch;
 /// </remarks>
 public sealed record LaunchPlan(ProcessConfiguration Process,
     IReadOnlyList<ConfigurationAction> ConfigurationActions,
-    ProcessConfiguration? PreLaunchProcess = null);
+    ProcessConfiguration? PreLaunchProcess = null,
+    long? BufferedOutputCap = ConfigKeyResolver.DefaultMaxCapturedOutputBytes);

@@ -217,6 +217,7 @@ public sealed class LaunchFlow
         public string? ValidatedLevel { get; set; }
         public string? ApiKey { get; set; }
         public Provider? SessionProvider { get; set; }
+        public long? BufferedOutputCap { get; set; }
         public LaunchPlan Plan { get; set; } = null!;
     }
 
@@ -228,6 +229,7 @@ public sealed class LaunchFlow
     private async Task<LaunchOutcome?> ResolveSettingsAsync(LaunchSession session, CancellationToken ct)
     {
         LauncherSettings settings = await _settingsStore.LoadAsync(ct).ConfigureAwait(false);
+        session.BufferedOutputCap = ResolveBufferedOutputCap(settings.MaxCapturedOutputBytes);
 
         // An explicit per-run value wins even when empty (the validator, not
         // this precedence rule, refuses that), then the saved default, then
@@ -275,6 +277,39 @@ public sealed class LaunchFlow
                 $"unexpected resolution variant '{resolution.GetType().Name}'"),
         };
         return null;
+    }
+
+    /// <summary>
+    /// Resolves the per-stream capture limit from the stored setting. A value
+    /// outside the supported range warns on stderr and uses the default;
+    /// neither case refuses the launch. Wrong-typed stored values never arrive
+    /// here, since the settings load rejects them first. The flow applies the
+    /// resolved value only to non-GUI plans; a GUI launch is unbounded.
+    /// </summary>
+    private static long? ResolveBufferedOutputCap(long? storedCap)
+    {
+        if (storedCap is null)
+        {
+            return ConfigKeyResolver.DefaultMaxCapturedOutputBytes;
+        }
+
+        if (storedCap.Value == 0)
+        {
+            return null;
+        }
+
+        const long ceiling = ConfigKeyResolver.MaxCapturedOutputBytesCeiling;
+        if (storedCap.Value < 0 || storedCap.Value > ceiling)
+        {
+            // Hand-edited settings can carry values set-time validation never
+            // accepted. The value is not echoed; the launch still runs with a
+            // bounded default.
+            Console.Error.WriteLine(
+                "Warning: Ignoring an invalid configured output cap; using the default.");
+            return ConfigKeyResolver.DefaultMaxCapturedOutputBytes;
+        }
+
+        return storedCap.Value;
     }
 
     /// <summary>
@@ -685,7 +720,14 @@ public sealed class LaunchFlow
             plan = ScrubEnvironment(plan, _apiKeyScrubList);
         }
 
-        session.Plan = plan;
+        session.Plan = plan with
+        {
+            // The cap governs CLI harness capture only; a GUI launch is
+            // exempt and unbounded.
+            BufferedOutputCap = session.Adapter.Metadata.Kind == HarnessKind.Gui
+                ? null
+                : session.BufferedOutputCap,
+        };
         await StartSessionServiceIfRequestedAsync(session, ct).ConfigureAwait(false);
         return null;
     }

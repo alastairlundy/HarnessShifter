@@ -278,6 +278,96 @@ terminalProbe ?? new FakeTerminalProbe(),
     private static int ExitStatusOf(LaunchCompleted completed) =>
         ((CompletedPayload.ExitStatus)completed.Payload).Value;
 
+    // --- Buffered output cap resolution ---
+
+    private static async Task<(LaunchOutcome Outcome, string Error, LaunchPlan? Plan)> RunBufferedWithStoredCapAsync(
+        long? storedCap)
+    {
+        LaunchPlan? planDuringLaunch = null;
+        CallbackLaunchRunner runner = new(plan =>
+        {
+            planDuringLaunch = plan;
+            return Task.FromResult(0);
+        });
+
+        LauncherSettings settings = DefaultSettings() with { MaxCapturedOutputBytes = storedCap };
+        (LaunchFlow flow, string tempDir, _, _) = CreateFlow(
+            adapter: new PrintHarnessAdapter(), settings: settings, runner: runner);
+        try
+        {
+            (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
+                flow.ExecuteAsync(new LaunchRequest(
+                    "PrintAgent", null, null, null, null, [], null,
+                    Print: true, PrintPrompt: "hello"))).ConfigureAwait(true);
+            return (outcome, error, planDuringLaunch);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_buffered_launch_without_a_stored_cap_uses_the_default()
+    {
+        (LaunchOutcome outcome, string error, LaunchPlan? plan) =
+            await RunBufferedWithStoredCapAsync(null).ConfigureAwait(true);
+
+        LaunchCompleted completed = (LaunchCompleted)outcome;
+        await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+        await Assert.That(plan).IsNotNull();
+        long? expectedCap = ConfigKeyResolver.DefaultMaxCapturedOutputBytes;
+        await Assert.That(plan!.BufferedOutputCap).IsEqualTo(expectedCap);
+        await Assert.That(error.Contains("cap")).IsFalse();
+    }
+
+    [Test]
+    public async Task ExecuteAsync_buffered_launch_with_zero_stored_cap_disables_the_cap()
+    {
+        (LaunchOutcome outcome, string error, LaunchPlan? plan) =
+            await RunBufferedWithStoredCapAsync(0).ConfigureAwait(true);
+
+        LaunchCompleted completed = (LaunchCompleted)outcome;
+        await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+        await Assert.That(plan).IsNotNull();
+        await Assert.That(plan!.BufferedOutputCap).IsNull();
+        await Assert.That(error.Contains("cap")).IsFalse();
+    }
+
+    [Test]
+    public async Task ExecuteAsync_buffered_launch_with_negative_stored_cap_warns_and_uses_the_default()
+    {
+        long storedCap = -1_234_567;
+        (LaunchOutcome outcome, string error, LaunchPlan? plan) =
+            await RunBufferedWithStoredCapAsync(storedCap).ConfigureAwait(true);
+
+        LaunchCompleted completed = (LaunchCompleted)outcome;
+        await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+        await Assert.That(plan).IsNotNull();
+        long? expectedCap = ConfigKeyResolver.DefaultMaxCapturedOutputBytes;
+        await Assert.That(plan!.BufferedOutputCap).IsEqualTo(expectedCap);
+        await Assert.That(error).Contains("Warning");
+        await Assert.That(error).Contains("cap");
+        await Assert.That(error).DoesNotContain("-1234567");
+    }
+
+    [Test]
+    public async Task ExecuteAsync_buffered_launch_with_over_ceiling_stored_cap_warns_and_uses_the_default()
+    {
+        long storedCap = 1_073_741_825;
+        (LaunchOutcome outcome, string error, LaunchPlan? plan) =
+            await RunBufferedWithStoredCapAsync(storedCap).ConfigureAwait(true);
+
+        LaunchCompleted completed = (LaunchCompleted)outcome;
+        await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+        await Assert.That(plan).IsNotNull();
+        long? expectedCap = ConfigKeyResolver.DefaultMaxCapturedOutputBytes;
+        await Assert.That(plan!.BufferedOutputCap).IsEqualTo(expectedCap);
+        await Assert.That(error).Contains("Warning");
+        await Assert.That(error).Contains("cap");
+        await Assert.That(error).DoesNotContain("1073741825");
+    }
+
     // --- Session service wiring ---
 
     [Test]
@@ -2780,7 +2870,6 @@ new FakeTerminalProbe(),
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
             await Assert.That(runner.InteractiveRunCallCount).IsEqualTo(1);
             await Assert.That(runner.NoTimeoutRunCallCount).IsEqualTo(0);
-            await Assert.That(runner.RunCallCount).IsEqualTo(0);
         }
         finally
         {
@@ -2818,19 +2907,14 @@ new FakeTerminalProbe(),
 
     private sealed class TestLaunchRunner : ILaunchRunner
     {
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
+        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(0);
         }
 
-        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            return RunAsync(plan, cancellationToken);
-        }
-
         public Task<int> RunInteractiveAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
-            return RunAsync(plan, cancellationToken);
+            return Task.FromResult(0);
         }
 
         public int Handoff(LaunchPlan plan)
@@ -2841,19 +2925,14 @@ new FakeTerminalProbe(),
 
     private sealed class FaultingLaunchRunner(Exception exception) : ILaunchRunner
     {
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
+        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
             throw exception;
         }
 
-        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            return RunAsync(plan, cancellationToken);
-        }
-
         public Task<int> RunInteractiveAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
-            return RunAsync(plan, cancellationToken);
+            throw exception;
         }
 
         public int Handoff(LaunchPlan plan)
@@ -2864,19 +2943,14 @@ new FakeTerminalProbe(),
 
     private sealed class CallbackLaunchRunner(Func<LaunchPlan, Task<int>> onRun) : ILaunchRunner
     {
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
+        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
             return onRun(plan);
         }
 
-        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            return RunAsync(plan, cancellationToken);
-        }
-
         public Task<int> RunInteractiveAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
-            return RunAsync(plan, cancellationToken);
+            return onRun(plan);
         }
 
         public int Handoff(LaunchPlan plan)
@@ -2891,20 +2965,16 @@ new FakeTerminalProbe(),
 
         private int HandoffCallCount { get; set; }
 
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
+        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
             RunCallCount++;
             return Task.FromResult(0);
         }
 
-        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            return RunAsync(plan, cancellationToken);
-        }
-
         public Task<int> RunInteractiveAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
-            return RunAsync(plan, cancellationToken);
+            RunCallCount++;
+            return Task.FromResult(0);
         }
 
         public int Handoff(LaunchPlan plan)
@@ -2921,20 +2991,11 @@ new FakeTerminalProbe(),
     /// </summary>
     private sealed class ModeRecordingLaunchRunner : ILaunchRunner
     {
-        public int RunCallCount { get; private set; }
-
         public int NoTimeoutRunCallCount { get; private set; }
 
         public int InteractiveRunCallCount { get; private set; }
 
         public LaunchPlan? LastPlan { get; private set; }
-
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            RunCallCount++;
-            LastPlan = plan;
-            return Task.FromResult(0);
-        }
 
         public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
@@ -2978,6 +3039,45 @@ new FakeTerminalProbe(),
         {
             return Task.CompletedTask;
         }
+    }
+
+    /// <summary>
+    /// A CLI harness that plans a one-shot run, so a print launch reaches the
+    /// runner with a plan whose cap the test can inspect.
+    /// </summary>
+    private sealed class PrintHarnessAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
+    {
+        public HarnessMetadata Metadata { get; } = new(
+            "PrintAgent",
+            "PrintAgent",
+            [],
+            HarnessKind.Cli,
+            RequiresModel: false,
+            InstallHint: "<install hint>",
+            DetectionCommand: "PrintAgent --version",
+            [],
+            AllProtocols,
+            new HashSet<ConfigurationSurface>(),
+            []);
+
+        public Task<AvailabilityResult> IsAvailableAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(AvailabilityResult.Found);
+
+        public Task<LaunchPlan> PlanLaunchAsync(ResolvedLaunch request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Plan(request));
+
+        public Task<LaunchPlan> PlanNonInteractiveAsync(
+            ResolvedLaunch request,
+            string prompt,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Plan(request));
+
+        private static LaunchPlan Plan(ResolvedLaunch request) =>
+            new(new ProcessConfiguration("test")
+            {
+                WorkingDirectoryPath = request.WorkingDirectory,
+                OutputRedirection = true,
+            }, []);
     }
 
     private sealed class TestHarnessAdapter : IHarnessAdapter

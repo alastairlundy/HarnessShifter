@@ -1488,7 +1488,7 @@ public class ConfigCommandTests
             FakeSecureKeyStore keyStore = new();
             keyStore.Seed("harness-shifter-key:work", "secret-work");
             keyStore.Seed("harness-shifter-key:other", "secret-other");
-            store.Save(SettingsWithProviders("high"));
+            store.Save(SettingsWithProviders("high") with { MaxCapturedOutputBytes = 8_388_608 });
             TestConsole console = new();
 
             (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
@@ -1502,6 +1502,7 @@ public class ConfigCommandTests
             await Assert.That(saved.Providers).IsEmpty();
             await Assert.That(saved.DefaultProvider).IsEqualTo(string.Empty);
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo(string.Empty);
+            await Assert.That(saved.MaxCapturedOutputBytes).IsNull();
             await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsFalse();
             await Assert.That(keyStore.Contains("harness-shifter-key:other")).IsFalse();
             await Assert.That(keyStore.DeleteCallCount).IsEqualTo(2);
@@ -1522,7 +1523,7 @@ public class ConfigCommandTests
             FakeSecureKeyStore keyStore = new();
             keyStore.Seed("harness-shifter-key:work", "secret-work");
             keyStore.Seed("harness-shifter-key:other", "secret-other");
-            store.Save(SettingsWithProviders("high"));
+            store.Save(SettingsWithProviders("high") with { MaxCapturedOutputBytes = 8_388_608 });
             TestConsole console = new();
             console.EnqueueChoice("Yes");
 
@@ -1534,6 +1535,7 @@ public class ConfigCommandTests
             LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers).IsEmpty();
             await Assert.That(saved.DefaultReasoningLevel).IsEqualTo(string.Empty);
+            await Assert.That(saved.MaxCapturedOutputBytes).IsNull();
             await Assert.That(keyStore.DeleteCallCount).IsEqualTo(2);
         }
         finally
@@ -1635,6 +1637,325 @@ public class ConfigCommandTests
             LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers).IsEmpty();
             await Assert.That(saved.DefaultProvider).IsEqualTo(string.Empty);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Config_key_help_text_names_maxCapturedOutputBytes_on_get_set_and_clear()
+    {
+        ConfigCommand cmd = new ConfigCommand(
+            CreateSettingsStore(CreateTempDir()),
+            new FakeSecureKeyStore(),
+            new ChoiceConfirmationPrompt(new TestConsole()),
+            new FakeTerminalProbe());
+
+        Dictionary<string, Command> verbs = cmd.Subcommands.ToDictionary(verb => verb.Name, StringComparer.Ordinal);
+        foreach (string verbName in new[] { "get", "set", "clear" })
+        {
+            string description = verbs[verbName].Arguments.First().Description ?? string.Empty;
+            await Assert.That(description.Contains("maxCapturedOutputBytes")).IsTrue();
+        }
+    }
+
+    [Test]
+    public async Task Unknown_key_messages_name_maxCapturedOutputBytes()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            SettingsStore store = CreateSettingsStore(tempDir);
+
+            (_, string getError) = await ConsoleErrorCapture.RunAsync(() =>
+                Task.FromResult(InvokeConfig(store, "config get notAKey"))).ConfigureAwait(true);
+            (_, string clearError) = await ConsoleErrorCapture.RunAsync(() =>
+                Task.FromResult(InvokeConfig(store, "config clear notAKey"))).ConfigureAwait(true);
+
+            await Assert.That(getError).Contains("maxCapturedOutputBytes");
+            await Assert.That(clearError).Contains("maxCapturedOutputBytes");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Set_maxCapturedOutputBytes_persists_a_positive_value()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            SettingsStore store = CreateSettingsStore(tempDir);
+            store.Save(new LauncherSettings());
+
+            (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
+                Task.FromResult(InvokeConfig(store, "config set maxCapturedOutputBytes 8388608"))).ConfigureAwait(true);
+
+            await Assert.That(exitCode).IsEqualTo(0);
+            await Assert.That(output).Contains("maxCapturedOutputBytes set to 8388608");
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
+            await Assert.That(saved.MaxCapturedOutputBytes).IsEqualTo(8_388_608L);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Set_maxCapturedOutputBytes_zero_is_stored_as_zero()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            SettingsStore store = CreateSettingsStore(tempDir);
+            store.Save(new LauncherSettings());
+
+            (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
+                Task.FromResult(InvokeConfig(store, "config set maxCapturedOutputBytes 0"))).ConfigureAwait(true);
+
+            await Assert.That(exitCode).IsEqualTo(0);
+            await Assert.That(output).Contains("maxCapturedOutputBytes set to 0");
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
+            await Assert.That(saved.MaxCapturedOutputBytes).IsEqualTo(0L);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Set_maxCapturedOutputBytes_refusals_are_usage_errors_and_leave_the_file_unchanged()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            SettingsStore store = CreateSettingsStore(tempDir);
+            store.Save(new LauncherSettings());
+            string before = Fingerprint(store);
+            string[] refused = ["1M", "1KB", "1073741825", "1.5", "-1"];
+
+            foreach (string value in refused)
+            {
+                (int exitCode, string errorOutput) = await ConsoleErrorCapture.RunAsync(() =>
+                    Task.FromResult(InvokeConfig(store, $"config set maxCapturedOutputBytes {value}"))).ConfigureAwait(true);
+
+                await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.UsageError);
+                await Assert.That(errorOutput).Contains("Invalid maxCapturedOutputBytes");
+                await Assert.That(Fingerprint(store)).IsEqualTo(before);
+            }
+
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
+            await Assert.That(saved.MaxCapturedOutputBytes).IsNull();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Get_maxCapturedOutputBytes_reads_the_stored_value()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            SettingsStore store = CreateSettingsStore(tempDir);
+            store.Save(new LauncherSettings { MaxCapturedOutputBytes = 8_388_608 });
+
+            (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
+                Task.FromResult(InvokeConfig(store, "config get maxCapturedOutputBytes"))).ConfigureAwait(true);
+
+            await Assert.That(exitCode).IsEqualTo(0);
+            await Assert.That(output).Contains("8388608");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Get_unset_maxCapturedOutputBytes_reads_empty_not_the_default()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            SettingsStore store = CreateSettingsStore(tempDir);
+            store.Save(new LauncherSettings());
+
+            (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
+                Task.FromResult(InvokeConfig(store, "config get maxCapturedOutputBytes"))).ConfigureAwait(true);
+
+            await Assert.That(exitCode).IsEqualTo(0);
+            string defaultCap = ConfigKeyResolver.DefaultMaxCapturedOutputBytes.ToString();
+            await Assert.That(output.Contains(defaultCap)).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Show_with_no_provider_displays_the_effective_default_cap()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            SettingsStore store = CreateSettingsStore(tempDir);
+            store.Save(new LauncherSettings());
+
+            (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
+                Task.FromResult(InvokeConfig(store, "config show"))).ConfigureAwait(true);
+
+            await Assert.That(exitCode).IsEqualTo(0);
+            await Assert.That(output).Contains("No default provider configured.");
+            string defaultCap = ConfigKeyResolver.DefaultMaxCapturedOutputBytes.ToString();
+            await Assert.That(output).Contains($"maxCapturedOutputBytes: {defaultCap}");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Show_with_no_provider_displays_the_stored_cap()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            SettingsStore store = CreateSettingsStore(tempDir);
+            store.Save(new LauncherSettings { MaxCapturedOutputBytes = 8_388_608 });
+
+            (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
+                Task.FromResult(InvokeConfig(store, "config show"))).ConfigureAwait(true);
+
+            await Assert.That(exitCode).IsEqualTo(0);
+            await Assert.That(output).Contains("No default provider configured.");
+            await Assert.That(output).Contains("maxCapturedOutputBytes: 8388608");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Show_with_a_provider_also_displays_the_cap()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            SettingsStore store = CreateSettingsStore(tempDir);
+            store.Save(SettingsWithProviders() with { MaxCapturedOutputBytes = 1_048_576 });
+
+            (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
+                Task.FromResult(InvokeConfig(store, "config show"))).ConfigureAwait(true);
+
+            await Assert.That(exitCode).IsEqualTo(0);
+            await Assert.That(output).Contains("Endpoint:");
+            await Assert.That(output).Contains("maxCapturedOutputBytes: 1048576");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Show_with_a_negative_stored_cap_displays_the_default_the_launch_would_use()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            SettingsStore store = CreateSettingsStore(tempDir);
+            store.Save(new LauncherSettings { MaxCapturedOutputBytes = -1 });
+
+            (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
+                Task.FromResult(InvokeConfig(store, "config show"))).ConfigureAwait(true);
+
+            await Assert.That(exitCode).IsEqualTo(0);
+            string defaultCap = ConfigKeyResolver.DefaultMaxCapturedOutputBytes.ToString();
+            await Assert.That(output).Contains($"maxCapturedOutputBytes: {defaultCap}");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Show_with_a_stored_zero_cap_displays_zero()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            SettingsStore store = CreateSettingsStore(tempDir);
+            store.Save(new LauncherSettings { MaxCapturedOutputBytes = 0 });
+
+            (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
+                Task.FromResult(InvokeConfig(store, "config show"))).ConfigureAwait(true);
+
+            await Assert.That(exitCode).IsEqualTo(0);
+            await Assert.That(output).Contains("maxCapturedOutputBytes: 0");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Clear_maxCapturedOutputBytes_removes_the_stored_value()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            SettingsStore store = CreateSettingsStore(tempDir);
+            store.Save(new LauncherSettings { MaxCapturedOutputBytes = 8_388_608 });
+
+            (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
+                Task.FromResult(InvokeConfig(store, "config clear maxCapturedOutputBytes"))).ConfigureAwait(true);
+
+            await Assert.That(exitCode).IsEqualTo(0);
+            await Assert.That(output).Contains("maxCapturedOutputBytes cleared");
+            LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
+            await Assert.That(saved.MaxCapturedOutputBytes).IsNull();
+
+            (_, string showOutput) = await ConsoleOutputCapture.RunAsync(() =>
+                Task.FromResult(InvokeConfig(store, "config show"))).ConfigureAwait(true);
+            string defaultCap = ConfigKeyResolver.DefaultMaxCapturedOutputBytes.ToString();
+            await Assert.That(showOutput).Contains($"maxCapturedOutputBytes: {defaultCap}");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task Clear_unset_maxCapturedOutputBytes_is_idempotent_and_leaves_the_file_unchanged()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            SettingsStore store = CreateSettingsStore(tempDir);
+            store.Save(new LauncherSettings());
+            string before = Fingerprint(store);
+
+            (int exitCode, string output) = await ConsoleOutputCapture.RunAsync(() =>
+                Task.FromResult(InvokeConfig(store, "config clear maxCapturedOutputBytes"))).ConfigureAwait(true);
+
+            await Assert.That(exitCode).IsEqualTo(0);
+            await Assert.That(output).Contains("maxCapturedOutputBytes cleared");
+            await Assert.That(Fingerprint(store)).IsEqualTo(before);
         }
         finally
         {

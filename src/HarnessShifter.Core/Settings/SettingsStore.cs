@@ -16,6 +16,14 @@ public sealed class SettingsStore
     /// </summary>
     private const string MigrationTempSuffix = ".migrating";
 
+    // Version 3 predates maxCapturedOutputBytes. This build reads a version
+    // 3 file through the current shape and stamps version 4 on the next
+    // write. A version 3 build cannot do the reverse. It ignores the cap
+    // field when it reads and omits the field when it writes the full
+    // record, so the newer stamp is what stops an older build from erasing
+    // a saved cap.
+    private const int SchemaVersionBeforeCaptureCap = 3;
+
     private readonly string _settingsDirectory;
     private readonly string _settingsFilePath;
     private readonly string _lockFilePath;
@@ -97,7 +105,8 @@ public sealed class SettingsStore
 
         int declaredVersion = ReadDeclaredVersion(root);
 
-        if (declaredVersion == LauncherSettings.CurrentSchemaVersion)
+        if (declaredVersion == LauncherSettings.CurrentSchemaVersion
+            || declaredVersion == SchemaVersionBeforeCaptureCap)
         {
             return await LoadCurrentSchemaAsync(root, declaredVersion, cancellationToken).ConfigureAwait(false);
         }
@@ -145,6 +154,13 @@ public sealed class SettingsStore
         LauncherSettings settings = ReadCurrentShape(root, declaredVersion);
         (LauncherSettings swept, bool plaintextSwept) =
             await SweepPlaintextProviderKeys(settings, cancellationToken).ConfigureAwait(false);
+
+        // A version 3 file carries the current shape under the previous
+        // stamp. Normalize the stamp in memory before the migrated result
+        // or a backup marker serializes it. Load alone does not rewrite
+        // the file. The next Save writes the current version.
+        swept = swept with { SchemaVersion = LauncherSettings.CurrentSchemaVersion };
+
         (LauncherSettings migrated, bool referencesChanged) = MigrateKeyReferences(swept);
 
         if (plaintextSwept || referencesChanged)

@@ -10,7 +10,7 @@ namespace HarnessShifter.Cli.Tests.Execution;
 /// The suite's single real-process test, for the detached start only: a real
 /// child goes through <see cref="ILaunchRunner.Handoff"/>, and the contract
 /// under test is that the call returns immediately with that child's live
-/// process id instead of blocking on it the way <c>RunAsync</c> does. Every
+/// process id instead of blocking on it the way <see cref="ILaunchRunner.RunWithoutTimeoutAsync"/> does. Every
 /// other handoff behavior stays pinned by the flow-level fakes; nothing here
 /// starts a real harness, and the child is always killed in cleanup.
 /// </summary>

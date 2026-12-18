@@ -281,19 +281,14 @@ new FakeTerminalProbe(),
 
     private sealed class RefuseToLaunchRunner : ILaunchRunner
     {
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
+        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
             throw new InvalidOperationException("The update surface must never reach the launch runner.");
         }
 
-        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            return RunAsync(plan, cancellationToken);
-        }
-
         public Task<int> RunInteractiveAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
-            return RunAsync(plan, cancellationToken);
+            throw new InvalidOperationException("The update surface must never reach the launch runner.");
         }
 
         public int Handoff(LaunchPlan plan)
