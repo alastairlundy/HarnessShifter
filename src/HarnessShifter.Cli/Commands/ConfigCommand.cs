@@ -86,9 +86,17 @@ public sealed class ConfigCommand : Command
                 Console.WriteLine($"Default model: {backend.DefaultModel ?? "(not set)"}");
             }
 
-            string effectiveCap = (settings.MaxCapturedOutputBytes ?? ConfigKeyResolver.DefaultMaxCapturedOutputBytes)
-                .ToString(CultureInfo.InvariantCulture);
-            Console.WriteLine($"maxCapturedOutputBytes: {effectiveCap}");
+            // Launch ignores a stored cap outside the supported range and
+            // uses the default. Show displays that default for a negative
+            // or over-ceiling value. A stored 0 is in range, so show
+            // displays 0.
+            long effectiveCap = settings.MaxCapturedOutputBytes is { } storedCap
+                && storedCap >= 0
+                && storedCap <= ConfigKeyResolver.MaxCapturedOutputBytesCeiling
+                    ? storedCap
+                    : ConfigKeyResolver.DefaultMaxCapturedOutputBytes;
+            string effectiveCapText = effectiveCap.ToString(CultureInfo.InvariantCulture);
+            Console.WriteLine($"maxCapturedOutputBytes: {effectiveCapText}");
             return 0;
         });
 

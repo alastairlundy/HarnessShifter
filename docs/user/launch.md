@@ -124,6 +124,6 @@ Bare `harness-shifter update` runs nothing: it exits 2 (usage error) with a sugg
 
 ## Migration note
 
-This release renames the configuration layer from "backend" to "provider" (`provider` verbs, `--provider`, `defaultProvider`, `providers.<name>.*`). The old `backend` spellings no longer parse and there are no deprecated aliases. Saved entries from a previous build are converted to the new `providers` shape automatically on first launch (schemaVersion 3); no action is required from you. The rename itself changes no exit codes.
+This release renames the configuration layer from "backend" to "provider" (`provider` verbs, `--provider`, `defaultProvider`, `providers.<name>.*`). The old `backend` spellings no longer parse and there are no deprecated aliases. Saved entries from a previous build are converted to the new `providers` shape automatically on first launch (schemaVersion 4); no action is required from you. The rename itself changes no exit codes.
 
 See [Troubleshooting](troubleshooting.md) when a launch refuses, and the [exit code table](../../README.md#exit-codes) for the full contract.

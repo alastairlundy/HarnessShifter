@@ -6,12 +6,13 @@ public sealed record LauncherSettings
 {
     /// <summary>
     /// The schema version this build reads and writes. Version 1 is the legacy
-    /// plaintext-key shape and version 2 the legacy <c>backends</c> shape;
-    /// <see cref="SettingsStore.LoadAsync"/> migrates both forward on read
-    /// through the legacy read model, so a fresh object and every file this
-    /// tool writes carry the current version.
+    /// plaintext-key shape and version 2 the legacy <c>backends</c> shape.
+    /// Version 3 is the current shape without <c>maxCapturedOutputBytes</c>,
+    /// and version 4 adds that field. <see cref="SettingsStore.LoadAsync"/>
+    /// migrates older versions forward on read, so a fresh object and every
+    /// file this tool writes carry the current version.
     /// </summary>
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 4;
 
     [JsonPropertyName("providers")]
     public IList<Provider> Providers { get; init; } = [];
