@@ -115,6 +115,109 @@ public class SettingsStoreTests
         """;
 
     [Test]
+    public async Task Load_without_output_cap_field_leaves_it_null()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            SettingsStore store = new SettingsStore(tempDir);
+            await WriteRawSettings(store, CurrentJson("plain")).ConfigureAwait(true);
+
+            LauncherSettings loaded = await store.LoadAsync().ConfigureAwait(true);
+
+            await Assert.That(loaded.MaxCapturedOutputBytes).IsNull();
+            await Assert.That(loaded.SchemaVersion).IsEqualTo(LauncherSettings.CurrentSchemaVersion);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task Round_trip_preserves_the_output_cap()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            SettingsStore store = new SettingsStore(tempDir);
+            LauncherSettings settings = new()
+            {
+                Providers =
+                [
+                    new Provider
+                    {
+                        Name = "work",
+                        BaseUri = new Uri("https://api.example.com/v1"),
+                        DefaultProtocol = ProtocolKind.OpenAiChat,
+                    }
+                ],
+                DefaultProvider = "work",
+                MaxCapturedOutputBytes = 0,
+            };
+
+            store.Save(settings);
+            LauncherSettings disabled = await store.LoadAsync().ConfigureAwait(true);
+            await Assert.That(disabled.MaxCapturedOutputBytes).IsEqualTo(0L);
+
+            settings = settings with { MaxCapturedOutputBytes = 4_194_304 };
+            store.Save(settings);
+            LauncherSettings capped = await store.LoadAsync().ConfigureAwait(true);
+            await Assert.That(capped.MaxCapturedOutputBytes).IsEqualTo(4_194_304L);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task Load_current_schema_tolerates_the_output_cap_and_an_unknown_field()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            SettingsStore store = new SettingsStore(tempDir);
+            await WriteRawSettings(store, """
+                {
+                  "providers": [
+                    {
+                      "name": "capped",
+                      "baseUri": "https://api.capped.example/v1",
+                      "protocol": 0
+                    }
+                  ],
+                  "defaultProvider": "capped",
+                  "maxCapturedOutputBytes": 8388608,
+                  "someFutureSetting": { "enabled": true },
+                  "schemaVersion": 3
+                }
+                """).ConfigureAwait(true);
+
+            LauncherSettings loaded = await store.LoadAsync().ConfigureAwait(true);
+
+            await Assert.That(loaded.Providers).Count().IsEqualTo(1);
+            await Assert.That(loaded.Providers[0].Name).IsEqualTo("capped");
+            await Assert.That(loaded.DefaultProvider).IsEqualTo("capped");
+            await Assert.That(loaded.MaxCapturedOutputBytes).IsEqualTo(8_388_608L);
+            await Assert.That(loaded.SchemaVersion).IsEqualTo(LauncherSettings.CurrentSchemaVersion);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
     public async Task Round_trip_persists_and_loads_settings()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
