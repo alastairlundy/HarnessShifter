@@ -21,6 +21,7 @@ harness-shifter config path
 |-----|--------|-------|
 | `defaultProvider` | read/write | Name of the default provider entry. This is what `launch` resolves when no `--provider` is given |
 | `defaultReasoningLevel` | read/write | Global reasoning level used when a launch gives no `--reasoning`; empty when unset |
+| `maxCapturedOutputBytes` | read/write | Per-stream cap on captured print-mode output, in raw bytes; see [maxCapturedOutputBytes](#maxcapturedoutputbytes) |
 | `schemaVersion` | read-only | Version of the settings-file schema, stamped by the loader |
 | `providers` | read-only | Saved provider names, one per line. Never endpoints, protocols, or keys |
 | `providers.<name>.endpoint` | read/write | Endpoint URL of a saved entry, within the [accepted set](#endpoint-conventions) |
@@ -37,6 +38,14 @@ Using any other key exits with code 2. That includes an unknown key, a key that 
 `config set defaultReasoningLevel <level>` stores the level verbatim: it is global, takes no provider name, and is not checked against the catalog. The same default is written by `launch --reasoning <level> --persist reasoning`, which saves the level that launch used. A per-run `--reasoning` always wins over the saved default; see [Reasoning levels](launch.md#reasoning-levels).
 
 When a resolved provider has `sessionHeader`, a launch starts the loopback session service if it is not already running and prints the service base URL and the header name on stderr. The service listens on the port in its own config file (`hshifter-sessionid-manager.json` in the HarnessShifter config directory). It starts detached, is reused while healthy, and is never stopped by the launcher; stop it yourself when you no longer need it. An empty header value unsets the setting and skips the service. No harness sends requests to the service in this pre-release. Per-request consultation is future work, and the launch does not send the header.
+
+## maxCapturedOutputBytes
+
+`config get maxCapturedOutputBytes` and `config set maxCapturedOutputBytes <bytes>` read and write the per-stream cap on harness output captured during a print-mode launch. The value is a plain non-negative integer in raw bytes, no larger than 1,073,741,824. Write it without a suffix, sign, separator, or whitespace. `4194304` is valid; `4 MiB`, `+4194304`, `1,048,576`, and `4194304 ` are not. A `config set` value outside that range exits with code 2 and changes nothing.
+
+A value of `0` disables the cap, and capture is unbounded. When the key is unset or cleared, the launcher applies the default of 4 MiB (4,194,304 bytes) per stream. The cap applies to stdout and stderr independently, so each stream is limited to that many bytes.
+
+At launch, the launcher reads the stored value before starting the harness. A hand-edited settings file can hold a number that deserializes yet falls outside the supported range, either negative or above the ceiling. The launcher ignores that value, prints a warning to stderr, applies the default, and continues the launch. A value of the wrong JSON type, such as a float, a quoted number, or one too large for a 64-bit integer, fails while the settings file loads. The launcher refuses the whole load with exit code 7, leaves the file untouched, and prints the parse failure on stderr.
 
 ## Clearing and resetting
 
