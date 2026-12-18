@@ -20,6 +20,9 @@ public static class ConfigKeyResolver
     /// <summary>The per-stream cap used when no value is stored.</summary>
     internal const long DefaultMaxCapturedOutputBytes = 4_194_304;
 
+    /// <summary>The largest cap value accepted at set time and at launch time.</summary>
+    internal const long MaxCapturedOutputBytesCeiling = 1_073_741_824;
+
     private static readonly string[] WritableProviderFields =
         ["endpoint", "protocol", "defaultModel", "sessionHeader"];
 
@@ -330,14 +333,12 @@ public static class ConfigKeyResolver
     /// </summary>
     private static ConfigKeyResult SetMaxCapturedOutputBytes(LauncherSettings settings, string value)
     {
-        const long ceiling = 1_073_741_824;
-
         if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long bytes)
-            || bytes > ceiling)
+            || bytes > MaxCapturedOutputBytesCeiling)
         {
             return Fail(
                 ConfigKeyFailure.InvalidValue,
-                $"Invalid maxCapturedOutputBytes '{value}': use a whole number of bytes from 0 to {ceiling}.");
+                $"Invalid maxCapturedOutputBytes '{value}': use a whole number of bytes from 0 to {MaxCapturedOutputBytesCeiling}.");
         }
 
         return new ConfigKeyResult

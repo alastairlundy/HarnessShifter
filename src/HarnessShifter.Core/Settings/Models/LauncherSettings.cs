@@ -33,7 +33,8 @@ public sealed record LauncherSettings
     /// Per-stream cap, in bytes, on harness output captured during a print-mode
     /// launch. Absent or null selects the 4 MiB default; zero disables the cap;
     /// a positive value is the cap in bytes. The launch flow applies the
-    /// default and validates the value. This model stores the JSON value as-is.
+    /// default and validates the value; GUI launches are exempt. This model
+    /// stores the JSON value as-is.
     /// </summary>
     [JsonPropertyName("maxCapturedOutputBytes")]
     public long? MaxCapturedOutputBytes { get; set; }

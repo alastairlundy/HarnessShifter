@@ -15,8 +15,9 @@ namespace HarnessShifter.Core.Launch;
 /// </summary>
 /// <param name="BufferedOutputCap">
 /// The per-stream capture limit in bytes, or <see langword="null"/> to disable
-/// the cap. LaunchFlow resolves it before dispatch, so the runner never reads
-/// settings. A plan built outside that path starts with the default.
+/// the cap. LaunchFlow resolves it before dispatch and exempts GUI harnesses,
+/// so the runner never reads settings. A plan built outside that path starts
+/// with the default.
 /// </param>
 /// <remarks>
 /// The pre-launch process is deliberately not a <see cref="ConfigurationAction"/>:

@@ -519,6 +519,30 @@ new FakeTerminalProbe(),
     }
 
     [Test]
+    public async Task ExecuteAsync_blocking_gui_launch_is_exempt_from_the_stored_capture_cap()
+    {
+        LauncherSettings settings = DefaultSettings() with { MaxCapturedOutputBytes = 1_048_576 };
+        RecordingLaunchRunner runner = new();
+        (LaunchFlow flow, string tempDir, _) = CreateGuiFlow(settings: settings, runner: runner);
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("gui-agent", null, null, null, null, [], null)).ConfigureAwait(true);
+
+            LaunchCompleted completed = (LaunchCompleted)outcome;
+            await Assert.That(completed.Payload).IsEqualTo(new CompletedPayload.ExitStatus(7));
+            await Assert.That(runner.NoTimeoutRunCallCount).IsEqualTo(1);
+            // A stored cap governs CLI capture only; the GUI plan is unbounded.
+            await Assert.That(runner.LastPlan).IsNotNull();
+            await Assert.That(runner.LastPlan!.BufferedOutputCap).IsNull();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
     public async Task ExecuteAsync_runner_fault_on_the_blocking_gui_path_still_restores()
     {
         string tempDir = CreateTempDir();

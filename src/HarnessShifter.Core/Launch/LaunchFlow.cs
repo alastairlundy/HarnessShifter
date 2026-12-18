@@ -283,7 +283,8 @@ public sealed class LaunchFlow
     /// Resolves the per-stream capture limit from the stored setting. A value
     /// outside the supported range warns on stderr and uses the default;
     /// neither case refuses the launch. Wrong-typed stored values never arrive
-    /// here, since the settings load rejects them first.
+    /// here, since the settings load rejects them first. The flow applies the
+    /// resolved value only to non-GUI plans; a GUI launch is unbounded.
     /// </summary>
     private static long? ResolveBufferedOutputCap(long? storedCap)
     {
@@ -297,7 +298,7 @@ public sealed class LaunchFlow
             return null;
         }
 
-        const long ceiling = 1_073_741_824;
+        const long ceiling = ConfigKeyResolver.MaxCapturedOutputBytesCeiling;
         if (storedCap.Value < 0 || storedCap.Value > ceiling)
         {
             // Hand-edited settings can carry values set-time validation never
@@ -719,7 +720,14 @@ public sealed class LaunchFlow
             plan = ScrubEnvironment(plan, _apiKeyScrubList);
         }
 
-        session.Plan = plan with { BufferedOutputCap = session.BufferedOutputCap };
+        session.Plan = plan with
+        {
+            // The cap governs CLI harness capture only; a GUI launch is
+            // exempt and unbounded.
+            BufferedOutputCap = session.Adapter.Metadata.Kind == HarnessKind.Gui
+                ? null
+                : session.BufferedOutputCap,
+        };
         await StartSessionServiceIfRequestedAsync(session, ct).ConfigureAwait(false);
         return null;
     }
