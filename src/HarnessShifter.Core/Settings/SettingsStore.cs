@@ -66,10 +66,41 @@ public sealed class SettingsStore
         using CrossProcessFileLock lockHandle =
             await CrossProcessFileLock.AcquireAsync(_lockFilePath, cancellationToken).ConfigureAwait(false);
 
+        return await LoadLockedAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Applies one read-modify-write update under a single lock acquisition.
+    /// The delegate receives the settings as loaded inside the lock. It
+    /// returns the record to save, or null to leave the file untouched. The
+    /// delegate runs inside the lock, so it must not call back into this
+    /// store. A separate load and save leave a window between them.
+    /// Another writer can commit in that window. Holding the lock from
+    /// load through save prevents this update from overwriting that commit.
+    /// </summary>
+    public async Task UpdateAsync(
+        Func<LauncherSettings, LauncherSettings?> update,
+        CancellationToken cancellationToken = default)
+    {
+        using CrossProcessFileLock lockHandle =
+            await CrossProcessFileLock.AcquireAsync(_lockFilePath, cancellationToken).ConfigureAwait(false);
+
+        LauncherSettings current = await LoadLockedAsync(cancellationToken).ConfigureAwait(false);
+        LauncherSettings? updated = update(current);
+        if (updated is not null)
+        {
+            SaveLocked(updated);
+        }
+    }
+
+    private async Task<LauncherSettings> LoadLockedAsync(CancellationToken cancellationToken)
+    {
         // Crash recovery runs before the file is read: replaying leftover
         // backup markers first means a legacy conversion below always
-        // converts the bytes the user actually has after the replay.
-        await _backupService.SelfHealAsync(cancellationToken).ConfigureAwait(false);
+        // converts the bytes the user actually has after the replay. The
+        // caller holds the settings lock, so the locked heal does not take
+        // it again.
+        await _backupService.SelfHealLockedAsync(cancellationToken).ConfigureAwait(false);
 
         if (!File.Exists(_settingsFilePath))
         {
@@ -155,19 +186,26 @@ public sealed class SettingsStore
         (LauncherSettings swept, bool plaintextSwept) =
             await SweepPlaintextProviderKeys(settings, cancellationToken).ConfigureAwait(false);
 
-        // A version 3 file carries the current shape under the previous
-        // stamp. Normalize the stamp in memory before the migrated result
-        // or a backup marker serializes it. Load alone does not rewrite
-        // the file. The next Save writes the current version.
-        swept = swept with { SchemaVersion = LauncherSettings.CurrentSchemaVersion };
-
         (LauncherSettings migrated, bool referencesChanged) = MigrateKeyReferences(swept);
+
+        // A version 3 file carries the current shape under the previous
+        // stamp. Normalize the stamp on the migrated result only. A plain
+        // load does not rewrite the file. The next Save writes the current
+        // version.
+        migrated = migrated with { SchemaVersion = LauncherSettings.CurrentSchemaVersion };
 
         if (plaintextSwept || referencesChanged)
         {
+            // The marker keeps the declared stamp. Replaying it restores
+            // the sanitized file. A build that reads the declared version
+            // can still load that file after an interruption. This build
+            // migrates it on the next load. The rewrite below writes the
+            // normalized migrated result.
             byte[]? markerBytes = plaintextSwept
                 ? Encoding.UTF8.GetBytes(
-                    JsonSerializer.Serialize(swept, SettingsJsonContext.Default.LauncherSettings))
+                    JsonSerializer.Serialize(
+                        swept with { SchemaVersion = declaredVersion },
+                        SettingsJsonContext.Default.LauncherSettings))
                 : null;
             await RewriteThroughBackupFlowAsync(migrated, markerBytes, cancellationToken).ConfigureAwait(false);
         }
@@ -237,6 +275,11 @@ public sealed class SettingsStore
         // migration's read and its commit and be silently overwritten.
         using CrossProcessFileLock lockHandle = CrossProcessFileLock.Acquire(_lockFilePath);
 
+        SaveLocked(settings);
+    }
+
+    private void SaveLocked(LauncherSettings settings)
+    {
         string? directory = Path.GetDirectoryName(_settingsFilePath);
         if (!string.IsNullOrEmpty(directory))
         {

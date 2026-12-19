@@ -1200,40 +1200,44 @@ public sealed class LaunchFlow
 
     private async Task PersistDefaultModel(string providerName, string model, CancellationToken ct)
     {
-        // Reload instead of saving the launch-time snapshot. A harness session
-        // can outlast concurrent config or provider commands, and a stale write
-        // would undo them. Persist onto the stored entry by name only, so
-        // per-launch field overrides (--endpoint/--protocol/--model layering)
-        // never go back into settings and a --provider launch never re-points
-        // DefaultProvider. Only the provider case calls this. An ad-hoc launch
-        // has no stored entry to persist onto and never reaches this method.
-        LauncherSettings current = await _settingsStore.LoadAsync(ct).ConfigureAwait(true);
-        int index = ConfigKeyResolver.IndexOfProvider(current.Providers, providerName);
-
-        if (index < 0)
+        // UpdateAsync reloads settings and saves under one lock. A harness
+        // session can outlast concurrent config or provider commands.
+        // Reloading after the run keeps changes made during it. The lock
+        // also prevents this write from overwriting a change made after
+        // the reload, such as a new capture cap. Persist
+        // onto the stored entry by name only, so per-launch field overrides
+        // (--endpoint/--protocol/--model layering) never go back into
+        // settings and a --provider launch never re-points DefaultProvider.
+        // Only the provider case calls this. An ad-hoc launch has no stored
+        // entry to persist onto and never reaches this method.
+        await _settingsStore.UpdateAsync(current =>
         {
-            return;
-        }
+            int index = ConfigKeyResolver.IndexOfProvider(current.Providers, providerName);
+            if (index < 0)
+            {
+                return null;
+            }
 
-        current.Providers[index] = current.Providers[index] with { DefaultModel = model };
-        _settingsStore.Save(current);
+            current.Providers[index] = current.Providers[index] with { DefaultModel = model };
+            return current;
+        }, ct).ConfigureAwait(true);
     }
 
     /// <summary>
     /// Writes the launcher-wide reasoning default through the same typed-key
     /// setter the config verb uses, so both write paths share one validation
-    /// and one on-disk shape. The method reloads settings before saving, which
-    /// keeps concurrent writes made during the harness run. Only this one field
+    /// and one on-disk shape. UpdateAsync reloads settings under the lock
+    /// before saving, which keeps concurrent writes made during the harness
+    /// run and writes committed after that reload. Only this one field
     /// changes. No backup marker is recorded, matching the other settings
     /// write paths rather than the harness config actions the restore covers.
     /// </summary>
     private async Task PersistDefaultReasoningLevel(string level, CancellationToken ct)
     {
-        LauncherSettings current = await _settingsStore.LoadAsync(ct).ConfigureAwait(true);
-        ConfigKeyResult written = ConfigKeyResolver.Set(current, "defaultReasoningLevel", level);
-        if (written.IsSuccess && written.Settings is not null)
+        await _settingsStore.UpdateAsync(current =>
         {
-            _settingsStore.Save(written.Settings);
-        }
+            ConfigKeyResult written = ConfigKeyResolver.Set(current, "defaultReasoningLevel", level);
+            return written.IsSuccess ? written.Settings : null;
+        }, ct).ConfigureAwait(true);
     }
 }

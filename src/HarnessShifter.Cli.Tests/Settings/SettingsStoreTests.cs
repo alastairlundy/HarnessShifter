@@ -178,6 +178,55 @@ public class SettingsStoreTests
     }
 
     [Test]
+    public async Task UpdateAsync_preserves_a_cap_committed_after_the_caller_loaded()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            SettingsStore store = new SettingsStore(tempDir);
+            store.Save(new LauncherSettings
+            {
+                Providers =
+                [
+                    new Provider
+                    {
+                        Name = "work",
+                        BaseUri = new Uri("https://api.example.com/v1"),
+                        DefaultProtocol = ProtocolKind.OpenAiChat,
+                    }
+                ],
+                DefaultProvider = "work",
+                MaxCapturedOutputBytes = 0,
+            });
+
+            // Another writer commits a finite cap after this caller loaded.
+            LauncherSettings stale = await store.LoadAsync().ConfigureAwait(true);
+            store.Save(stale with { MaxCapturedOutputBytes = 1_048_576 });
+
+            await store.UpdateAsync(current =>
+            {
+                current.Providers[0] = current.Providers[0] with { DefaultModel = "gpt-5" };
+                return current;
+            }).ConfigureAwait(true);
+
+            LauncherSettings loaded = await store.LoadAsync().ConfigureAwait(true);
+            await Assert.That(loaded.MaxCapturedOutputBytes).IsEqualTo(1_048_576L);
+            await Assert.That(loaded.Providers[0].DefaultModel).IsEqualTo("gpt-5");
+
+            string before = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
+            await store.UpdateAsync(_ => null).ConfigureAwait(true);
+            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true)).IsEqualTo(before);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
     public async Task Round_trip_preserves_the_output_cap()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
@@ -461,7 +510,10 @@ public class SettingsStoreTests
             await Assert.That(markerJson.Contains("sk-current-plaintext")).IsFalse();
             await Assert.That(markerJson.Contains("harness-shifter-key:plaintext")).IsTrue();
             await Assert.That(markerJson.Contains("hgkey:legacy")).IsTrue();
-            await Assert.That(markerJson.Contains($"\"schemaVersion\": {LauncherSettings.CurrentSchemaVersion}")).IsTrue();
+            // The marker keeps the declared stamp from the fixture (version
+            // 3). Replaying it restores the sanitized file. A build that
+            // reads version 3 can still load that file.
+            await Assert.That(markerJson.Contains("\"schemaVersion\": 3")).IsTrue();
         }
         finally
         {
