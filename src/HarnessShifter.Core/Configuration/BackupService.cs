@@ -163,42 +163,53 @@ public sealed class BackupService
                 continue;
             }
 
-            // Another process can still be committing a settings migration
-            // under the settings lock when this pass reads its marker.
-            // Reading the marker here and restoring it later, without
-            // that lock, can overwrite the committed file and any save
-            // that follows it.
-            // Take the lock for a settings target, then confirm the marker
-            // still holds the bytes this pass read. A committed migration
-            // deletes its marker, so a missing or changed marker means
-            // this pass must not restore anything.
-            IDisposable? settingsLock = null;
-            try
+            await RestoreMarkerAsync(record, backupFile, json, assumeSettingsLockHeld, cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    private async Task RestoreMarkerAsync(
+        BackupRecord record,
+        string backupFile,
+        string json,
+        bool assumeSettingsLockHeld,
+        CancellationToken cancellationToken)
+    {
+        // Another process can still be committing a settings migration
+        // under the settings lock when this pass reads its marker.
+        // Reading the marker here and restoring it later, without
+        // that lock, can overwrite the committed file and any save
+        // that follows it.
+        // Take the lock for a settings target, then confirm the marker
+        // still holds the bytes this pass read. A committed migration
+        // deletes its marker, so a missing or changed marker means
+        // this pass must not restore anything.
+        IDisposable? settingsLock = null;
+        try
+        {
+            if (!assumeSettingsLockHeld && IsSettingsTarget(record.TargetPath))
             {
-                if (!assumeSettingsLockHeld && IsSettingsTarget(record.TargetPath))
+                settingsLock = await CrossProcessFileLock.AcquireAsync(
+                    SettingsLockPath(), cancellationToken).ConfigureAwait(false);
+
+                if (!File.Exists(backupFile))
                 {
-                    settingsLock = await CrossProcessFileLock.AcquireAsync(
-                        SettingsLockPath(), cancellationToken).ConfigureAwait(false);
-
-                    if (!File.Exists(backupFile))
-                    {
-                        continue;
-                    }
-
-                    string currentJson = await File.ReadAllTextAsync(backupFile, cancellationToken).ConfigureAwait(false);
-                    if (!string.Equals(currentJson, json, StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
+                    return;
                 }
 
-                await RestoreRecordAsync(record, cancellationToken).ConfigureAwait(false);
-                File.Delete(backupFile);
+                string currentJson = await File.ReadAllTextAsync(backupFile, cancellationToken).ConfigureAwait(false);
+                if (!string.Equals(currentJson, json, StringComparison.Ordinal))
+                {
+                    return;
+                }
             }
-            finally
-            {
-                settingsLock?.Dispose();
-            }
+
+            await RestoreRecordAsync(record, cancellationToken).ConfigureAwait(false);
+            File.Delete(backupFile);
+        }
+        finally
+        {
+            settingsLock?.Dispose();
         }
     }
 
