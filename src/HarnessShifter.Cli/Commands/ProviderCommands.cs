@@ -180,8 +180,15 @@ internal sealed class ProviderCommands : Command
                 entry = entry with { ApiKey = reference };
             }
 
-            ConfigCommand.UpdateProvider(settings, entry);
-            _settingsStore.Save(settings);
+            // UpdateAsync applies the entry to the record it loads under
+            // the lock. The snapshot loaded above can be stale by now,
+            // after key sourcing and any prompt. Saving that snapshot
+            // could undo a concurrent write to an unrelated field.
+            await _settingsStore.UpdateAsync(current =>
+            {
+                ConfigCommand.UpdateProvider(current, entry);
+                return current;
+            }, cancellationToken).ConfigureAwait(true);
 
             Console.WriteLine($"Provider '{entry.Name}' {(isCreate ? "created" : "updated")}.");
             if (isCreate)
@@ -306,14 +313,18 @@ internal sealed class ProviderCommands : Command
                 }
             }
 
-            for (int i = settings.Providers.Count - 1; i >= 0; i--)
+            await _settingsStore.UpdateAsync(current =>
             {
-                if (string.Equals(settings.Providers[i].Name, entry.Name, StringComparison.OrdinalIgnoreCase))
+                for (int i = current.Providers.Count - 1; i >= 0; i--)
                 {
-                    settings.Providers.RemoveAt(i);
+                    if (string.Equals(current.Providers[i].Name, entry.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        current.Providers.RemoveAt(i);
+                    }
                 }
-            }
-            _settingsStore.Save(settings);
+
+                return current;
+            }, cancellationToken).ConfigureAwait(true);
 
             if (keyFailure is not null)
             {
@@ -404,9 +415,17 @@ internal sealed class ProviderCommands : Command
             }
 
             // Only the credential record changes here: endpoint, protocol, and default model are never touched by set-key.
-            Provider updated = entry with { ApiKey = reference };
-            ConfigCommand.UpdateProvider(settings, updated);
-            _settingsStore.Save(settings);
+            await _settingsStore.UpdateAsync(current =>
+            {
+                int index = ConfigKeyResolver.IndexOfProvider(current.Providers, entry.Name);
+                if (index < 0)
+                {
+                    return null;
+                }
+
+                current.Providers[index] = current.Providers[index] with { ApiKey = reference };
+                return current;
+            }, cancellationToken).ConfigureAwait(true);
 
             Console.WriteLine($"API key for provider '{entry.Name}' saved.");
             return 0;
@@ -466,9 +485,17 @@ internal sealed class ProviderCommands : Command
                 }
             }
 
-            Provider updated = entry with { ApiKey = null };
-            ConfigCommand.UpdateProvider(settings, updated);
-            _settingsStore.Save(settings);
+            await _settingsStore.UpdateAsync(current =>
+            {
+                int index = ConfigKeyResolver.IndexOfProvider(current.Providers, entry.Name);
+                if (index < 0)
+                {
+                    return null;
+                }
+
+                current.Providers[index] = current.Providers[index] with { ApiKey = null };
+                return current;
+            }, cancellationToken).ConfigureAwait(true);
 
             Console.WriteLine($"API key for provider '{entry.Name}' cleared.");
             return 0;
@@ -580,21 +607,30 @@ internal sealed class ProviderCommands : Command
                 return (int)LaunchExitCode.UsageError;
             }
 
-            Provider updated = entry with
+            await _settingsStore.UpdateAsync(current =>
             {
-                Models =
-                [
-                    .. entry.Models,
-                    new ModelEntry
-                    {
-                        Name = modelName,
-                        Protocol = protocolOverride,
-                        Endpoint = endpointOverride,
-                    },
-                ],
-            };
-            ConfigCommand.UpdateProvider(settings, updated);
-            _settingsStore.Save(settings);
+                int index = ConfigKeyResolver.IndexOfProvider(current.Providers, entry.Name);
+                if (index < 0)
+                {
+                    return null;
+                }
+
+                Provider currentEntry = current.Providers[index];
+                current.Providers[index] = currentEntry with
+                {
+                    Models =
+                    [
+                        .. currentEntry.Models,
+                        new ModelEntry
+                        {
+                            Name = modelName,
+                            Protocol = protocolOverride,
+                            Endpoint = endpointOverride,
+                        },
+                    ],
+                };
+                return current;
+            }, cancellationToken).ConfigureAwait(true);
 
             Console.WriteLine($"Model '{modelName}' added to provider '{entry.Name}'.");
             return 0;
@@ -649,14 +685,23 @@ internal sealed class ProviderCommands : Command
                 return (int)LaunchExitCode.UsageError;
             }
 
-            Provider updated = entry with
+            await _settingsStore.UpdateAsync(current =>
             {
-                Models = entry.Models
-                    .Where(m => !string.Equals(m.Name, modelName, StringComparison.OrdinalIgnoreCase))
-                    .ToList(),
-            };
-            ConfigCommand.UpdateProvider(settings, updated);
-            _settingsStore.Save(settings);
+                int index = ConfigKeyResolver.IndexOfProvider(current.Providers, entry.Name);
+                if (index < 0)
+                {
+                    return null;
+                }
+
+                Provider currentEntry = current.Providers[index];
+                current.Providers[index] = currentEntry with
+                {
+                    Models = currentEntry.Models
+                        .Where(m => !string.Equals(m.Name, modelName, StringComparison.OrdinalIgnoreCase))
+                        .ToList(),
+                };
+                return current;
+            }, cancellationToken).ConfigureAwait(true);
 
             Console.WriteLine($"Model '{modelName}' removed from provider '{entry.Name}'.");
             return 0;

@@ -43,10 +43,16 @@ internal sealed class CrossProcessFileLock : IDisposable
         }
     }
 
-    /// <summary>Asynchronous counterpart of <see cref="Acquire(string)"/>.</summary>
+    /// <summary>
+    /// Asynchronous counterpart of <see cref="Acquire(string)"/>. A caller
+    /// that prefers to skip the work passes a smaller
+    /// <paramref name="maxAttempts"/>. It handles the
+    /// <see cref="IOException"/> the method throws when attempts run out.
+    /// </summary>
     public static async Task<CrossProcessFileLock> AcquireAsync(
         string lockFilePath,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int maxAttempts = MaxAttempts)
     {
         PrepareDirectory(lockFilePath);
         for (int attempt = 0; ; attempt++)
@@ -57,7 +63,7 @@ internal sealed class CrossProcessFileLock : IDisposable
                 return new CrossProcessFileLock(
                     new FileStream(lockFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None));
             }
-            catch (IOException) when (attempt < MaxAttempts)
+            catch (IOException) when (attempt < maxAttempts)
             {
                 await Task.Delay(RetryDelayMilliseconds, cancellationToken).ConfigureAwait(false);
             }

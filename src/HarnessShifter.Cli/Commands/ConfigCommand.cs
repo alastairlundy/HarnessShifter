@@ -177,34 +177,10 @@ public sealed class ConfigCommand : Command
             string key = result.GetRequiredValue(keyArg);
             string value = result.GetRequiredValue(valueArg);
 
-            (LauncherSettings settings, int loadExitCode) =
-                await TryLoadSettingsAsync(_settingsStore, cancellationToken).ConfigureAwait(true);
-            if (loadExitCode != 0)
-            {
-                return loadExitCode;
-            }
-
-            ConfigKeyResult write = ConfigKeyResolver.Set(settings, key, value);
-            if (!write.IsSuccess)
-            {
-                await Console.Error.WriteLineAsync(write.Message).ConfigureAwait(true);
-                return ExitCodeFor(write.Failure);
-            }
-
-            // The default-pointer write is idempotent: when the pointer already
-            // names this entry the file is left untouched.
-            if (!write.AlreadySatisfied)
-            {
-                if (write.Settings is not { } toSave)
-                {
-                    throw new InvalidOperationException("A successful config set must carry the settings snapshot to persist.");
-                }
-
-                _settingsStore.Save(toSave);
-            }
-
-            Console.WriteLine(write.Message);
-            return 0;
+            return await RunConfigUpdateAsync(
+                current => ConfigKeyResolver.Set(current, key, value),
+                "config set",
+                cancellationToken).ConfigureAwait(true);
         });
 
         return command;
@@ -235,35 +211,58 @@ public sealed class ConfigCommand : Command
             string key = result.GetRequiredValue(keyArg);
             string? provider = result.GetValue(providerArg);
 
-            (LauncherSettings settings, int loadExitCode) =
-                await TryLoadSettingsAsync(_settingsStore, cancellationToken).ConfigureAwait(true);
-            if (loadExitCode != 0)
-            {
-                return loadExitCode;
-            }
-
-            ConfigKeyResult clear = ConfigKeyResolver.Clear(settings, key, provider);
-            if (!clear.IsSuccess)
-            {
-                await Console.Error.WriteLineAsync(clear.Message).ConfigureAwait(true);
-                return ExitCodeFor(clear.Failure);
-            }
-
-            if (!clear.AlreadySatisfied)
-            {
-                if (clear.Settings is not { } toSave)
-                {
-                    throw new InvalidOperationException("A successful config clear must carry the settings snapshot to persist.");
-                }
-
-                _settingsStore.Save(toSave);
-            }
-
-            Console.WriteLine(clear.Message);
-            return 0;
+            return await RunConfigUpdateAsync(
+                current => ConfigKeyResolver.Clear(current, key, provider),
+                "config clear",
+                cancellationToken).ConfigureAwait(true);
         });
 
         return command;
+    }
+
+    // Applies one typed-key update to the record as loaded inside the
+    // settings lock. A snapshot loaded earlier can be stale by the time
+    // this update runs. Saving that snapshot could overwrite a concurrent
+    // write, such as a new capture cap, with stale values. An
+    // already-satisfied update returns null from the delegate, and
+    // UpdateAsync writes nothing.
+    private async Task<int> RunConfigUpdateAsync(
+        Func<LauncherSettings, ConfigKeyResult> apply,
+        string actionName,
+        CancellationToken cancellationToken)
+    {
+        (_, int loadExitCode) =
+            await TryLoadSettingsAsync(_settingsStore, cancellationToken).ConfigureAwait(true);
+        if (loadExitCode != 0)
+        {
+            return loadExitCode;
+        }
+
+        ConfigKeyResult? result = null;
+        await _settingsStore.UpdateAsync(current =>
+        {
+            result = apply(current);
+            if (result.IsSuccess && !result.AlreadySatisfied && result.Settings is null)
+            {
+                throw new InvalidOperationException($"A successful {actionName} must carry the settings snapshot to persist.");
+            }
+
+            return result.IsSuccess && !result.AlreadySatisfied ? result.Settings : null;
+        }, cancellationToken).ConfigureAwait(true);
+
+        if (result is null)
+        {
+            throw new InvalidOperationException($"The {actionName} update did not run.");
+        }
+
+        if (!result.IsSuccess)
+        {
+            await Console.Error.WriteLineAsync(result.Message).ConfigureAwait(true);
+            return ExitCodeFor(result.Failure);
+        }
+
+        Console.WriteLine(result.Message);
+        return 0;
     }
 
     private Command CreateResetCommand()

@@ -183,14 +183,24 @@ public sealed class BackupService
         // Take the lock for a settings target, then confirm the marker
         // still holds the bytes this pass read. A committed migration
         // deletes its marker, so a missing or changed marker means
-        // this pass must not restore anything.
+        // this pass must not restore anything. If the lock stays busy
+        // for the full try (100 attempts), skip this marker and leave
+        // it for the next heal pass. Skipping the restore does not
+        // replay stale bytes.
         IDisposable? settingsLock = null;
         try
         {
             if (!assumeSettingsLockHeld && IsSettingsTarget(record.TargetPath))
             {
-                settingsLock = await CrossProcessFileLock.AcquireAsync(
-                    SettingsLockPath(), cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    settingsLock = await CrossProcessFileLock.AcquireAsync(
+                        SettingsLockPath(), cancellationToken, maxAttempts: 100).ConfigureAwait(false);
+                }
+                catch (IOException)
+                {
+                    return;
+                }
 
                 if (!File.Exists(backupFile))
                 {
