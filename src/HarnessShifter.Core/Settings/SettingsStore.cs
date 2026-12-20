@@ -93,6 +93,30 @@ public sealed class SettingsStore
         }
     }
 
+    /// <summary>
+    /// Asynchronous counterpart of <see cref="UpdateAsync(Func{LauncherSettings, LauncherSettings?}, CancellationToken)"/>
+    /// for updates that must perform external asynchronous work - such as a
+    /// credential-store write conditioned on the current record - without
+    /// releasing the settings lock between the validation and the commit.
+    /// The delegate runs inside the lock, so it must not call back into this
+    /// store; awaiting an independent store is fine.
+    /// </summary>
+    public async Task UpdateAsync(
+        Func<LauncherSettings, CancellationToken, Task<LauncherSettings?>> update,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        using CrossProcessFileLock lockHandle =
+            await CrossProcessFileLock.AcquireAsync(_lockFilePath, cancellationToken).ConfigureAwait(false);
+
+        LauncherSettings current = await LoadLockedAsync(cancellationToken).ConfigureAwait(false);
+        LauncherSettings? updated = await update(current, cancellationToken).ConfigureAwait(false);
+        if (updated is not null)
+        {
+            SaveLocked(updated);
+        }
+    }
+
     private async Task<LauncherSettings> LoadLockedAsync(CancellationToken cancellationToken)
     {
         // Crash recovery runs before the file is read: replaying leftover

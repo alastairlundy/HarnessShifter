@@ -239,7 +239,7 @@ public sealed class ConfigCommand : Command
         }
 
         ConfigKeyResult? result = null;
-        await _settingsStore.UpdateAsync(current =>
+        int updateExitCode = await TryUpdateSettingsAsync(_settingsStore, current =>
         {
             result = apply(current);
             if (result.IsSuccess && !result.AlreadySatisfied && result.Settings is null)
@@ -249,6 +249,10 @@ public sealed class ConfigCommand : Command
 
             return result.IsSuccess && !result.AlreadySatisfied ? result.Settings : null;
         }, cancellationToken).ConfigureAwait(true);
+        if (updateExitCode != 0)
+        {
+            return updateExitCode;
+        }
 
         if (result is null)
         {
@@ -442,6 +446,47 @@ public sealed class ConfigCommand : Command
             // exception with an exit code outside the contract.
             await Console.Error.WriteLineAsync($"Settings load failed: {ex.Message}").ConfigureAwait(true);
             return (new LauncherSettings(), (int)LaunchExitCode.ConfigRestoreFailure);
+        }
+    }
+
+    internal static Task<int> TryUpdateSettingsAsync(
+        SettingsStore settingsStore,
+        Func<LauncherSettings, LauncherSettings?> update,
+        CancellationToken cancellationToken) =>
+        TryUpdateSettingsAsync(
+            settingsStore,
+            (current, _) => Task.FromResult(update(current)),
+            cancellationToken);
+
+    internal static async Task<int> TryUpdateSettingsAsync(
+        SettingsStore settingsStore,
+        Func<LauncherSettings, CancellationToken, Task<LauncherSettings?>> update,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await settingsStore.UpdateAsync(update, cancellationToken).ConfigureAwait(false);
+            return 0;
+        }
+        catch (UnsupportedSettingsSchemaException ex)
+        {
+            await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(true);
+            return (int)LaunchExitCode.UnsupportedSettingsSchema;
+        }
+        catch (SettingsFileFormatException ex)
+        {
+            await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(true);
+            return (int)LaunchExitCode.ConfigRestoreFailure;
+        }
+        catch (SecureKeyStoreException ex)
+        {
+            await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(true);
+            return (int)LaunchExitCode.ConfigRestoreFailure;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await Console.Error.WriteLineAsync($"Settings load failed: {ex.Message}").ConfigureAwait(true);
+            return (int)LaunchExitCode.ConfigRestoreFailure;
         }
     }
 
