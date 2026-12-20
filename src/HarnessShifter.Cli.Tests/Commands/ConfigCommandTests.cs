@@ -1555,8 +1555,8 @@ public class ConfigCommandTests
             FakeSecureKeyStore keyStore = new();
             keyStore.Seed("harness-shifter-key:work", "secret-work");
             store.Save(SettingsWithProviders());
-            // A read-only file lets the load and key deletions through and
-            // makes the final write throw UnauthorizedAccessException.
+            // A read-only file lets the load through and makes the final
+            // write throw UnauthorizedAccessException.
             File.SetAttributes(settingsPath, FileAttributes.ReadOnly);
 
             ((int exitCode, string output), string errorOutput) =
@@ -1567,11 +1567,12 @@ public class ConfigCommandTests
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.ConfigRestoreFailure);
             await Assert.That(errorOutput).Contains("Settings save failed");
-            await Assert.That(errorOutput).Contains("may still reference credentials that were deleted");
+            await Assert.That(errorOutput).Contains("No stored keys were deleted");
             await Assert.That(output).DoesNotContain("Saved configuration reset.");
             LauncherSettings saved = await store.LoadAsync().ConfigureAwait(true);
             await Assert.That(saved.Providers).IsNotEmpty();
-            await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsFalse();
+            await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsTrue();
+            await Assert.That(keyStore.DeleteCallCount).IsEqualTo(0);
         }
         finally
         {
@@ -1584,7 +1585,7 @@ public class ConfigCommandTests
     }
 
     [Test]
-    public async Task Reset_prints_credential_failures_even_when_the_save_also_fails()
+    public async Task Reset_save_failure_preserves_credentials_without_attempting_deletion()
     {
         string tempDir = CreateTempDir();
         SettingsStore store = CreateSettingsStore(tempDir);
@@ -1593,6 +1594,7 @@ public class ConfigCommandTests
         {
             FakeSecureKeyStore keyStore = new() { FailDelete = true };
             keyStore.Seed("harness-shifter-key:work", "secret-work");
+            keyStore.Seed("harness-shifter-key:other", "secret-other");
             store.Save(SettingsWithProviders());
             File.SetAttributes(settingsPath, FileAttributes.ReadOnly);
 
@@ -1602,8 +1604,10 @@ public class ConfigCommandTests
 
             await Assert.That(exitCode).IsEqualTo((int)LaunchExitCode.ConfigRestoreFailure);
             await Assert.That(errorOutput).Contains("Settings save failed");
-            await Assert.That(errorOutput).Contains("reference 'harness-shifter-key:work'");
-            await Assert.That(errorOutput).Contains("reference 'harness-shifter-key:other'");
+            await Assert.That(errorOutput).DoesNotContain("Orphaned credential");
+            await Assert.That(keyStore.DeleteCallCount).IsEqualTo(0);
+            await Assert.That(keyStore.Contains("harness-shifter-key:work")).IsTrue();
+            await Assert.That(keyStore.Contains("harness-shifter-key:other")).IsTrue();
         }
         finally
         {

@@ -131,6 +131,7 @@ internal sealed class ProviderCommands : Command
             // so a complete override always resolves) creates a new entry.
             bool isCreate = resolution is not ProviderResolutionResult.Resolved;
             Provider entry;
+            Provider? originalEntry = null;
             if (resolution is ProviderResolutionResult.Resolved resolved)
             {
                 // Selection by name only ever yields the provider case here:
@@ -143,6 +144,11 @@ internal sealed class ProviderCommands : Command
                     _ => throw new InvalidOperationException(
                         "provider add resolved an ad-hoc launch for a named entry."),
                 };
+                int originalIndex = ConfigKeyResolver.IndexOfProvider(settings.Providers, entry.Name);
+                if (originalIndex >= 0)
+                {
+                    originalEntry = settings.Providers[originalIndex];
+                }
             }
             else if (overridePair is { } pair)
             {
@@ -164,13 +170,40 @@ internal sealed class ProviderCommands : Command
 
             string? secret = SecretOrPrompt(keySource, entry);
 
+            string? refusalMessage = null;
+            int refusalExitCode = 0;
+            bool committed = false;
+
             // Store the credential and apply the entry while holding the
             // settings lock. The earlier snapshot can be stale by now, after
-            // key sourcing and any prompt. A concurrent removal must see the
-            // recreated entry and its credential together.
+            // key sourcing and any prompt, so refuse to overwrite a provider
+            // that another command changed or created in the meantime.
             int updateExitCode = await ConfigCommand.TryUpdateSettingsAsync(_settingsStore,
                 async (current, token) =>
                 {
+                    int index = ConfigKeyResolver.IndexOfProvider(current.Providers, entry.Name);
+                    if (isCreate)
+                    {
+                        if (index >= 0)
+                        {
+                            refusalMessage =
+                                $"Provider '{entry.Name}' changed while the command was in progress; " +
+                                "it was not created. Re-run the command.";
+                            refusalExitCode = (int)LaunchExitCode.UsageError;
+                            return null;
+                        }
+                    }
+                    else if (index < 0
+                             || originalEntry is null
+                             || !MatchesProviderDefinition(current.Providers[index], originalEntry))
+                    {
+                        refusalMessage =
+                            $"Provider '{entry.Name}' changed while the command was in progress; " +
+                            "it was not updated. Re-run the command.";
+                        refusalExitCode = (int)LaunchExitCode.UsageError;
+                        return null;
+                    }
+
                     Provider savedEntry = entry;
                     if (secret is not null)
                     {
@@ -180,11 +213,23 @@ internal sealed class ProviderCommands : Command
                     }
 
                     ConfigCommand.UpdateProvider(current, savedEntry);
+                    committed = true;
                     return current;
                 }, cancellationToken).ConfigureAwait(true);
             if (updateExitCode != 0)
             {
                 return updateExitCode;
+            }
+
+            if (refusalMessage is not null)
+            {
+                await Console.Error.WriteLineAsync(refusalMessage).ConfigureAwait(true);
+                return refusalExitCode;
+            }
+
+            if (!committed)
+            {
+                throw new InvalidOperationException("The provider addition update did not run.");
             }
 
             Console.WriteLine($"Provider '{entry.Name}' {(isCreate ? "created" : "updated")}.");
@@ -279,17 +324,17 @@ internal sealed class ProviderCommands : Command
             string? refusalMessage = null;
             int refusalExitCode = 0;
             bool removed = false;
+            string? credentialToDelete = null;
             string? keyFailure = null;
 
             // Validate eligibility against the record loaded inside the lock
             // instead of the earlier snapshot. A concurrent command may have
             // removed other entries, made this one the default, or replaced it.
-            // The credential deletion runs inside the same lock only after the
-            // checks pass. A refused removal never deletes a retained provider's
-            // key, and a recreated provider cannot lose a credential written
-            // before its own settings update commits.
+            // The delegate only records the reference; deletion runs after the
+            // settings save succeeds and before the lock is released, so a
+            // failed save or a changed provider keeps its credential.
             int updateExitCode = await ConfigCommand.TryUpdateSettingsAsync(_settingsStore,
-                async (current, token) =>
+                (current, _) =>
                 {
                     List<int> matches = [];
                     for (int i = 0; i < current.Providers.Count; i++)
@@ -304,7 +349,7 @@ internal sealed class ProviderCommands : Command
                     {
                         refusalMessage = $"unknown provider name '{entry.Name}'.";
                         refusalExitCode = (int)LaunchExitCode.UnknownProviderName;
-                        return null;
+                        return Task.FromResult<LauncherSettings?>(null);
                     }
 
                     if (current.Providers.Count == matches.Count)
@@ -313,7 +358,7 @@ internal sealed class ProviderCommands : Command
                             $"Cannot remove '{entry.Name}': it is the last saved provider; " +
                             "settings must always keep at least one provider.";
                         refusalExitCode = (int)LaunchExitCode.UsageError;
-                        return null;
+                        return Task.FromResult<LauncherSettings?>(null);
                     }
 
                     if (string.Equals(current.DefaultProvider, entry.Name, StringComparison.OrdinalIgnoreCase))
@@ -322,7 +367,16 @@ internal sealed class ProviderCommands : Command
                             $"Cannot remove '{entry.Name}': it is the current default provider. " +
                             $"Run '{ExecutableName.Value} config set defaultProvider <name>' to choose a new default first.";
                         refusalExitCode = (int)LaunchExitCode.UsageError;
-                        return null;
+                        return Task.FromResult<LauncherSettings?>(null);
+                    }
+
+                    if (matches.Any(i => !MatchesProviderDefinition(current.Providers[i], entry)))
+                    {
+                        refusalMessage =
+                            $"Provider '{entry.Name}' changed while the command was in progress; " +
+                            "it was not removed. Re-run the command.";
+                        refusalExitCode = (int)LaunchExitCode.UsageError;
+                        return Task.FromResult<LauncherSettings?>(null);
                     }
 
                     bool deleteKey = matches.Any(i => KeyReference.IsReference(current.Providers[i].ApiKey));
@@ -331,25 +385,31 @@ internal sealed class ProviderCommands : Command
                         current.Providers.RemoveAt(matches[i]);
                     }
 
+                    credentialToDelete = deleteKey ? KeyReference.ForProvider(entry.Name) : null;
+                    removed = true;
+                    return Task.FromResult<LauncherSettings?>(current);
+                },
+                async token =>
+                {
+                    if (credentialToDelete is null)
+                    {
+                        return;
+                    }
+
                     // The key-deletion failure is reported but must never block
                     // entry removal - a removed identity leaves the list either way,
                     // with the orphaned store record called out for the user.
-                    if (deleteKey)
+                    try
                     {
-                        try
-                        {
-                            await _keyStore.DeleteAsync(KeyReference.ForProvider(entry.Name), token)
-                                .ConfigureAwait(false);
-                        }
-                        catch (SecureKeyStoreException ex)
-                        {
-                            keyFailure = ex.Message;
-                        }
+                        await _keyStore.DeleteAsync(credentialToDelete, token)
+                            .ConfigureAwait(false);
                     }
-
-                    removed = true;
-                    return current;
-                }, cancellationToken).ConfigureAwait(true);
+                    catch (SecureKeyStoreException ex)
+                    {
+                        keyFailure = ex.Message;
+                    }
+                },
+                cancellationToken).ConfigureAwait(true);
             if (updateExitCode != 0)
             {
                 return updateExitCode;
@@ -788,7 +848,9 @@ internal sealed class ProviderCommands : Command
                 return resolutionExitCode;
             }
 
-            if (!entry.Models.Any(m => string.Equals(m.Name, modelName, StringComparison.OrdinalIgnoreCase)))
+            ModelEntry? resolvedModel = entry.Models.FirstOrDefault(
+                m => string.Equals(m.Name, modelName, StringComparison.OrdinalIgnoreCase));
+            if (resolvedModel is null)
             {
                 await Console.Error.WriteLineAsync(
                         $"model '{modelName}' is not listed for provider '{entry.Name}'.")
@@ -796,26 +858,56 @@ internal sealed class ProviderCommands : Command
                 return (int)LaunchExitCode.UsageError;
             }
 
+            string? refusalMessage = null;
+            int refusalExitCode = 0;
+            bool removed = false;
             int updateExitCode = await ConfigCommand.TryUpdateSettingsAsync(_settingsStore, current =>
             {
                 int index = ConfigKeyResolver.IndexOfProvider(current.Providers, entry.Name);
                 if (index < 0)
                 {
+                    refusalMessage = $"unknown provider name '{entry.Name}'.";
+                    refusalExitCode = (int)LaunchExitCode.UnknownProviderName;
                     return null;
                 }
 
                 Provider currentEntry = current.Providers[index];
+                ModelEntry? currentModel = currentEntry.Models.FirstOrDefault(
+                    m => string.Equals(m.Name, modelName, StringComparison.OrdinalIgnoreCase));
+                if (!MatchesModelTarget(currentEntry, entry)
+                    || currentModel is null
+                    || !MatchesModelEntry(currentModel, resolvedModel))
+                {
+                    refusalMessage =
+                        $"Provider '{entry.Name}' changed while the command was in progress; " +
+                        $"model '{modelName}' was not removed. Re-run the command.";
+                    refusalExitCode = (int)LaunchExitCode.UsageError;
+                    return null;
+                }
+
                 current.Providers[index] = currentEntry with
                 {
                     Models = currentEntry.Models
                         .Where(m => !string.Equals(m.Name, modelName, StringComparison.OrdinalIgnoreCase))
                         .ToList(),
                 };
+                removed = true;
                 return current;
             }, cancellationToken).ConfigureAwait(true);
             if (updateExitCode != 0)
             {
                 return updateExitCode;
+            }
+
+            if (refusalMessage is not null)
+            {
+                await Console.Error.WriteLineAsync(refusalMessage).ConfigureAwait(true);
+                return refusalExitCode;
+            }
+
+            if (!removed)
+            {
+                throw new InvalidOperationException("The model removal update did not run.");
             }
 
             Console.WriteLine($"Model '{modelName}' removed from provider '{entry.Name}'.");
@@ -947,10 +1039,12 @@ internal sealed class ProviderCommands : Command
         && string.Equals(current.SessionHeader, resolved.SessionHeader, StringComparison.Ordinal)
         && string.Equals(current.ApiKey, resolved.ApiKey, StringComparison.Ordinal)
         && current.Models.Count == resolved.Models.Count
-        && current.Models.Zip(resolved.Models).All(pair =>
-            string.Equals(pair.First.Name, pair.Second.Name, StringComparison.OrdinalIgnoreCase)
-            && pair.First.Protocol == pair.Second.Protocol
-            && Equals(pair.First.Endpoint, pair.Second.Endpoint));
+        && current.Models.Zip(resolved.Models).All(pair => MatchesModelEntry(pair.First, pair.Second));
+
+    private static bool MatchesModelEntry(ModelEntry current, ModelEntry resolved) =>
+        string.Equals(current.Name, resolved.Name, StringComparison.OrdinalIgnoreCase)
+        && current.Protocol == resolved.Protocol
+        && Equals(current.Endpoint, resolved.Endpoint);
 
     /// <summary>
     /// True when the record loaded inside the lock still matches the provider

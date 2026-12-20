@@ -106,8 +106,20 @@ public sealed class SettingsStore
     /// The delegate runs inside the lock, so it must not call back into this
     /// store; awaiting an independent store is fine.
     /// </summary>
+    public Task UpdateAsync(
+        Func<LauncherSettings, CancellationToken, Task<LauncherSettings?>> update,
+        CancellationToken cancellationToken = default) =>
+        UpdateAsync(update, afterSave: null, cancellationToken);
+
+    /// <summary>
+    /// Asynchronous update variant whose <paramref name="afterSave"/> callback
+    /// runs after the updated settings are saved and before the settings lock
+    /// is released. The callback is skipped when the update delegate returns
+    /// null or when saving fails. The callback must not re-enter this store.
+    /// </summary>
     public async Task UpdateAsync(
         Func<LauncherSettings, CancellationToken, Task<LauncherSettings?>> update,
+        Func<CancellationToken, Task>? afterSave,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(update);
@@ -119,6 +131,10 @@ public sealed class SettingsStore
         if (updated is not null)
         {
             SaveLocked(updated);
+            if (afterSave is not null)
+            {
+                await afterSave(cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 

@@ -313,60 +313,31 @@ public sealed class ConfigCommand : Command
                 }
             }
 
-            (LauncherSettings settings, int loadExitCode) =
-                await TryLoadSettingsAsync(_settingsStore, cancellationToken).ConfigureAwait(true);
-            if (loadExitCode != 0)
-            {
-                return loadExitCode;
-            }
-
-            return await WipeSettingsAsync(settings, cancellationToken).ConfigureAwait(true);
+            return await WipeSettingsAsync(cancellationToken).ConfigureAwait(true);
         });
 
         return command;
     }
 
-    private async Task<int> WipeSettingsAsync(LauncherSettings settings, CancellationToken cancellationToken)
+    private async Task<int> WipeSettingsAsync(CancellationToken cancellationToken)
     {
         // Same semantics as 'provider remove': a stored reference is deleted
         // while a legacy plaintext key has no record to remove, and a
         // credential-store failure is reported but never blocks the wipe.
-        // Each failure keeps its provider and reference: once the settings
-        // are cleared below, the orphaned credential is otherwise gone from
-        // the file and unaddressable.
+        // The delegate records the references and clears the settings; the
+        // credentials are deleted only after that save succeeds, while the
+        // settings lock is still held. A failed save leaves every credential
+        // in place.
+        List<(string ProviderName, string Reference)> credentialsToDelete = [];
         List<string> keyFailures = [];
-        foreach (Provider provider in settings.Providers)
+        int exitCode = await TryWipeSettingsAsync(credentialsToDelete, keyFailures, cancellationToken)
+            .ConfigureAwait(true);
+        if (exitCode != 0)
         {
-            if (!KeyReference.IsReference(provider.ApiKey))
-            {
-                continue;
-            }
-
-            string reference = KeyReference.ForProvider(provider.Name);
-            try
-            {
-                await _keyStore.DeleteAsync(reference, cancellationToken)
-                    .ConfigureAwait(true);
-            }
-            catch (SecureKeyStoreException ex)
-            {
-                keyFailures.Add(
-                    $"{ex.Message} Orphaned credential: provider '{provider.Name}', " +
-                    $"reference '{reference}'. Remove it manually.");
-            }
+            return exitCode;
         }
 
-        settings.Providers.Clear();
-        string? saveFailure = SaveWipedSettings(settings);
-        if (saveFailure is not null)
-        {
-            keyFailures.Add(saveFailure);
-        }
-        else
-        {
-            Console.WriteLine("Saved configuration reset.");
-        }
-
+        Console.WriteLine("Saved configuration reset.");
         if (keyFailures.Count > 0)
         {
             await Console.Error.WriteLineAsync(
@@ -377,30 +348,94 @@ public sealed class ConfigCommand : Command
         return 0;
     }
 
-    /// <summary>
-    /// Writes the wiped settings. An I/O or permission failure becomes a report
-    /// message instead of an exception. The stored keys are already deleted, so
-    /// a settings file that cannot be rewritten still lists their references.
-    /// The method returns null after Save writes the file; any other result
-    /// tells the caller to skip the success line.
-    /// </summary>
-    private string? SaveWipedSettings(LauncherSettings settings)
+    private async Task<int> TryWipeSettingsAsync(
+        List<(string ProviderName, string Reference)> credentialsToDelete,
+        List<string> keyFailures,
+        CancellationToken cancellationToken)
     {
+        bool updateRan = false;
         try
         {
-            _settingsStore.Save(settings with
-            {
-                DefaultProvider = string.Empty,
-                DefaultReasoningLevel = string.Empty,
-                MaxCapturedOutputBytes = null,
-            });
-            return null;
+            await _settingsStore.UpdateAsync(
+                (current, _) =>
+                {
+                    credentialsToDelete.Clear();
+                    foreach (Provider provider in current.Providers)
+                    {
+                        if (KeyReference.IsReference(provider.ApiKey))
+                        {
+                            credentialsToDelete.Add(
+                                (provider.Name, KeyReference.ForProvider(provider.Name)));
+                        }
+                    }
+
+                    updateRan = true;
+                    return Task.FromResult<LauncherSettings?>(current with
+                    {
+                        Providers = [],
+                        DefaultProvider = string.Empty,
+                        DefaultReasoningLevel = string.Empty,
+                        MaxCapturedOutputBytes = null,
+                    });
+                },
+                token => DeleteWipedCredentialsAsync(credentialsToDelete, keyFailures, token),
+                cancellationToken).ConfigureAwait(true);
+            return 0;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is UnsupportedSettingsSchemaException
+                                   or SettingsFileFormatException
+                                   or SecureKeyStoreException
+                                   or IOException
+                                   or UnauthorizedAccessException)
         {
-            return
-                $"Settings save failed: {ex.Message} The settings file may still " +
-                "reference credentials that were deleted.";
+            return await ReportWipeFailureAsync(ex, updateRan).ConfigureAwait(true);
+        }
+    }
+
+    private async Task<int> ReportWipeFailureAsync(Exception ex, bool updateRan)
+    {
+        string message;
+        int exitCode;
+        if (ex is UnsupportedSettingsSchemaException)
+        {
+            message = ex.Message;
+            exitCode = (int)LaunchExitCode.UnsupportedSettingsSchema;
+        }
+        else if (ex is SettingsFileFormatException or SecureKeyStoreException)
+        {
+            message = ex.Message;
+            exitCode = (int)LaunchExitCode.ConfigRestoreFailure;
+        }
+        else
+        {
+            message = updateRan
+                ? $"Settings save failed: {ex.Message} No stored keys were deleted."
+                : $"Settings load failed: {ex.Message}";
+            exitCode = (int)LaunchExitCode.ConfigRestoreFailure;
+        }
+
+        await Console.Error.WriteLineAsync(message).ConfigureAwait(true);
+        return exitCode;
+    }
+
+    private async Task DeleteWipedCredentialsAsync(
+        List<(string ProviderName, string Reference)> credentialsToDelete,
+        List<string> keyFailures,
+        CancellationToken cancellationToken)
+    {
+        foreach ((string providerName, string reference) in credentialsToDelete)
+        {
+            try
+            {
+                await _keyStore.DeleteAsync(reference, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (SecureKeyStoreException ex)
+            {
+                keyFailures.Add(
+                    $"{ex.Message} Orphaned credential: provider '{providerName}', " +
+                    $"reference '{reference}'. Remove it manually.");
+            }
         }
     }
 
@@ -457,16 +492,24 @@ public sealed class ConfigCommand : Command
         TryUpdateSettingsAsync(
             settingsStore,
             (current, _) => Task.FromResult(update(current)),
+            afterSave: null,
             cancellationToken);
+
+    internal static Task<int> TryUpdateSettingsAsync(
+        SettingsStore settingsStore,
+        Func<LauncherSettings, CancellationToken, Task<LauncherSettings?>> update,
+        CancellationToken cancellationToken) =>
+        TryUpdateSettingsAsync(settingsStore, update, afterSave: null, cancellationToken);
 
     internal static async Task<int> TryUpdateSettingsAsync(
         SettingsStore settingsStore,
         Func<LauncherSettings, CancellationToken, Task<LauncherSettings?>> update,
+        Func<CancellationToken, Task>? afterSave,
         CancellationToken cancellationToken)
     {
         try
         {
-            await settingsStore.UpdateAsync(update, cancellationToken).ConfigureAwait(false);
+            await settingsStore.UpdateAsync(update, afterSave, cancellationToken).ConfigureAwait(false);
             return 0;
         }
         catch (UnsupportedSettingsSchemaException ex)
