@@ -72,11 +72,14 @@ public sealed class SettingsStore
     /// <summary>
     /// Applies one read-modify-write update under a single lock acquisition.
     /// The delegate receives the settings as loaded inside the lock. It
-    /// returns the record to save, or null to leave the file untouched. The
-    /// delegate runs inside the lock, so it must not call back into this
-    /// store. A separate load and save leave a window between them.
-    /// Another writer can commit in that window. Holding the lock from
-    /// load through save prevents this update from overwriting that commit.
+    /// returns the record to save, or null to skip this update's save. A null
+    /// result does not guarantee the file stays untouched because load-time
+    /// crash recovery or a legacy/plaintext-key migration may already have
+    /// rewritten it before the delegate ran. The delegate runs inside the
+    /// lock, so it must not call back into this store. A separate load and
+    /// save leave a window between them. Another writer can commit in that
+    /// window. Holding the lock from load through save prevents this update
+    /// from overwriting that commit.
     /// </summary>
     public async Task UpdateAsync(
         Func<LauncherSettings, LauncherSettings?> update,
@@ -98,6 +101,8 @@ public sealed class SettingsStore
     /// for updates that must perform external asynchronous work - such as a
     /// credential-store write conditioned on the current record - without
     /// releasing the settings lock between the validation and the commit.
+    /// Returning null skips only the update save. Load-time recovery or a
+    /// migration may already have rewritten the file before the delegate ran.
     /// The delegate runs inside the lock, so it must not call back into this
     /// store; awaiting an independent store is fine.
     /// </summary>

@@ -164,31 +164,24 @@ internal sealed class ProviderCommands : Command
 
             string? secret = SecretOrPrompt(keySource, entry);
 
-            if (secret is not null)
-            {
-                string reference = KeyReference.ForProvider(entry.Name);
-                try
+            // Store the credential and apply the entry while holding the
+            // settings lock. The earlier snapshot can be stale by now, after
+            // key sourcing and any prompt. A concurrent removal must see the
+            // recreated entry and its credential together.
+            int updateExitCode = await ConfigCommand.TryUpdateSettingsAsync(_settingsStore,
+                async (current, token) =>
                 {
-                    await _keyStore.StoreAsync(reference, secret, cancellationToken).ConfigureAwait(true);
-                }
-                catch (SecureKeyStoreException ex)
-                {
-                    await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(true);
-                    return (int)LaunchExitCode.ConfigRestoreFailure;
-                }
+                    Provider savedEntry = entry;
+                    if (secret is not null)
+                    {
+                        string reference = KeyReference.ForProvider(entry.Name);
+                        await _keyStore.StoreAsync(reference, secret, token).ConfigureAwait(false);
+                        savedEntry = entry with { ApiKey = reference };
+                    }
 
-                entry = entry with { ApiKey = reference };
-            }
-
-            // UpdateAsync applies the entry to the record it loads under
-            // the lock. The snapshot loaded above can be stale by now,
-            // after key sourcing and any prompt. Saving that snapshot
-            // could undo a concurrent write to an unrelated field.
-            int updateExitCode = await ConfigCommand.TryUpdateSettingsAsync(_settingsStore, current =>
-            {
-                ConfigCommand.UpdateProvider(current, entry);
-                return current;
-            }, cancellationToken).ConfigureAwait(true);
+                    ConfigCommand.UpdateProvider(current, savedEntry);
+                    return current;
+                }, cancellationToken).ConfigureAwait(true);
             if (updateExitCode != 0)
             {
                 return updateExitCode;
@@ -285,60 +278,78 @@ internal sealed class ProviderCommands : Command
 
             string? refusalMessage = null;
             int refusalExitCode = 0;
-            bool deleteKey = false;
             bool removed = false;
             string? keyFailure = null;
 
-            // Validate eligibility against the record loaded inside the lock,
-            // not the earlier snapshot: a concurrent command may have removed
-            // other entries, made this one the default, or replaced it. The
-            // credential deletion runs only after the removal commits, so a
-            // refused removal never deletes a retained provider's key.
-            int updateExitCode = await ConfigCommand.TryUpdateSettingsAsync(_settingsStore, current =>
-            {
-                List<int> matches = [];
-                for (int i = 0; i < current.Providers.Count; i++)
+            // Validate eligibility against the record loaded inside the lock
+            // instead of the earlier snapshot. A concurrent command may have
+            // removed other entries, made this one the default, or replaced it.
+            // The credential deletion runs inside the same lock only after the
+            // checks pass. A refused removal never deletes a retained provider's
+            // key, and a recreated provider cannot lose a credential written
+            // before its own settings update commits.
+            int updateExitCode = await ConfigCommand.TryUpdateSettingsAsync(_settingsStore,
+                async (current, token) =>
                 {
-                    if (string.Equals(current.Providers[i].Name, entry.Name, StringComparison.OrdinalIgnoreCase))
+                    List<int> matches = [];
+                    for (int i = 0; i < current.Providers.Count; i++)
                     {
-                        matches.Add(i);
+                        if (string.Equals(current.Providers[i].Name, entry.Name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            matches.Add(i);
+                        }
                     }
-                }
 
-                if (matches.Count == 0)
-                {
-                    refusalMessage = $"unknown provider name '{entry.Name}'.";
-                    refusalExitCode = (int)LaunchExitCode.UnknownProviderName;
-                    return null;
-                }
+                    if (matches.Count == 0)
+                    {
+                        refusalMessage = $"unknown provider name '{entry.Name}'.";
+                        refusalExitCode = (int)LaunchExitCode.UnknownProviderName;
+                        return null;
+                    }
 
-                if (current.Providers.Count == matches.Count)
-                {
-                    refusalMessage =
-                        $"Cannot remove '{entry.Name}': it is the last saved provider; " +
-                        "settings must always keep at least one provider.";
-                    refusalExitCode = (int)LaunchExitCode.UsageError;
-                    return null;
-                }
+                    if (current.Providers.Count == matches.Count)
+                    {
+                        refusalMessage =
+                            $"Cannot remove '{entry.Name}': it is the last saved provider; " +
+                            "settings must always keep at least one provider.";
+                        refusalExitCode = (int)LaunchExitCode.UsageError;
+                        return null;
+                    }
 
-                if (string.Equals(current.DefaultProvider, entry.Name, StringComparison.OrdinalIgnoreCase))
-                {
-                    refusalMessage =
-                        $"Cannot remove '{entry.Name}': it is the current default provider. " +
-                        $"Run '{ExecutableName.Value} config set defaultProvider <name>' to choose a new default first.";
-                    refusalExitCode = (int)LaunchExitCode.UsageError;
-                    return null;
-                }
+                    if (string.Equals(current.DefaultProvider, entry.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        refusalMessage =
+                            $"Cannot remove '{entry.Name}': it is the current default provider. " +
+                            $"Run '{ExecutableName.Value} config set defaultProvider <name>' to choose a new default first.";
+                        refusalExitCode = (int)LaunchExitCode.UsageError;
+                        return null;
+                    }
 
-                deleteKey = matches.Any(i => KeyReference.IsReference(current.Providers[i].ApiKey));
-                for (int i = matches.Count - 1; i >= 0; i--)
-                {
-                    current.Providers.RemoveAt(matches[i]);
-                }
+                    bool deleteKey = matches.Any(i => KeyReference.IsReference(current.Providers[i].ApiKey));
+                    for (int i = matches.Count - 1; i >= 0; i--)
+                    {
+                        current.Providers.RemoveAt(matches[i]);
+                    }
 
-                removed = true;
-                return current;
-            }, cancellationToken).ConfigureAwait(true);
+                    // The key-deletion failure is reported but must never block
+                    // entry removal - a removed identity leaves the list either way,
+                    // with the orphaned store record called out for the user.
+                    if (deleteKey)
+                    {
+                        try
+                        {
+                            await _keyStore.DeleteAsync(KeyReference.ForProvider(entry.Name), token)
+                                .ConfigureAwait(false);
+                        }
+                        catch (SecureKeyStoreException ex)
+                        {
+                            keyFailure = ex.Message;
+                        }
+                    }
+
+                    removed = true;
+                    return current;
+                }, cancellationToken).ConfigureAwait(true);
             if (updateExitCode != 0)
             {
                 return updateExitCode;
@@ -353,22 +364,6 @@ internal sealed class ProviderCommands : Command
             if (!removed)
             {
                 throw new InvalidOperationException("The provider removal update did not run.");
-            }
-
-            // The key-deletion failure is reported but must never block
-            // entry removal - a removed identity leaves the list either way,
-            // with the orphaned store record called out for the user.
-            if (deleteKey)
-            {
-                try
-                {
-                    await _keyStore.DeleteAsync(KeyReference.ForProvider(entry.Name), cancellationToken)
-                        .ConfigureAwait(true);
-                }
-                catch (SecureKeyStoreException ex)
-                {
-                    keyFailure = ex.Message;
-                }
             }
 
             if (keyFailure is not null)
@@ -458,7 +453,8 @@ internal sealed class ProviderCommands : Command
             // a name-based reference, so writing it first could replace the
             // secret an existing entry references even if the commit below
             // then refused. Keeping validation, credential write, and settings
-            // update in one lock closes the gap after the prompt.
+            // update in one lock means the current entry cannot change between
+            // validation and commit.
             int updateExitCode = await ConfigCommand.TryUpdateSettingsAsync(_settingsStore,
                 async (current, token) =>
                 {
@@ -938,9 +934,9 @@ internal sealed class ProviderCommands : Command
 
     /// <summary>
     /// True when the record loaded inside the lock still describes the same
-    /// provider the command resolved before prompting: every field must
-    /// match, including the credential reference (a concurrent add or clear
-    /// can replace the provider identity) and the model catalog because its
+    /// provider the command resolved before prompting. Every field must
+    /// match, including the credential reference and the model catalog.
+    /// A concurrent add or clear can replace the provider identity, and the
     /// per-model endpoints affect where a launch sends this key.
     /// </summary>
     private static bool MatchesProviderDefinition(Provider current, Provider resolved) =>
@@ -957,12 +953,11 @@ internal sealed class ProviderCommands : Command
             && Equals(pair.First.Endpoint, pair.Second.Endpoint));
 
     /// <summary>
-    /// True when the record loaded inside the lock is still the provider a
-    /// model addition resolved. The credential reference is part of the
-    /// check here: adding an endpoint override to a provider that gained or
-    /// swapped its key must not silently route that key to the new endpoint.
-    /// The model catalog itself is excluded so concurrent additions of
-    /// different models can both commit.
+    /// True when the record loaded inside the lock still matches the provider
+    /// a model addition resolved. The check includes the credential reference.
+    /// Adding an endpoint override to a provider that gained or swapped its
+    /// key must not route that key to the new endpoint. Excluding the model
+    /// catalog lets concurrent additions of different models both commit.
     /// </summary>
     private static bool MatchesModelTarget(Provider current, Provider resolved) =>
         string.Equals(current.Name, resolved.Name, StringComparison.OrdinalIgnoreCase)

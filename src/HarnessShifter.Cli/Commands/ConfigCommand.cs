@@ -225,7 +225,8 @@ public sealed class ConfigCommand : Command
     // this update runs. Saving that snapshot could overwrite a concurrent
     // write, such as a new capture cap, with stale values. An
     // already-satisfied update returns null from the delegate, and
-    // UpdateAsync writes nothing.
+    // UpdateAsync skips the update save. Load-time recovery or migration
+    // may already have rewritten the file first.
     private async Task<int> RunConfigUpdateAsync(
         Func<LauncherSettings, ConfigKeyResult> apply,
         string actionName,
