@@ -1,10 +1,12 @@
+using System.Globalization;
 using HarnessShifter.SessionIdManager.Core.Sessions;
 
 namespace HarnessShifter.Core.Settings;
 
 /// <summary>
 /// The closed typed key set over <see cref="LauncherSettings"/>: exactly
-/// <c>defaultProvider</c>, <c>defaultReasoningLevel</c>, read-only
+/// <c>defaultProvider</c>, <c>defaultReasoningLevel</c>,
+/// <c>maxCapturedOutputBytes</c>, read-only
 /// <c>schemaVersion</c> and <c>providers</c> (names only), and the per-entry
 /// fields <c>providers.&lt;name&gt;.endpoint</c>,
 /// <c>providers.&lt;name&gt;.protocol</c>,
@@ -16,6 +18,12 @@ namespace HarnessShifter.Core.Settings;
 /// </summary>
 public static class ConfigKeyResolver
 {
+    /// <summary>The per-stream cap used when no value is stored.</summary>
+    internal const long DefaultMaxCapturedOutputBytes = 4_194_304;
+
+    /// <summary>The largest cap value accepted at set time and at launch time.</summary>
+    internal const long MaxCapturedOutputBytesCeiling = 1_073_741_824;
+
     private static readonly string[] WritableProviderFields =
         ["endpoint", "protocol", "defaultModel", "sessionHeader"];
 
@@ -32,9 +40,14 @@ public static class ConfigKeyResolver
             return Ok(settings.DefaultReasoningLevel);
         }
 
+        if (string.Equals(key, "maxCapturedOutputBytes", StringComparison.Ordinal))
+        {
+            return Ok(settings.MaxCapturedOutputBytes?.ToString(CultureInfo.InvariantCulture) ?? string.Empty);
+        }
+
         if (string.Equals(key, "schemaVersion", StringComparison.Ordinal))
         {
-            return Ok(settings.SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return Ok(settings.SchemaVersion.ToString(CultureInfo.InvariantCulture));
         }
 
         if (string.Equals(key, "providers", StringComparison.Ordinal))
@@ -89,6 +102,11 @@ public static class ConfigKeyResolver
             return SetDefaultReasoningLevel(settings, value);
         }
 
+        if (string.Equals(key, "maxCapturedOutputBytes", StringComparison.Ordinal))
+        {
+            return SetMaxCapturedOutputBytes(settings, value);
+        }
+
         if (string.Equals(key, "schemaVersion", StringComparison.Ordinal))
         {
             return Fail(
@@ -124,17 +142,22 @@ public static class ConfigKeyResolver
     }
 
     /// <summary>
-    /// Clears one of the two global defaults. <c>defaultReasoningLevel</c> is
-    /// global and takes no provider; <c>defaultModel</c> is scoped to one named
-    /// provider, or to every provider when no name is supplied. Nothing outside
-    /// the addressed value changes, and a clear of an already-empty value is
-    /// idempotent.
+    /// Clears a global default or the capture cap. <c>defaultReasoningLevel</c>
+    /// and <c>maxCapturedOutputBytes</c> are global and take no provider;
+    /// <c>defaultModel</c> is scoped to one named provider, or to every provider
+    /// when no name is supplied. Nothing outside the addressed value changes,
+    /// and a clear of an already-empty value is idempotent.
     /// </summary>
     public static ConfigKeyResult Clear(LauncherSettings settings, string key, string? provider = null)
     {
         if (string.Equals(key, "defaultReasoningLevel", StringComparison.Ordinal))
         {
             return ClearReasoningLevel(settings, provider);
+        }
+
+        if (string.Equals(key, "maxCapturedOutputBytes", StringComparison.Ordinal))
+        {
+            return ClearMaxCapturedOutputBytes(settings, provider);
         }
 
         if (string.Equals(key, "defaultModel", StringComparison.Ordinal))
@@ -147,7 +170,29 @@ public static class ConfigKeyResolver
         return Fail(
             ConfigKeyFailure.UnknownKey,
             $"Unknown settings key '{key}' for 'config clear'. Clearable keys: " +
-            "defaultReasoningLevel, defaultModel.");
+            "defaultReasoningLevel, defaultModel, maxCapturedOutputBytes.");
+    }
+
+    private static ConfigKeyResult ClearMaxCapturedOutputBytes(LauncherSettings settings, string? provider)
+    {
+        if (provider is not null)
+        {
+            return Fail(
+                ConfigKeyFailure.InvalidValue,
+                "'maxCapturedOutputBytes' is a global setting; do not name a provider.");
+        }
+
+        const string message = "maxCapturedOutputBytes cleared; the default applies.";
+        if (settings.MaxCapturedOutputBytes is null)
+        {
+            return Cleared(settings, message);
+        }
+
+        return new ConfigKeyResult
+        {
+            Settings = settings with { MaxCapturedOutputBytes = null },
+            Message = message,
+        };
     }
 
     private static ConfigKeyResult ClearReasoningLevel(LauncherSettings settings, string? provider)
@@ -216,11 +261,9 @@ public static class ConfigKeyResolver
         switch (field)
         {
             case "endpoint":
-                if (!Uri.TryCreate(value, UriKind.Absolute, out Uri? uri))
+                if (!EndpointValidator.TryParse(value, out Uri? uri))
                 {
-                    return Fail(
-                        ConfigKeyFailure.InvalidValue,
-                        $"Invalid endpoint '{value}': must be an absolute URL.");
+                    return Fail(ConfigKeyFailure.InvalidValue, EndpointValidator.ErrorMessage(value));
                 }
 
                 return ApplyField(settings, entry, key, entry with { BaseUri = uri });
@@ -281,6 +324,28 @@ public static class ConfigKeyResolver
         {
             Settings = settings with { DefaultReasoningLevel = value },
             Message = $"Default reasoning level set to '{value}'.",
+        };
+    }
+
+    /// <summary>
+    /// Stores a plain non-negative byte count. Only digits parse, and the
+    /// ceiling is fixed here and cannot be configured. A refusal leaves the
+    /// settings untouched.
+    /// </summary>
+    private static ConfigKeyResult SetMaxCapturedOutputBytes(LauncherSettings settings, string value)
+    {
+        if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long bytes)
+            || bytes > MaxCapturedOutputBytesCeiling)
+        {
+            return Fail(
+                ConfigKeyFailure.InvalidValue,
+                $"Invalid maxCapturedOutputBytes '{value}': use a whole number of bytes from 0 to {MaxCapturedOutputBytesCeiling}.");
+        }
+
+        return new ConfigKeyResult
+        {
+            Settings = settings with { MaxCapturedOutputBytes = bytes },
+            Message = $"maxCapturedOutputBytes set to {bytes.ToString(CultureInfo.InvariantCulture)}.",
         };
     }
 
@@ -418,8 +483,8 @@ public static class ConfigKeyResolver
 
     private static string UnknownKeyMessage(string key) =>
         $"Unknown settings key '{key}'. Valid keys: defaultProvider, defaultReasoningLevel, " +
-        "schemaVersion, providers, providers.<name>.endpoint, providers.<name>.protocol, " +
-        "providers.<name>.defaultModel, providers.<name>.sessionHeader.";
+        "maxCapturedOutputBytes, schemaVersion, providers, providers.<name>.endpoint, " +
+        "providers.<name>.protocol, providers.<name>.defaultModel, providers.<name>.sessionHeader.";
 
     private static string UnaddressableMessage(string key, string name) =>
         $"Unknown settings key '{key}': no provider entry named '{name}'. " +

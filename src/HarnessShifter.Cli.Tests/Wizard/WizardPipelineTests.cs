@@ -557,7 +557,7 @@ public class WizardPipelineTests
                 p => p.Title.StartsWith("Endpoint URL", StringComparison.Ordinal))).IsEqualTo(2);
             await Assert.That(console.ErrorMessages).IsNotEmpty();
             await Assert.That(console.ErrorMessages[0]).Contains("Invalid endpoint 'api.example.com/v1'");
-            await Assert.That(console.ErrorMessages[0]).Contains("absolute http:// or https:// URL");
+            await Assert.That(console.ErrorMessages[0]).Contains("use an https:// URL");
         }
         finally
         {

@@ -221,6 +221,7 @@ public sealed class LaunchFlow
         public string? ValidatedLevel { get; set; }
         public string? ApiKey { get; set; }
         public Provider? SessionProvider { get; set; }
+        public long? BufferedOutputCap { get; set; }
         public LaunchPlan Plan { get; set; } = null!;
     }
 
@@ -232,6 +233,7 @@ public sealed class LaunchFlow
     private async Task<LaunchOutcome?> ResolveSettingsAsync(LaunchSession session, CancellationToken ct)
     {
         LauncherSettings settings = await _settingsStore.LoadAsync(ct).ConfigureAwait(false);
+        session.BufferedOutputCap = ResolveBufferedOutputCap(settings.MaxCapturedOutputBytes);
 
         // An explicit per-run value wins even when empty (the validator, not
         // this precedence rule, refuses that), then the saved default, then
@@ -279,6 +281,39 @@ public sealed class LaunchFlow
                 $"unexpected resolution variant '{resolution.GetType().Name}'"),
         };
         return null;
+    }
+
+    /// <summary>
+    /// Resolves the per-stream capture limit from the stored setting. A value
+    /// outside the supported range warns on stderr and uses the default;
+    /// neither case refuses the launch. Wrong-typed stored values never arrive
+    /// here, since the settings load rejects them first. The flow applies the
+    /// resolved value only to non-GUI plans; a GUI launch is unbounded.
+    /// </summary>
+    private static long? ResolveBufferedOutputCap(long? storedCap)
+    {
+        if (storedCap is null)
+        {
+            return ConfigKeyResolver.DefaultMaxCapturedOutputBytes;
+        }
+
+        if (storedCap.Value == 0)
+        {
+            return null;
+        }
+
+        const long ceiling = ConfigKeyResolver.MaxCapturedOutputBytesCeiling;
+        if (storedCap.Value < 0 || storedCap.Value > ceiling)
+        {
+            // Hand-edited settings can carry values set-time validation never
+            // accepted. The value is not echoed; the launch still runs with a
+            // bounded default.
+            Console.Error.WriteLine(
+                "Warning: Ignoring an invalid configured output cap; using the default.");
+            return ConfigKeyResolver.DefaultMaxCapturedOutputBytes;
+        }
+
+        return storedCap.Value;
     }
 
     /// <summary>
@@ -692,7 +727,14 @@ public sealed class LaunchFlow
             plan = ScrubEnvironment(plan, _apiKeyScrubList);
         }
 
-        session.Plan = plan;
+        session.Plan = plan with
+        {
+            // The cap governs CLI harness capture only; a GUI launch is
+            // exempt and unbounded.
+            BufferedOutputCap = session.Adapter.Metadata.Kind == HarnessKind.Gui
+                ? null
+                : session.BufferedOutputCap,
+        };
         await StartSessionServiceIfRequestedAsync(session, proxyBaseUri is not null, ct).ConfigureAwait(false);
         if (sessionHeader is not null)
         {
@@ -1237,40 +1279,44 @@ public sealed class LaunchFlow
 
     private async Task PersistDefaultModel(string providerName, string model, CancellationToken ct)
     {
-        // Reload instead of saving the launch-time snapshot. A harness session
-        // can outlast concurrent config or provider commands, and a stale write
-        // would undo them. Persist onto the stored entry by name only, so
-        // per-launch field overrides (--endpoint/--protocol/--model layering)
-        // never go back into settings and a --provider launch never re-points
-        // DefaultProvider. Only the provider case calls this. An ad-hoc launch
-        // has no stored entry to persist onto and never reaches this method.
-        LauncherSettings current = await _settingsStore.LoadAsync(ct).ConfigureAwait(true);
-        int index = ConfigKeyResolver.IndexOfProvider(current.Providers, providerName);
-
-        if (index < 0)
+        // UpdateAsync reloads settings and saves under one lock. A harness
+        // session can outlast concurrent config or provider commands.
+        // Reloading after the run keeps changes made during it. The lock
+        // also prevents this write from overwriting a change made after
+        // the reload, such as a new capture cap. Persist
+        // onto the stored entry by name only, so per-launch field overrides
+        // (--endpoint/--protocol/--model layering) never go back into
+        // settings and a --provider launch never re-points DefaultProvider.
+        // Only the provider case calls this. An ad-hoc launch has no stored
+        // entry to persist onto and never reaches this method.
+        await _settingsStore.UpdateAsync(current =>
         {
-            return;
-        }
+            int index = ConfigKeyResolver.IndexOfProvider(current.Providers, providerName);
+            if (index < 0)
+            {
+                return null;
+            }
 
-        current.Providers[index] = current.Providers[index] with { DefaultModel = model };
-        _settingsStore.Save(current);
+            current.Providers[index] = current.Providers[index] with { DefaultModel = model };
+            return current;
+        }, ct).ConfigureAwait(true);
     }
 
     /// <summary>
     /// Writes the launcher-wide reasoning default through the same typed-key
     /// setter the config verb uses, so both write paths share one validation
-    /// and one on-disk shape. The method reloads settings before saving, which
-    /// keeps concurrent writes made during the harness run. Only this one field
+    /// and one on-disk shape. UpdateAsync reloads settings under the lock
+    /// before saving, which keeps concurrent writes made during the harness
+    /// run and writes committed after that reload. Only this one field
     /// changes. No backup marker is recorded, matching the other settings
     /// write paths rather than the harness config actions the restore covers.
     /// </summary>
     private async Task PersistDefaultReasoningLevel(string level, CancellationToken ct)
     {
-        LauncherSettings current = await _settingsStore.LoadAsync(ct).ConfigureAwait(true);
-        ConfigKeyResult written = ConfigKeyResolver.Set(current, "defaultReasoningLevel", level);
-        if (written.IsSuccess && written.Settings is not null)
+        await _settingsStore.UpdateAsync(current =>
         {
-            _settingsStore.Save(written.Settings);
-        }
+            ConfigKeyResult written = ConfigKeyResolver.Set(current, "defaultReasoningLevel", level);
+            return written.IsSuccess ? written.Settings : null;
+        }, ct).ConfigureAwait(true);
     }
 }

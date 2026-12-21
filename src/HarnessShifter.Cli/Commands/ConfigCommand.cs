@@ -5,6 +5,7 @@
     file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+using System.Globalization;
 using HarnessShifter.Cli.Wizard;
 using HarnessShifter.Core.Execution.Abstractions;
 using HarnessShifter.Core.Launch.Abstractions;
@@ -49,7 +50,7 @@ public sealed class ConfigCommand : Command
 
     private Command CreateShowCommand()
     {
-        Command command = new("show", "Display the current default provider configuration");
+        Command command = new("show", "Display the current defaults and the output capture cap");
 
         command.SetAction(async (result, cancellationToken) =>
         {
@@ -76,14 +77,26 @@ public sealed class ConfigCommand : Command
                         $"Run '{ExecutableName.Value} provider add <name> --endpoint <url> --protocol <protocol>' " +
                         "to create one.");
                 }
-
-                return 0;
+            }
+            else
+            {
+                Console.WriteLine($"Endpoint: {backend.BaseUri}");
+                Console.WriteLine($"Protocol: {FormatProtocol(backend.DefaultProtocol)}");
+                Console.WriteLine($"Saved key: {(string.IsNullOrEmpty(backend.ApiKey) ? "(not set)" : "(set)")}");
+                Console.WriteLine($"Default model: {backend.DefaultModel ?? "(not set)"}");
             }
 
-            Console.WriteLine($"Endpoint: {backend.BaseUri}");
-            Console.WriteLine($"Protocol: {FormatProtocol(backend.DefaultProtocol)}");
-            Console.WriteLine($"Saved key: {(string.IsNullOrEmpty(backend.ApiKey) ? "(not set)" : "(set)")}");
-            Console.WriteLine($"Default model: {backend.DefaultModel ?? "(not set)"}");
+            // Launch ignores a stored cap outside the supported range and
+            // uses the default. Show displays that default for a negative
+            // or over-ceiling value. A stored 0 is in range, so show
+            // displays 0.
+            long effectiveCap = settings.MaxCapturedOutputBytes is { } storedCap
+                && storedCap >= 0
+                && storedCap <= ConfigKeyResolver.MaxCapturedOutputBytesCeiling
+                    ? storedCap
+                    : ConfigKeyResolver.DefaultMaxCapturedOutputBytes;
+            string effectiveCapText = effectiveCap.ToString(CultureInfo.InvariantCulture);
+            Console.WriteLine($"maxCapturedOutputBytes: {effectiveCapText}");
             return 0;
         });
 
@@ -110,9 +123,10 @@ public sealed class ConfigCommand : Command
         Argument<string> keyArg = new("key")
         {
             Description =
-                "The typed settings key: defaultProvider, defaultReasoningLevel, schemaVersion, " +
-                "providers, providers.<name>.endpoint, providers.<name>.protocol, " +
-                "providers.<name>.defaultModel, or providers.<name>.sessionHeader",
+                "The typed settings key: defaultProvider, defaultReasoningLevel, " +
+                "maxCapturedOutputBytes, schemaVersion, providers, providers.<name>.endpoint, " +
+                "providers.<name>.protocol, providers.<name>.defaultModel, or " +
+                "providers.<name>.sessionHeader",
         };
 
         Command cmd = new("get", "Read a non-secret setting by its typed key") { keyArg };
@@ -148,7 +162,7 @@ public sealed class ConfigCommand : Command
         {
             Description =
                 "The typed settings key: defaultProvider, defaultReasoningLevel, " +
-                "providers.<name>.endpoint, providers.<name>.protocol, " +
+                "maxCapturedOutputBytes, providers.<name>.endpoint, providers.<name>.protocol, " +
                 "providers.<name>.defaultModel, or providers.<name>.sessionHeader",
         };
         Argument<string> valueArg = new("value")
@@ -163,34 +177,10 @@ public sealed class ConfigCommand : Command
             string key = result.GetRequiredValue(keyArg);
             string value = result.GetRequiredValue(valueArg);
 
-            (LauncherSettings settings, int loadExitCode) =
-                await TryLoadSettingsAsync(_settingsStore, cancellationToken).ConfigureAwait(true);
-            if (loadExitCode != 0)
-            {
-                return loadExitCode;
-            }
-
-            ConfigKeyResult write = ConfigKeyResolver.Set(settings, key, value);
-            if (!write.IsSuccess)
-            {
-                await Console.Error.WriteLineAsync(write.Message).ConfigureAwait(true);
-                return ExitCodeFor(write.Failure);
-            }
-
-            // The default-pointer write is idempotent: when the pointer already
-            // names this entry the file is left untouched.
-            if (!write.AlreadySatisfied)
-            {
-                if (write.Settings is not { } toSave)
-                {
-                    throw new InvalidOperationException("A successful config set must carry the settings snapshot to persist.");
-                }
-
-                _settingsStore.Save(toSave);
-            }
-
-            Console.WriteLine(write.Message);
-            return 0;
+            return await RunConfigUpdateAsync(
+                current => ConfigKeyResolver.Set(current, key, value),
+                "config set",
+                cancellationToken).ConfigureAwait(true);
         });
 
         return command;
@@ -200,7 +190,7 @@ public sealed class ConfigCommand : Command
     {
         Argument<string> keyArg = new("key")
         {
-            Description = "The default to clear: defaultReasoningLevel, or defaultModel",
+            Description = "The default to clear: defaultReasoningLevel, defaultModel, or maxCapturedOutputBytes",
         };
         Argument<string?> providerArg = new("provider")
         {
@@ -221,35 +211,63 @@ public sealed class ConfigCommand : Command
             string key = result.GetRequiredValue(keyArg);
             string? provider = result.GetValue(providerArg);
 
-            (LauncherSettings settings, int loadExitCode) =
-                await TryLoadSettingsAsync(_settingsStore, cancellationToken).ConfigureAwait(true);
-            if (loadExitCode != 0)
-            {
-                return loadExitCode;
-            }
-
-            ConfigKeyResult clear = ConfigKeyResolver.Clear(settings, key, provider);
-            if (!clear.IsSuccess)
-            {
-                await Console.Error.WriteLineAsync(clear.Message).ConfigureAwait(true);
-                return ExitCodeFor(clear.Failure);
-            }
-
-            if (!clear.AlreadySatisfied)
-            {
-                if (clear.Settings is not { } toSave)
-                {
-                    throw new InvalidOperationException("A successful config clear must carry the settings snapshot to persist.");
-                }
-
-                _settingsStore.Save(toSave);
-            }
-
-            Console.WriteLine(clear.Message);
-            return 0;
+            return await RunConfigUpdateAsync(
+                current => ConfigKeyResolver.Clear(current, key, provider),
+                "config clear",
+                cancellationToken).ConfigureAwait(true);
         });
 
         return command;
+    }
+
+    // Applies one typed-key update to the record as loaded inside the
+    // settings lock. A snapshot loaded earlier can be stale by the time
+    // this update runs. Saving that snapshot could overwrite a concurrent
+    // write, such as a new capture cap, with stale values. An
+    // already-satisfied update returns null from the delegate, and
+    // UpdateAsync skips the update save. Load-time recovery or migration
+    // may already have rewritten the file first.
+    private async Task<int> RunConfigUpdateAsync(
+        Func<LauncherSettings, ConfigKeyResult> apply,
+        string actionName,
+        CancellationToken cancellationToken)
+    {
+        (_, int loadExitCode) =
+            await TryLoadSettingsAsync(_settingsStore, cancellationToken).ConfigureAwait(true);
+        if (loadExitCode != 0)
+        {
+            return loadExitCode;
+        }
+
+        ConfigKeyResult? result = null;
+        int updateExitCode = await TryUpdateSettingsAsync(_settingsStore, current =>
+        {
+            result = apply(current);
+            if (result.IsSuccess && !result.AlreadySatisfied && result.Settings is null)
+            {
+                throw new InvalidOperationException($"A successful {actionName} must carry the settings snapshot to persist.");
+            }
+
+            return result.IsSuccess && !result.AlreadySatisfied ? result.Settings : null;
+        }, cancellationToken).ConfigureAwait(true);
+        if (updateExitCode != 0)
+        {
+            return updateExitCode;
+        }
+
+        if (result is null)
+        {
+            throw new InvalidOperationException($"The {actionName} update did not run.");
+        }
+
+        if (!result.IsSuccess)
+        {
+            await Console.Error.WriteLineAsync(result.Message).ConfigureAwait(true);
+            return ExitCodeFor(result.Failure);
+        }
+
+        Console.WriteLine(result.Message);
+        return 0;
     }
 
     private Command CreateResetCommand()
@@ -295,60 +313,31 @@ public sealed class ConfigCommand : Command
                 }
             }
 
-            (LauncherSettings settings, int loadExitCode) =
-                await TryLoadSettingsAsync(_settingsStore, cancellationToken).ConfigureAwait(true);
-            if (loadExitCode != 0)
-            {
-                return loadExitCode;
-            }
-
-            return await WipeSettingsAsync(settings, cancellationToken).ConfigureAwait(true);
+            return await WipeSettingsAsync(cancellationToken).ConfigureAwait(true);
         });
 
         return command;
     }
 
-    private async Task<int> WipeSettingsAsync(LauncherSettings settings, CancellationToken cancellationToken)
+    private async Task<int> WipeSettingsAsync(CancellationToken cancellationToken)
     {
         // Same semantics as 'provider remove': a stored reference is deleted
         // while a legacy plaintext key has no record to remove, and a
         // credential-store failure is reported but never blocks the wipe.
-        // Each failure keeps its provider and reference: once the settings
-        // are cleared below, the orphaned credential is otherwise gone from
-        // the file and unaddressable.
+        // The delegate records the references and clears the settings; the
+        // credentials are deleted only after that save succeeds, while the
+        // settings lock is still held. A failed save leaves every credential
+        // in place.
+        List<(string ProviderName, string Reference)> credentialsToDelete = [];
         List<string> keyFailures = [];
-        foreach (Provider provider in settings.Providers)
+        int exitCode = await TryWipeSettingsAsync(credentialsToDelete, keyFailures, cancellationToken)
+            .ConfigureAwait(true);
+        if (exitCode != 0)
         {
-            if (!KeyReference.IsReference(provider.ApiKey))
-            {
-                continue;
-            }
-
-            string reference = KeyReference.ForProvider(provider.Name);
-            try
-            {
-                await _keyStore.DeleteAsync(reference, cancellationToken)
-                    .ConfigureAwait(true);
-            }
-            catch (SecureKeyStoreException ex)
-            {
-                keyFailures.Add(
-                    $"{ex.Message} Orphaned credential: provider '{provider.Name}', " +
-                    $"reference '{reference}'. Remove it manually.");
-            }
+            return exitCode;
         }
 
-        settings.Providers.Clear();
-        string? saveFailure = SaveWipedSettings(settings);
-        if (saveFailure is not null)
-        {
-            keyFailures.Add(saveFailure);
-        }
-        else
-        {
-            Console.WriteLine("Saved configuration reset.");
-        }
-
+        Console.WriteLine("Saved configuration reset.");
         if (keyFailures.Count > 0)
         {
             await Console.Error.WriteLineAsync(
@@ -359,29 +348,94 @@ public sealed class ConfigCommand : Command
         return 0;
     }
 
-    /// <summary>
-    /// Writes the wiped settings. An I/O or permission failure becomes a report
-    /// message instead of an exception. The stored keys are already deleted, so
-    /// a settings file that cannot be rewritten still lists their references.
-    /// The method returns null after Save writes the file; any other result
-    /// tells the caller to skip the success line.
-    /// </summary>
-    private string? SaveWipedSettings(LauncherSettings settings)
+    private async Task<int> TryWipeSettingsAsync(
+        List<(string ProviderName, string Reference)> credentialsToDelete,
+        List<string> keyFailures,
+        CancellationToken cancellationToken)
     {
+        bool updateRan = false;
         try
         {
-            _settingsStore.Save(settings with
-            {
-                DefaultProvider = string.Empty,
-                DefaultReasoningLevel = string.Empty,
-            });
-            return null;
+            await _settingsStore.UpdateAsync(
+                (current, _) =>
+                {
+                    credentialsToDelete.Clear();
+                    foreach (Provider provider in current.Providers)
+                    {
+                        if (KeyReference.IsReference(provider.ApiKey))
+                        {
+                            credentialsToDelete.Add(
+                                (provider.Name, KeyReference.ForProvider(provider.Name)));
+                        }
+                    }
+
+                    updateRan = true;
+                    return Task.FromResult<LauncherSettings?>(current with
+                    {
+                        Providers = [],
+                        DefaultProvider = string.Empty,
+                        DefaultReasoningLevel = string.Empty,
+                        MaxCapturedOutputBytes = null,
+                    });
+                },
+                token => DeleteWipedCredentialsAsync(credentialsToDelete, keyFailures, token),
+                cancellationToken).ConfigureAwait(true);
+            return 0;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is UnsupportedSettingsSchemaException
+                                   or SettingsFileFormatException
+                                   or SecureKeyStoreException
+                                   or IOException
+                                   or UnauthorizedAccessException)
         {
-            return
-                $"Settings save failed: {ex.Message} The settings file may still " +
-                "reference credentials that were deleted.";
+            return await ReportWipeFailureAsync(ex, updateRan).ConfigureAwait(true);
+        }
+    }
+
+    private async Task<int> ReportWipeFailureAsync(Exception ex, bool updateRan)
+    {
+        string message;
+        int exitCode;
+        if (ex is UnsupportedSettingsSchemaException)
+        {
+            message = ex.Message;
+            exitCode = (int)LaunchExitCode.UnsupportedSettingsSchema;
+        }
+        else if (ex is SettingsFileFormatException or SecureKeyStoreException)
+        {
+            message = ex.Message;
+            exitCode = (int)LaunchExitCode.ConfigRestoreFailure;
+        }
+        else
+        {
+            message = updateRan
+                ? $"Settings save failed: {ex.Message} No stored keys were deleted."
+                : $"Settings load failed: {ex.Message}";
+            exitCode = (int)LaunchExitCode.ConfigRestoreFailure;
+        }
+
+        await Console.Error.WriteLineAsync(message).ConfigureAwait(true);
+        return exitCode;
+    }
+
+    private async Task DeleteWipedCredentialsAsync(
+        List<(string ProviderName, string Reference)> credentialsToDelete,
+        List<string> keyFailures,
+        CancellationToken cancellationToken)
+    {
+        foreach ((string providerName, string reference) in credentialsToDelete)
+        {
+            try
+            {
+                await _keyStore.DeleteAsync(reference, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (SecureKeyStoreException ex)
+            {
+                keyFailures.Add(
+                    $"{ex.Message} Orphaned credential: provider '{providerName}', " +
+                    $"reference '{reference}'. Remove it manually.");
+            }
         }
     }
 
@@ -409,6 +463,11 @@ public sealed class ConfigCommand : Command
             Console.Error.WriteLine(ex.Message);
             return (new LauncherSettings(), (int)LaunchExitCode.UnsupportedSettingsSchema);
         }
+        catch (SettingsFileFormatException ex)
+        {
+            await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(true);
+            return (new LauncherSettings(), (int)LaunchExitCode.ConfigRestoreFailure);
+        }
         catch (SecureKeyStoreException ex)
         {
             await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(true);
@@ -423,6 +482,55 @@ public sealed class ConfigCommand : Command
             // exception with an exit code outside the contract.
             await Console.Error.WriteLineAsync($"Settings load failed: {ex.Message}").ConfigureAwait(true);
             return (new LauncherSettings(), (int)LaunchExitCode.ConfigRestoreFailure);
+        }
+    }
+
+    internal static Task<int> TryUpdateSettingsAsync(
+        SettingsStore settingsStore,
+        Func<LauncherSettings, LauncherSettings?> update,
+        CancellationToken cancellationToken) =>
+        TryUpdateSettingsAsync(
+            settingsStore,
+            (current, _) => Task.FromResult(update(current)),
+            afterSave: null,
+            cancellationToken);
+
+    internal static Task<int> TryUpdateSettingsAsync(
+        SettingsStore settingsStore,
+        Func<LauncherSettings, CancellationToken, Task<LauncherSettings?>> update,
+        CancellationToken cancellationToken) =>
+        TryUpdateSettingsAsync(settingsStore, update, afterSave: null, cancellationToken);
+
+    internal static async Task<int> TryUpdateSettingsAsync(
+        SettingsStore settingsStore,
+        Func<LauncherSettings, CancellationToken, Task<LauncherSettings?>> update,
+        Func<CancellationToken, Task>? afterSave,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await settingsStore.UpdateAsync(update, afterSave, cancellationToken).ConfigureAwait(false);
+            return 0;
+        }
+        catch (UnsupportedSettingsSchemaException ex)
+        {
+            await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(true);
+            return (int)LaunchExitCode.UnsupportedSettingsSchema;
+        }
+        catch (SettingsFileFormatException ex)
+        {
+            await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(true);
+            return (int)LaunchExitCode.ConfigRestoreFailure;
+        }
+        catch (SecureKeyStoreException ex)
+        {
+            await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(true);
+            return (int)LaunchExitCode.ConfigRestoreFailure;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await Console.Error.WriteLineAsync($"Settings load failed: {ex.Message}").ConfigureAwait(true);
+            return (int)LaunchExitCode.ConfigRestoreFailure;
         }
     }
 

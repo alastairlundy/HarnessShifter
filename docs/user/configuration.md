@@ -21,9 +21,10 @@ harness-shifter config path
 |-----|--------|-------|
 | `defaultProvider` | read/write | Name of the default provider entry. This is what `launch` resolves when no `--provider` is given |
 | `defaultReasoningLevel` | read/write | Global reasoning level used when a launch gives no `--reasoning`; empty when unset |
+| `maxCapturedOutputBytes` | read/write | Per-stream cap on captured print-mode output, in raw bytes; GUI launches are exempt. See [maxCapturedOutputBytes](#maxcapturedoutputbytes) |
 | `schemaVersion` | read-only | Version of the settings-file schema, stamped by the loader |
 | `providers` | read-only | Saved provider names, one per line. Never endpoints, protocols, or keys |
-| `providers.<name>.endpoint` | read/write | Absolute URL of a saved entry |
+| `providers.<name>.endpoint` | read/write | Endpoint URL of a saved entry, within the [accepted set](#endpoint-conventions) |
 | `providers.<name>.protocol` | read/write | `openai-chat`, `openai-responses`, or `anthropic` |
 | `providers.<name>.defaultModel` | read/write | Per-entry default model |
 | `providers.<name>.sessionHeader` | read/write | Header name for a session identifier; an empty value unsets it |
@@ -44,19 +45,28 @@ The proxy and the session service start detached, are reused while healthy, and 
 
 You can also start and stop a proxy without a launch; see [Using the Session Proxy without the launcher](session-proxy.md).
 
+## maxCapturedOutputBytes
+
+`config get maxCapturedOutputBytes` and `config set maxCapturedOutputBytes <bytes>` read and write the per-stream cap on harness output captured during a print-mode launch. The value is a plain non-negative integer in raw bytes, no larger than 1,073,741,824. Write it without a suffix, sign, separator, or whitespace. `4194304` is valid; `4 MiB`, `+4194304`, `1,048,576`, and `4194304 ` are not. A `config set` value outside that range exits with code 2 and changes nothing.
+
+A value of `0` disables the cap, and capture is unbounded. When the key is unset or cleared, the launcher applies the default of 4 MiB (4,194,304 bytes) per stream. The cap applies to stdout and stderr independently, so each stream is limited to that many bytes. GUI harness launches are exempt; their captured output is never truncated.
+
+At launch, the launcher reads the stored value before starting the harness. A hand-edited settings file can hold a number that deserializes yet falls outside the supported range, either negative or above the ceiling. The launcher ignores that value, prints a warning to stderr, applies the default, and continues the launch. A value of the wrong JSON type, such as a float, a quoted number, or one too large for a 64-bit integer, fails while the settings file loads. The launcher refuses the whole load with exit code 7, leaves the file untouched, and prints the parse failure on stderr.
+
 ## Clearing and resetting
 
 `config clear` removes a saved default without deleting provider entries:
 
 ```bash
 harness-shifter config clear defaultReasoningLevel
+harness-shifter config clear maxCapturedOutputBytes
 harness-shifter config clear defaultModel <provider>
 harness-shifter config clear defaultModel
 ```
 
-`defaultReasoningLevel` is global and takes no provider name. `defaultModel` takes an optional provider: with one it clears that provider's default model, and without one it clears every provider's default model. Clearing a default that is already empty succeeds without a write. An unknown key exits with code 2; an unknown provider name exits with code 8.
+`defaultReasoningLevel` and `maxCapturedOutputBytes` are global and take no provider name. `defaultModel` takes an optional provider: with one it clears that provider's default model, and without one it clears every provider's default model. Clearing a default that is already empty succeeds without a write. An unknown key exits with code 2; an unknown provider name exits with code 8.
 
-`config reset` wipes all saved providers, their default models, the `defaultProvider` pointer, and `defaultReasoningLevel`, deleting the stored keys along with the entries. On an interactive terminal it asks `Reset all saved providers, defaults, and stored keys? This cannot be undone.`; declining leaves everything unchanged and exits 0. With no terminal to answer, the command exits with code 2 and points at `--yes`. `config reset --yes` skips the prompt and wipes without asking. A credential-store failure during the wipe is reported on stderr and exits with code 7; the saved configuration is still reset. If the settings file itself cannot be written, that failure is reported the same way and also exits 7, but the file is left as it was and may still reference credentials the wipe deleted.
+`config reset` wipes all saved providers, their default models, the `defaultProvider` pointer, and `defaultReasoningLevel`, deleting the stored keys along with the entries. On an interactive terminal it asks `Reset all saved providers, defaults, and stored keys? This cannot be undone.`; declining leaves everything unchanged and exits 0. With no terminal to answer, the command exits with code 2 and points at `--yes`. `config reset --yes` skips the prompt and wipes without asking. A credential-store failure during the wipe is reported on stderr and exits with code 7; the saved configuration is still reset. If the settings file itself cannot be written, that failure is reported the same way and also exits 7, but the file is left as it was and the stored keys remain in place.
 
 ## Providers
 
@@ -70,7 +80,7 @@ harness-shifter provider set-key <name> [--key SECRET | --key-env VAR]
 harness-shifter provider clear-key <name>
 ```
 
-`provider add` creates an entry, or replaces an existing one of the same name. Both `--endpoint` and `--protocol` are required; the URL shape each protocol expects is covered in [Endpoint conventions](#endpoint-conventions). A malformed URL or an unknown protocol name exits with code 2. The command doesn't move the default pointer, so run `config set defaultProvider <name>` after your first `add`; the success message says the same thing.
+`provider add` creates an entry, or replaces an existing one of the same name. The command requires both `--endpoint` and `--protocol`. [Endpoint conventions](#endpoint-conventions) covers the URL shape each protocol expects and the accepted URL set. A URL outside that set or an unknown protocol name exits with code 2. The command doesn't move the default pointer, so run `config set defaultProvider <name>` after your first `add`; the success message says the same thing.
 
 Without `--key`, `provider add` shows a `Set an API key for '<name>'? [y/N]` prompt on an interactive terminal, or a `Replace` prompt when the entry already has a key, and hides what you type. Answering no, pressing Enter at the hidden prompt, or piping input through stdin all leave the entry keyless, which is valid. `--key` skips the prompt, which is convenient for scripts but puts the secret in your shell history. If talking to the credential store fails, the command exits with code 7 and writes nothing.
 
@@ -94,7 +104,7 @@ harness-shifter provider model remove <provider> <name>
 harness-shifter provider model list <provider>
 ```
 
-`provider model add` appends a new entry to the catalog. `--protocol` is optional; when omitted the entry inherits the provider's default protocol. `--endpoint URL` is optional too. It stores an endpoint override for that one model, so a single provider entry can serve a gateway that exposes a different endpoint per model. The URL must be absolute, as `provider add` also requires, and a malformed URL exits with code 2. Without the flag the entry inherits the provider's default endpoint, and the provider's API key stays the only credential: there is no per-model key.
+`provider model add` appends a new entry to the catalog. `--protocol` is optional; when omitted the entry inherits the provider's default protocol. `--endpoint URL` is optional too. It stores an endpoint override for that one model, so a single provider entry can serve a gateway that exposes a different endpoint per model. The URL follows the same accepted set as `provider add` (see [Endpoint conventions](#endpoint-conventions)), and a URL outside it exits with code 2. Without the flag the entry inherits the provider's default endpoint, and the provider's API key stays the only credential: there is no per-model key.
 
 A name that is already listed for the provider (case-insensitively) exits with code 2 rather than replacing the existing entry. Remove it first with `provider model remove` if you want to change it; there is no update verb, so changing a protocol or an endpoint means remove and re-add. `provider model remove` deletes the entry, and a model name that is not listed exits with code 2. `provider model list` prints each entry's name, its protocol (or `(provider default)`), and its endpoint (or `(provider default)`).
 
@@ -130,7 +140,9 @@ The maintainers set the list in a release rather than inferring it from variable
 
 ## Endpoint conventions
 
-The endpoint is the base URL the harness talks to, and the conventions differ by protocol:
+The endpoint is the base URL the harness talks to, and the conventions differ by protocol.
+
+An endpoint must be an absolute `https://` URL with a host name or IP address, or an `http://` URL whose host is `localhost`, a `.localhost` name, or an IP address literal (loopback or LAN). The launcher refuses credentials embedded in the authority (`https://user:pass@host/v1`) and caps the URL at 2048 characters. These rules apply at every entry point: `provider add`, `provider model add --endpoint`, `config set providers.<name>.endpoint`, `--endpoint`, the wizard's endpoint prompt and saved-provider picker, and a stored endpoint read at launch (including a per-model endpoint override). A URL outside the set exits with code 2 from a command or a launch. The wizard prints an error and prompts again instead of exiting. `config set providers.<name>.endpoint <url>` repairs a provider's stored endpoint, but it does not change a per-model endpoint override, which the launch still uses and refuses. Remove that model with `provider model remove` and add it again with a valid `--endpoint`, as the [Provider models](#provider-models) section describes. A complete `--endpoint`/`--protocol` pair overrides both for one launch.
 
 - **OpenAI-style** (`openai-chat`, `openai-responses`; `codex`, `copilot`, `opencode`): include `/v1`, as in `https://api.example.com/v1`. These harnesses append request paths such as `/chat/completions` to the base themselves.
 - **Anthropic** (`anthropic`): the base depends on the harness. `claude-code` appends `/v1/messages` to `ANTHROPIC_BASE_URL`, so give it a base without `/v1`, as in `https://api.example.com`. `opencode` and `copilot` append only `/messages`, so give them a base that already ends in `/v1`, as in `https://api.anthropic.com/v1`. Giving Claude Code a `/v1` base requests `.../v1/v1/messages`; giving OpenCode a base without it requests `.../messages`.

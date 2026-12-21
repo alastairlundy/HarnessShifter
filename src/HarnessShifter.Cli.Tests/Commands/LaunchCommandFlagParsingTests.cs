@@ -508,6 +508,25 @@ public class LaunchCommandFlagParsingTests
     }
 
     [Test]
+    [Arguments("file:///C:/Windows/win.ini")]
+    [Arguments("http://api.example.com/v1")]
+    [Arguments("https://user:pass@api.example.com/v1")]
+    public async Task ParseEndpoint_refuses_unsafe_urls(string value)
+    {
+        bool threw = false;
+        try
+        {
+            _ = LaunchCommand.ParseEndpoint(value);
+        }
+        catch (ArgumentException)
+        {
+            threw = true;
+        }
+
+        await Assert.That(threw).IsTrue();
+    }
+
+    [Test]
     public async Task ParseProtocol_maps_correctly()
     {
         await Assert.That(LaunchCommand.ParseProtocol("openai-chat")).IsEqualTo(ProtocolKind.OpenAiChat);

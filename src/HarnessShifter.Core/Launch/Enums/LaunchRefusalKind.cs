@@ -30,7 +30,7 @@ public enum LaunchRefusalKind
     /// <summary>--endpoint was given without --protocol.</summary>
     EndpointWithoutProtocol,
 
-    /// <summary>--endpoint is not an absolute URL.</summary>
+    /// <summary>An endpoint is outside the launcher's accepted URL set.</summary>
     InvalidEndpoint,
 
     /// <summary>--protocol is not one of the known protocol words.</summary>

@@ -32,26 +32,25 @@ public static class ProviderResolution
         string? model)
         => Resolve(settings, providerName, endpoint, protocol, model, applyUnlistedModelGuard: true);
 
-
-
     /// <summary>
     /// Resolve a saved entry for the management and read paths (config
-    /// pointer writes, key lifecycle, the wizard's prefill read): identical
-    /// selection, pairing, and failure shapes, but no unlisted-model guard -
-    /// that refusal belongs to launch and must never block writing a pointer
-    /// or removing, re-keying, or repairing the provider that carries a
-    /// broken default model.
+    /// pointer writes, key lifecycle, the wizard's prefill read). Selection,
+    /// pairing, and failure shapes match launch, but neither the
+    /// unlisted-model guard nor the stored-endpoint gate applies. Those
+    /// refusals belong to launch and must never block writing a pointer,
+    /// removing, re-keying, or repairing the provider that carries a broken
+    /// default model or URL.
     /// </summary>
     public static ProviderResolutionResult ResolveEntry(
         LauncherSettings settings,
         string? providerName)
-        => Resolve(settings, providerName, endpoint: null, protocol: null, model: null,
-            applyUnlistedModelGuard: false);
+        => ResolveCore(settings, providerName, endpoint: null, protocol: null, model: null,
+            applyUnlistedModelGuard: false, validateStoredEndpoint: false);
 
     /// <summary>
-    /// The flag pair is validated and parsed first, then the saved entry is
-    /// selected, then the session overrides are layered: every step keeps the
-    /// decision order (and failure messages) of the single-pass resolution.
+    /// Launch resolution with the unlisted-model guard waived (Claude Code's
+    /// model IDs are never in a curated list). The stored-endpoint gate is not
+    /// waivable. This path still leads to a spawned process's environment.
     /// </summary>
     public static ProviderResolutionResult Resolve(
         LauncherSettings settings,
@@ -60,6 +59,22 @@ public static class ProviderResolution
         string? protocol,
         string? model,
         bool applyUnlistedModelGuard)
+        => ResolveCore(settings, providerName, endpoint, protocol, model,
+            applyUnlistedModelGuard, validateStoredEndpoint: true);
+
+    /// <summary>
+    /// The flag pair is validated and parsed first, then the saved entry is
+    /// selected, then the session overrides are layered: every step keeps the
+    /// decision order (and failure messages) of the single-pass resolution.
+    /// </summary>
+    private static ProviderResolutionResult ResolveCore(
+        LauncherSettings settings,
+        string? providerName,
+        string? endpoint,
+        string? protocol,
+        string? model,
+        bool applyUnlistedModelGuard,
+        bool validateStoredEndpoint)
     {
         ProviderResolutionResult? failure = ValidateFlags(
             endpoint, protocol, out Uri? endpointUri, out ProtocolKind? protocolKind);
@@ -92,7 +107,8 @@ public static class ProviderResolution
         // stored per-model endpoint is silently ignored when it is passed.
         string? effectiveModel = model ?? entry.DefaultModel;
         SessionOverrides overrides = ResolveOverrides(
-            entry, effectiveModel, endpointUri, protocolKind, applyUnlistedModelGuard);
+            entry, effectiveModel, endpointUri, protocolKind,
+            applyUnlistedModelGuard, validateStoredEndpoint);
         if (overrides.Failure is not null)
         {
             return overrides.Failure;
@@ -149,11 +165,9 @@ public static class ProviderResolution
             return null;
         }
 
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri))
+        if (!EndpointValidator.TryParse(endpoint, out Uri? uri))
         {
-            return Fail(
-                ProviderResolutionFailure.InvalidEndpoint,
-                $"Invalid endpoint '{endpoint}': must be an absolute URL.");
+            return Fail(ProviderResolutionFailure.InvalidEndpoint, EndpointValidator.ErrorMessage(endpoint));
         }
 
         ProtocolKind? kind = TryParseProtocol(protocol);
@@ -228,7 +242,8 @@ public static class ProviderResolution
         string? effectiveModel,
         Uri? endpointUri,
         ProtocolKind? protocolKind,
-        bool applyUnlistedModelGuard)
+        bool applyUnlistedModelGuard,
+        bool validateStoredEndpoint)
     {
         if (endpointUri is not null && protocolKind is not null)
         {
@@ -251,6 +266,22 @@ public static class ProviderResolution
 
             protocol = listed.Protocol ?? entry.DefaultProtocol;
             baseUri = listed.Endpoint ?? entry.BaseUri;
+        }
+
+        // A stored endpoint (including a per-model override) comes from a
+        // settings file that may have been hand-edited. It crosses the same
+        // gate as a typed flag before any env var or catalogue fetch sees it,
+        // independently of the unlisted-model guard. Waiving that guard for
+        // Claude Code does not waive the URL gate. IsAllowed also caps the
+        // emitted URL, which never passed through TryParse's length check.
+        if (validateStoredEndpoint && !EndpointValidator.IsAllowed(baseUri))
+        {
+            return new SessionOverrides(
+                baseUri,
+                protocol,
+                Fail(
+                    ProviderResolutionFailure.InvalidEndpoint,
+                    EndpointValidator.ErrorMessage(baseUri.ToString())));
         }
 
         return new SessionOverrides(baseUri, protocol, null);

@@ -1,16 +1,28 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using HarnessShifter.Core.Settings;
 
 namespace HarnessShifter.Core.Configuration;
 
 public sealed class BackupService
 {
     private readonly string _backupsDirectory;
+    private readonly IReadOnlySet<string> _allowedTargets;
     private readonly List<BackupRecord> _currentLaunchBackups = [];
 
-    public BackupService(string backupsDirectory)
+    /// <summary>
+    /// Creates the service over a backup directory. By default only the files
+    /// the launcher owns may be restored by crash recovery: the settings file
+    /// and key file beside the backups directory, plus the Codex config file.
+    /// A caller can narrow or replace that set explicitly (tests use custom
+    /// targets); the default is deliberately not "any path", because markers
+    /// are discovered by globbing a writable directory and their target comes
+    /// from the marker's JSON - an unvalidated target is an arbitrary write.
+    /// </summary>
+    public BackupService(string backupsDirectory, IEnumerable<string>? allowedTargetPaths = null)
     {
         _backupsDirectory = backupsDirectory;
+        _allowedTargets = NormalizeTargets(allowedTargetPaths ?? DefaultAllowedTargets(backupsDirectory));
         Directory.CreateDirectory(_backupsDirectory);
     }
 
@@ -106,7 +118,18 @@ public sealed class BackupService
         }
     }
 
-    public async Task SelfHealAsync(CancellationToken cancellationToken = default)
+    public Task SelfHealAsync(CancellationToken cancellationToken = default) =>
+        SelfHealCoreAsync(assumeSettingsLockHeld: false, cancellationToken);
+
+    /// <summary>
+    /// Self-heal for a caller that already holds the settings lock. The
+    /// settings lock is not reentrant, so this entry point skips taking it
+    /// again for a settings target.
+    /// </summary>
+    internal Task SelfHealLockedAsync(CancellationToken cancellationToken = default) =>
+        SelfHealCoreAsync(assumeSettingsLockHeld: true, cancellationToken);
+
+    private async Task SelfHealCoreAsync(bool assumeSettingsLockHeld, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(_backupsDirectory))
         {
@@ -123,14 +146,101 @@ public sealed class BackupService
                 continue;
             }
 
+            // The marker lives in a directory the user (or anything running as
+            // the user) can write, so its target is data, not authority. Never
+            // let a hand-authored marker steer a write outside the files this
+            // launcher owns. Leave the marker in place for diagnosis.
+            if (!IsAllowedTarget(record.TargetPath))
+            {
+                await Console.Error.WriteLineAsync(
+                    $"Ignoring backup marker '{Path.GetFileName(backupFile)}': " +
+                    "its target is not a file managed by HarnessShifter.").ConfigureAwait(false);
+                continue;
+            }
+
             if (record.Persisted)
             {
                 continue;
             }
 
+            await RestoreMarkerAsync(record, backupFile, json, assumeSettingsLockHeld, cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    private async Task RestoreMarkerAsync(
+        BackupRecord record,
+        string backupFile,
+        string json,
+        bool assumeSettingsLockHeld,
+        CancellationToken cancellationToken)
+    {
+        // Another process can still be committing a settings migration
+        // under the settings lock when this pass reads its marker.
+        // Reading the marker here and restoring it later, without
+        // that lock, can overwrite the committed file and any save
+        // that follows it.
+        // Take the lock for a settings target, then confirm the marker
+        // still holds the bytes this pass read. A committed migration
+        // deletes its marker, so a missing or changed marker means
+        // this pass must not restore anything. If the lock stays busy
+        // for the full try (100 attempts), skip this marker and leave
+        // it for the next heal pass. Skipping the restore does not
+        // replay stale bytes.
+        IDisposable? settingsLock = null;
+        try
+        {
+            if (!assumeSettingsLockHeld && IsSettingsTarget(record.TargetPath))
+            {
+                try
+                {
+                    settingsLock = await CrossProcessFileLock.AcquireAsync(
+                        SettingsLockPath(), cancellationToken, maxAttempts: 100).ConfigureAwait(false);
+                }
+                catch (IOException)
+                {
+                    return;
+                }
+
+                if (!File.Exists(backupFile))
+                {
+                    return;
+                }
+
+                string currentJson = await File.ReadAllTextAsync(backupFile, cancellationToken).ConfigureAwait(false);
+                if (!string.Equals(currentJson, json, StringComparison.Ordinal))
+                {
+                    return;
+                }
+            }
+
             await RestoreRecordAsync(record, cancellationToken).ConfigureAwait(false);
             File.Delete(backupFile);
         }
+        finally
+        {
+            settingsLock?.Dispose();
+        }
+    }
+
+    private string SettingsPathForLock()
+    {
+        string backupsDirectory = Path.GetFullPath(_backupsDirectory);
+        string configDirectory = Path.GetDirectoryName(backupsDirectory) ?? backupsDirectory;
+        return Path.Combine(configDirectory, "HarnessShifter-launcher.json");
+    }
+
+    private string SettingsLockPath() => SettingsPathForLock() + ".lock";
+
+    private bool IsSettingsTarget(string targetPath)
+    {
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return string.Equals(
+            Path.GetFullPath(targetPath),
+            SettingsPathForLock(),
+            comparison);
     }
 
     private async Task RestoreRecordAsync(BackupRecord record, CancellationToken cancellationToken)
@@ -149,6 +259,75 @@ public sealed class BackupService
         {
             File.Delete(record.TargetPath);
         }
+    }
+
+    private bool IsAllowedTarget(string targetPath)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath))
+        {
+            return false;
+        }
+
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(targetPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+
+        return _allowedTargets.Contains(fullPath);
+    }
+
+    private static IReadOnlySet<string> NormalizeTargets(IEnumerable<string> paths)
+    {
+        StringComparer comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+
+        HashSet<string> result = new(comparer);
+        foreach (string path in paths)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                continue;
+            }
+
+            try
+            {
+                result.Add(Path.GetFullPath(path));
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                // An unusable default entry cannot authorize a write.
+            }
+        }
+
+        return result;
+    }
+
+    private static IEnumerable<string> DefaultAllowedTargets(string backupsDirectory)
+    {
+        // The launcher's backups directory always lives under the config
+        // directory; the two owned files are its siblings.
+        string configDirectory = Path.GetDirectoryName(Path.GetFullPath(backupsDirectory))
+            ?? Path.GetFullPath(backupsDirectory);
+
+        yield return Path.Combine(configDirectory, "HarnessShifter-launcher.json");
+        yield return Path.Combine(configDirectory, "HarnessShifter-keys.json");
+
+        // Same resolution rule as the Codex adapter: CODEX_HOME wins, else
+        // ~/.codex. Kept local deliberately - a configuration service should
+        // not depend on an adapter for its write boundary.
+        string? codexHome = Environment.GetEnvironmentVariable("CODEX_HOME");
+        yield return string.IsNullOrWhiteSpace(codexHome)
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".codex",
+                "config.toml")
+            : Path.Combine(codexHome, "config.toml");
     }
 
     private string GetBackupPath(string targetPath)

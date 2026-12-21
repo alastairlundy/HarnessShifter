@@ -371,19 +371,14 @@ new FakeTerminalProbe(),
 
     private sealed class StubLaunchRunner(int exitCode) : ILaunchRunner
     {
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
+        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(exitCode);
         }
 
-        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            return RunAsync(plan, cancellationToken);
-        }
-
         public Task<int> RunInteractiveAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
-            return RunAsync(plan, cancellationToken);
+            return Task.FromResult(exitCode);
         }
 
         public int Handoff(LaunchPlan plan)

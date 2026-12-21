@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Library</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <!-- Gates the trim, AOT, and single-file analyzers on every build. -->
+        <IsAotCompatible>true</IsAotCompatible>
+        <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- The helper binds a real Kestrel listener, so it needs the ASP.NET
+             Core shared framework and no NuGet packages. -->
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+
+</Project>

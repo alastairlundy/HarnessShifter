@@ -668,7 +668,8 @@ public sealed class WizardPipeline
                 return (EndpointText.TrimTrailingPathSlash(chosen.BaseUri), chosen.DefaultProtocol, chosen);
 
             await Task.Run(() => _console.WriteError(
-                    $"Invalid endpoint '{chosen.BaseUri}' on saved provider '{chosen.Name}': must be an absolute http:// or https:// URL. Pick another provider or add a new one."),
+                    EndpointValidator.ErrorMessage(chosen.BaseUri.ToString()) +
+                    $" On saved provider '{chosen.Name}', pick another provider or add a new one."),
                 cancellationToken).ConfigureAwait(false);
         }
     }
@@ -716,8 +717,12 @@ public sealed class WizardPipeline
     };
 
     /// <summary>
-    /// Re-prompts for the endpoint URL until a non-empty absolute http(s) URL is entered, hinting at the <paramref name="protocol"/>'s /v1
-    /// convention in the prompt and in every refusal (empty, schemeless, or non-http(s)) written before each re-prompt. Returns <see langword="null"/> only on
+    /// Re-prompts until the user enters a non-empty URL in the launcher's
+    /// accepted set. The prompt and every refusal (empty, schemeless, or
+    /// outside the accepted set) print the <paramref name="protocol"/>'s /v1
+    /// convention hint. The refusal text comes from
+    /// <see cref="EndpointValidator.ErrorMessage"/>, the same one the CLI
+    /// flags and resolution use. Returns <see langword="null"/> only on
     /// cancellation.
     /// </summary>
     private async Task<string?> PromptValidEndpointAsync(
@@ -755,8 +760,8 @@ public sealed class WizardPipeline
                 }
 
                 await Task.Run(() => _console.WriteError(
-                        $"Invalid endpoint '{input}': must be an absolute http:// or https:// URL " +
-                        $"({hint}). Press Ctrl+C to cancel."),
+                        EndpointValidator.ErrorMessage(input) +
+                        $" ({hint}). Press Ctrl+C to cancel."),
                     cancellationToken).ConfigureAwait(false);
                 continue;
             }
@@ -768,17 +773,16 @@ public sealed class WizardPipeline
     }
 
     /// <summary>
-    /// True when <paramref name="value"/> parses as an absolute <c>http://</c> or <c>https://</c> URL - the same
-    /// <c>Uri.TryCreate(..., UriKind.Absolute, ...)</c> gate every other endpoint parse in the repo uses, narrowed to the two schemes the
-    /// launcher can actually speak. With <c>UriKind.Absolute</c> a schemeless entry does not parse at all (the one-arg <c>new Uri(string)</c> would
-    /// throw a UriFormatException that escapes the wizard), and any other scheme fails the check, so neither can reach
-    /// <c>new Uri(providerResult.endpoint)</c> upstream.
+    /// True when <paramref name="value"/> is an endpoint the launcher may
+    /// actually use. Delegates to <see cref="EndpointValidator"/>, the same
+    /// gate used by the CLI flags, config writes and launch resolution, so a
+    /// wizard-entered URL cannot be less restricted than one from any other
+    /// source. A schemeless or over-long entry does not parse, and neither
+    /// <c>file:</c>, embedded credentials, nor <c>http:</c> to a non-local
+    /// host can reach <c>new Uri(providerResult.endpoint)</c> upstream.
     /// </summary>
     private static bool IsHttpEndpoint(string value) =>
-        Uri.TryCreate(value, UriKind.Absolute, out Uri? parsed)
-        && parsed is not null
-        && (string.Equals(parsed.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal)
-            || string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal));
+        EndpointValidator.TryParse(value, out _);
 
     private async Task<string?> RunKeyStepAsync(
         Provider effectiveProvider,

@@ -115,6 +115,198 @@ public class SettingsStoreTests
         """;
 
     [Test]
+    public async Task Load_without_output_cap_field_leaves_it_null()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            SettingsStore store = new SettingsStore(tempDir);
+            await WriteRawSettings(store, CurrentJson("plain")).ConfigureAwait(true);
+
+            LauncherSettings loaded = await store.LoadAsync().ConfigureAwait(true);
+
+            await Assert.That(loaded.MaxCapturedOutputBytes).IsNull();
+            await Assert.That(loaded.SchemaVersion).IsEqualTo(LauncherSettings.CurrentSchemaVersion);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task Load_of_a_schema_version_3_file_preserves_the_output_cap_and_save_stamps_the_current_version()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            SettingsStore store = new SettingsStore(tempDir);
+            await WriteRawSettings(
+                store,
+                """
+                {
+                  "providers": [],
+                  "defaultProvider": "",
+                  "maxCapturedOutputBytes": 1048576,
+                  "schemaVersion": 3
+                }
+                """).ConfigureAwait(true);
+
+            LauncherSettings loaded = await store.LoadAsync().ConfigureAwait(true);
+
+            await Assert.That(loaded.MaxCapturedOutputBytes).IsEqualTo(1_048_576L);
+            await Assert.That(loaded.SchemaVersion).IsEqualTo(LauncherSettings.CurrentSchemaVersion);
+
+            store.Save(loaded);
+
+            using JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true));
+            await Assert.That(document.RootElement.GetProperty("schemaVersion").GetInt32())
+                .IsEqualTo(LauncherSettings.CurrentSchemaVersion);
+            await Assert.That(document.RootElement.GetProperty("maxCapturedOutputBytes").GetInt64())
+                .IsEqualTo(1_048_576L);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task UpdateAsync_preserves_a_cap_committed_after_the_caller_loaded()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            SettingsStore store = new SettingsStore(tempDir);
+            store.Save(new LauncherSettings
+            {
+                Providers =
+                [
+                    new Provider
+                    {
+                        Name = "work",
+                        BaseUri = new Uri("https://api.example.com/v1"),
+                        DefaultProtocol = ProtocolKind.OpenAiChat,
+                    }
+                ],
+                DefaultProvider = "work",
+                MaxCapturedOutputBytes = 0,
+            });
+
+            // Another writer commits a finite cap after this caller loaded.
+            LauncherSettings stale = await store.LoadAsync().ConfigureAwait(true);
+            store.Save(stale with { MaxCapturedOutputBytes = 1_048_576 });
+
+            await store.UpdateAsync(current =>
+            {
+                current.Providers[0] = current.Providers[0] with { DefaultModel = "gpt-5" };
+                return current;
+            }).ConfigureAwait(true);
+
+            LauncherSettings loaded = await store.LoadAsync().ConfigureAwait(true);
+            await Assert.That(loaded.MaxCapturedOutputBytes).IsEqualTo(1_048_576L);
+            await Assert.That(loaded.Providers[0].DefaultModel).IsEqualTo("gpt-5");
+
+            string before = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
+            await store.UpdateAsync(_ => null).ConfigureAwait(true);
+            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true)).IsEqualTo(before);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task Round_trip_preserves_the_output_cap()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            SettingsStore store = new SettingsStore(tempDir);
+            LauncherSettings settings = new()
+            {
+                Providers =
+                [
+                    new Provider
+                    {
+                        Name = "work",
+                        BaseUri = new Uri("https://api.example.com/v1"),
+                        DefaultProtocol = ProtocolKind.OpenAiChat,
+                    }
+                ],
+                DefaultProvider = "work",
+                MaxCapturedOutputBytes = 0,
+            };
+
+            store.Save(settings);
+            LauncherSettings disabled = await store.LoadAsync().ConfigureAwait(true);
+            await Assert.That(disabled.MaxCapturedOutputBytes).IsEqualTo(0L);
+
+            settings = settings with { MaxCapturedOutputBytes = 4_194_304 };
+            store.Save(settings);
+            LauncherSettings capped = await store.LoadAsync().ConfigureAwait(true);
+            await Assert.That(capped.MaxCapturedOutputBytes).IsEqualTo(4_194_304L);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task Load_current_schema_tolerates_the_output_cap_and_an_unknown_field()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            SettingsStore store = new SettingsStore(tempDir);
+            await WriteRawSettings(store, """
+                {
+                  "providers": [
+                    {
+                      "name": "capped",
+                      "baseUri": "https://api.capped.example/v1",
+                      "protocol": 0
+                    }
+                  ],
+                  "defaultProvider": "capped",
+                  "maxCapturedOutputBytes": 8388608,
+                  "someFutureSetting": { "enabled": true },
+                  "schemaVersion": 3
+                }
+                """).ConfigureAwait(true);
+
+            LauncherSettings loaded = await store.LoadAsync().ConfigureAwait(true);
+
+            await Assert.That(loaded.Providers).Count().IsEqualTo(1);
+            await Assert.That(loaded.Providers[0].Name).IsEqualTo("capped");
+            await Assert.That(loaded.DefaultProvider).IsEqualTo("capped");
+            await Assert.That(loaded.MaxCapturedOutputBytes).IsEqualTo(8_388_608L);
+            await Assert.That(loaded.SchemaVersion).IsEqualTo(LauncherSettings.CurrentSchemaVersion);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
     public async Task Round_trip_persists_and_loads_settings()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
@@ -318,7 +510,10 @@ public class SettingsStoreTests
             await Assert.That(markerJson.Contains("sk-current-plaintext")).IsFalse();
             await Assert.That(markerJson.Contains("harness-shifter-key:plaintext")).IsTrue();
             await Assert.That(markerJson.Contains("hgkey:legacy")).IsTrue();
-            await Assert.That(markerJson.Contains($"\"schemaVersion\": {LauncherSettings.CurrentSchemaVersion}")).IsTrue();
+            // The marker keeps the declared stamp from the fixture (version
+            // 3). Replaying it restores the sanitized file. A build that
+            // reads version 3 can still load that file.
+            await Assert.That(markerJson.Contains("\"schemaVersion\": 3")).IsTrue();
         }
         finally
         {
@@ -393,6 +588,41 @@ public class SettingsStoreTests
     }
 
     [Test]
+    public async Task Load_malformed_json_throws_a_typed_refusal_and_leaves_the_file_untouched()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
+        try
+        {
+            FakeSecureKeyStore keyStore = new FakeSecureKeyStore();
+            SettingsStore store = new SettingsStore(tempDir, keyStore);
+            await WriteRawSettings(store, """{ "schemaVersion": 3, "providers": [ }""").ConfigureAwait(true);
+            string before = await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true);
+
+            Exception? caught = null;
+            try
+            {
+                await store.LoadAsync().ConfigureAwait(true);
+            }
+            catch (SettingsFileFormatException ex)
+            {
+                caught = ex;
+            }
+
+            await Assert.That(caught).IsNotNull();
+            await Assert.That(caught!.Message).Contains("not valid JSON");
+            await Assert.That(caught.Message).Contains(store.SettingsFilePath);
+            await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true)).IsEqualTo(before);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
     public async Task Load_missing_schema_version_throws_a_typed_refusal()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");
@@ -420,7 +650,7 @@ public class SettingsStoreTests
             // version would read it as an empty current-shape file and lose
             // its entries at the next save.
             await Assert.That(caught.Message).Contains("legacy backends shape");
-            await Assert.That(caught.Message.Contains("3 for a current one")).IsFalse();
+            await Assert.That(caught.Message.Contains($"{LauncherSettings.CurrentSchemaVersion} for a current one")).IsFalse();
             await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true)).IsEqualTo(before);
         }
         finally
@@ -454,7 +684,7 @@ public class SettingsStoreTests
 
             await Assert.That(caught).IsNotNull();
             await Assert.That(caught.Message).Contains("unsupported settings schema version");
-            await Assert.That(caught.Message).Contains("3 for a current one");
+            await Assert.That(caught.Message).Contains($"{LauncherSettings.CurrentSchemaVersion} for a current one");
             await Assert.That(await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true)).IsEqualTo(before);
         }
         finally
@@ -595,10 +825,10 @@ public class SettingsStoreTests
             using JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(store.SettingsFilePath).ConfigureAwait(true));
             JsonElement root = document.RootElement;
 
-            // The single schemaVersion bump for this migration is part of the
-            // contract: 3 is pinned literally, not read back from the constant
+            // The schemaVersion bump for this migration is part of the
+            // contract: 4 is pinned literally, not read back from the constant
             // the file was just stamped with.
-            await Assert.That(root.GetProperty("schemaVersion").GetInt32()).IsEqualTo(3);
+            await Assert.That(root.GetProperty("schemaVersion").GetInt32()).IsEqualTo(4);
             await Assert.That(root.GetProperty("defaultProvider").GetString()).IsEqualTo("work");
             await Assert.That(root.GetProperty("providers").GetArrayLength()).IsEqualTo(1);
             await Assert.That(root.TryGetProperty("backends", out _)).IsFalse();

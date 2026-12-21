@@ -49,7 +49,7 @@ A credential-store call failed, the settings file could not be written, or the l
 
 ## A launch exits 2
 
-Common causes are an incomplete `--endpoint`/`--protocol` pair, a malformed URL or unknown protocol, an Anthropic base URL that already ends in `/v1` or `/messages`, `-p` against a harness with no one-shot mode or with no prompt, `--confirm-running` against a CLI harness, and an unknown or read-only `config` key. The pair must be passed together. Endpoint shapes are covered in [Endpoint conventions](configuration.md#endpoint-conventions).
+Common causes are an incomplete `--endpoint`/`--protocol` pair, a URL outside the accepted set (an `http://` endpoint whose host is not localhost or an IP address, credentials embedded in the URL, an over-long URL, or a non-http(s) scheme) or an unknown protocol, an Anthropic base URL that already ends in `/v1` or `/messages`, `-p` against a harness with no one-shot mode or with no prompt, `--confirm-running` against a CLI harness, and an unknown or read-only `config` key. Pass the pair together. The launcher also refuses a stored or per-model endpoint outside the set at launch. [Endpoint conventions](configuration.md#endpoint-conventions) covers endpoint shapes and the accepted set.
 
 ## A launch exits 9
 

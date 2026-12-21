@@ -397,14 +397,11 @@ public class LaunchFlowQualificationTests
 
     private sealed class TestLaunchRunner : ILaunchRunner
     {
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default) =>
-            Task.FromResult(0);
-
         public Task<int> RunWithoutTimeoutAsync(
-            LaunchPlan plan, CancellationToken cancellationToken = default) => RunAsync(plan, cancellationToken);
+            LaunchPlan plan, CancellationToken cancellationToken = default) => Task.FromResult(0);
 
         public Task<int> RunInteractiveAsync(
-            LaunchPlan plan, CancellationToken cancellationToken = default) => RunAsync(plan, cancellationToken);
+            LaunchPlan plan, CancellationToken cancellationToken = default) => Task.FromResult(0);
 
         public int Handoff(LaunchPlan plan) => 0;
     }
