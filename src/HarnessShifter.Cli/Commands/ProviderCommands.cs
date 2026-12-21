@@ -600,35 +600,74 @@ internal sealed class ProviderCommands : Command
                 return 0;
             }
 
-            // A legacy plaintext key predates the store and has no entry there, so only a reference is worth deleting from the credential store.
-            if (KeyReference.IsReference(entry.ApiKey))
-            {
-                try
-                {
-                    await _keyStore.DeleteAsync(KeyReference.ForProvider(entry.Name), cancellationToken)
-                        .ConfigureAwait(true);
-                }
-                catch (SecureKeyStoreException ex)
-                {
-                    await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(true);
-                    return (int)LaunchExitCode.ConfigRestoreFailure;
-                }
-            }
+            string? refusalMessage = null;
+            int refusalExitCode = 0;
+            string? deleteFailure = null;
+            bool committed = false;
 
-            int updateExitCode = await ConfigCommand.TryUpdateSettingsAsync(_settingsStore, current =>
-            {
-                int index = ConfigKeyResolver.IndexOfProvider(current.Providers, entry.Name);
-                if (index < 0)
+            // Validate the provider identity and delete the referenced credential
+            // under the settings lock, so a replacement provider with the same name
+            // cannot lose its key to this command's selection.
+            int updateExitCode = await ConfigCommand.TryUpdateSettingsAsync(_settingsStore,
+                async (current, token) =>
                 {
-                    return null;
-                }
+                    int index = ConfigKeyResolver.IndexOfProvider(current.Providers, entry.Name);
+                    if (index < 0)
+                    {
+                        refusalMessage = $"unknown provider name '{entry.Name}'.";
+                        refusalExitCode = (int)LaunchExitCode.UnknownProviderName;
+                        return null;
+                    }
 
-                current.Providers[index] = current.Providers[index] with { ApiKey = null };
-                return current;
-            }, cancellationToken).ConfigureAwait(true);
+                    Provider currentEntry = current.Providers[index];
+                    if (!MatchesProviderDefinition(currentEntry, entry))
+                    {
+                        refusalMessage =
+                            $"Provider '{entry.Name}' changed while the command was in progress; " +
+                            "the API key was not cleared. Re-run the command.";
+                        refusalExitCode = (int)LaunchExitCode.UsageError;
+                        return null;
+                    }
+
+                    // A legacy plaintext key predates the store and has no entry there, so only a reference is worth deleting from the credential store.
+                    if (KeyReference.IsReference(entry.ApiKey))
+                    {
+                        try
+                        {
+                            await _keyStore.DeleteAsync(KeyReference.ForProvider(entry.Name), token)
+                                .ConfigureAwait(false);
+                        }
+                        catch (SecureKeyStoreException ex)
+                        {
+                            deleteFailure = ex.Message;
+                            return null;
+                        }
+                    }
+
+                    current.Providers[index] = currentEntry with { ApiKey = null };
+                    committed = true;
+                    return current;
+                }, cancellationToken).ConfigureAwait(true);
             if (updateExitCode != 0)
             {
                 return updateExitCode;
+            }
+
+            if (refusalMessage is not null)
+            {
+                await Console.Error.WriteLineAsync(refusalMessage).ConfigureAwait(true);
+                return refusalExitCode;
+            }
+
+            if (deleteFailure is not null)
+            {
+                await Console.Error.WriteLineAsync(deleteFailure).ConfigureAwait(true);
+                return (int)LaunchExitCode.ConfigRestoreFailure;
+            }
+
+            if (!committed)
+            {
+                throw new InvalidOperationException("The clear-key update did not run.");
             }
 
             Console.WriteLine($"API key for provider '{entry.Name}' cleared.");
