@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using HarnessShifter.Core.Settings;
 
 namespace HarnessShifter.Core.Configuration;
 
@@ -117,7 +118,18 @@ public sealed class BackupService
         }
     }
 
-    public async Task SelfHealAsync(CancellationToken cancellationToken = default)
+    public Task SelfHealAsync(CancellationToken cancellationToken = default) =>
+        SelfHealCoreAsync(assumeSettingsLockHeld: false, cancellationToken);
+
+    /// <summary>
+    /// Self-heal for a caller that already holds the settings lock. The
+    /// settings lock is not reentrant, so this entry point skips taking it
+    /// again for a settings target.
+    /// </summary>
+    internal Task SelfHealLockedAsync(CancellationToken cancellationToken = default) =>
+        SelfHealCoreAsync(assumeSettingsLockHeld: true, cancellationToken);
+
+    private async Task SelfHealCoreAsync(bool assumeSettingsLockHeld, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(_backupsDirectory))
         {
@@ -151,9 +163,84 @@ public sealed class BackupService
                 continue;
             }
 
+            await RestoreMarkerAsync(record, backupFile, json, assumeSettingsLockHeld, cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    private async Task RestoreMarkerAsync(
+        BackupRecord record,
+        string backupFile,
+        string json,
+        bool assumeSettingsLockHeld,
+        CancellationToken cancellationToken)
+    {
+        // Another process can still be committing a settings migration
+        // under the settings lock when this pass reads its marker.
+        // Reading the marker here and restoring it later, without
+        // that lock, can overwrite the committed file and any save
+        // that follows it.
+        // Take the lock for a settings target, then confirm the marker
+        // still holds the bytes this pass read. A committed migration
+        // deletes its marker, so a missing or changed marker means
+        // this pass must not restore anything. If the lock stays busy
+        // for the full try (100 attempts), skip this marker and leave
+        // it for the next heal pass. Skipping the restore does not
+        // replay stale bytes.
+        IDisposable? settingsLock = null;
+        try
+        {
+            if (!assumeSettingsLockHeld && IsSettingsTarget(record.TargetPath))
+            {
+                try
+                {
+                    settingsLock = await CrossProcessFileLock.AcquireAsync(
+                        SettingsLockPath(), cancellationToken, maxAttempts: 100).ConfigureAwait(false);
+                }
+                catch (IOException)
+                {
+                    return;
+                }
+
+                if (!File.Exists(backupFile))
+                {
+                    return;
+                }
+
+                string currentJson = await File.ReadAllTextAsync(backupFile, cancellationToken).ConfigureAwait(false);
+                if (!string.Equals(currentJson, json, StringComparison.Ordinal))
+                {
+                    return;
+                }
+            }
+
             await RestoreRecordAsync(record, cancellationToken).ConfigureAwait(false);
             File.Delete(backupFile);
         }
+        finally
+        {
+            settingsLock?.Dispose();
+        }
+    }
+
+    private string SettingsPathForLock()
+    {
+        string backupsDirectory = Path.GetFullPath(_backupsDirectory);
+        string configDirectory = Path.GetDirectoryName(backupsDirectory) ?? backupsDirectory;
+        return Path.Combine(configDirectory, "HarnessShifter-launcher.json");
+    }
+
+    private string SettingsLockPath() => SettingsPathForLock() + ".lock";
+
+    private bool IsSettingsTarget(string targetPath)
+    {
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return string.Equals(
+            Path.GetFullPath(targetPath),
+            SettingsPathForLock(),
+            comparison);
     }
 
     private async Task RestoreRecordAsync(BackupRecord record, CancellationToken cancellationToken)

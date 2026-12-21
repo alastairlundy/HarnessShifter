@@ -367,19 +367,14 @@ public class LaunchOrchestratorTests
 
     private sealed class TestLaunchRunner : ILaunchRunner
     {
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
+        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(0);
         }
 
-        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            return RunAsync(plan, cancellationToken);
-        }
-
         public Task<int> RunInteractiveAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
-            return RunAsync(plan, cancellationToken);
+            return Task.FromResult(0);
         }
 
         public int Handoff(LaunchPlan plan)
@@ -390,19 +385,14 @@ public class LaunchOrchestratorTests
 
     private sealed class CallbackLaunchRunner(Func<LaunchPlan, Task<int>> onRun) : ILaunchRunner
     {
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
+        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
             return onRun(plan);
         }
 
-        public Task<int> RunWithoutTimeoutAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
-        {
-            return RunAsync(plan, cancellationToken);
-        }
-
         public Task<int> RunInteractiveAsync(LaunchPlan plan, CancellationToken cancellationToken = default)
         {
-            return RunAsync(plan, cancellationToken);
+            return onRun(plan);
         }
 
         public int Handoff(LaunchPlan plan)

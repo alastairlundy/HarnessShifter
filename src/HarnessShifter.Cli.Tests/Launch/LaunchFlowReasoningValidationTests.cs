@@ -575,9 +575,6 @@ public class LaunchFlowReasoningValidationTests
 
         public List<string> Modes { get; } = [];
 
-        public Task<int> RunAsync(LaunchPlan plan, CancellationToken cancellationToken = default) =>
-            Record(plan, "buffered");
-
         public Task<int> RunWithoutTimeoutAsync(
             LaunchPlan plan, CancellationToken cancellationToken = default) =>
             Record(plan, "without-timeout");
