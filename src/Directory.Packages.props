@@ -19,7 +19,7 @@
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
-    <PackageVersion Include="Tomlyn" Version="2.11.2" />
+    <PackageVersion Include="Tomlyn" Version="2.11.6" />
     <PackageVersion Include="TUnit" Version="1.90.6" />
     <PackageVersion Include="WixToolset.Sdk" Version="$(WixToolsetVersion)" />
     <PackageVersion Include="WixToolset.UI.wixext" Version="$(WixToolsetVersion)" />
