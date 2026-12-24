@@ -14,13 +14,13 @@
     <PackageVersion Include="CliInvoke" Version="3.2.1" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
-    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.357" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.362" />
     <PackageVersion Include="ModelsDotDevSharp" Version="0.4.1" />
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
-    <PackageVersion Include="Tomlyn" Version="2.11.2" />
     <PackageVersion Include="TUnit" Version="1.95.10" />
+    <PackageVersion Include="Tomlyn" Version="2.11.6" />
     <PackageVersion Include="WixToolset.Sdk" Version="$(WixToolsetVersion)" />
     <PackageVersion Include="WixToolset.UI.wixext" Version="$(WixToolsetVersion)" />
   </ItemGroup>
