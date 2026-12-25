@@ -11,6 +11,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A Session Proxy engages when a provider has a `sessionHeader`. The launch sends the harness's API traffic through a local proxy on `127.0.0.1`, prints `Session proxy: {base URL} -> {real endpoint}` on stderr, and forwards each request to the configured endpoint. The proxy obtains a session identifier from the session service when the request carries none it recognises and adds it under the configured header name; an unreachable service never blocks a request. Launches reuse a matching proxy and never stop one. Providers without a `sessionHeader` launch as before.
 - `session-proxy start --endpoint URL --protocol PROTOCOL --header NAME` runs a standalone proxy on a free loopback port and waits for it to exit. `session-proxy stop [targetEndpoint]` stops every running proxy or only the one whose real endpoint matches exactly, and exits 0 with a message when nothing matches. A manually started proxy has no idle window and does not start the session service.
 
+### Changed
+
+- Codex print launches use `codex exec --effort <level>` for reasoning levels instead of the deprecated `-c model_reasoning_effort=<level>` override. This requires Codex 0.179.0 or newer; interactive launches retain `-c` because the interactive command has no `--effort` option.
+
 ## [0.1.2] - 2026-12-13
 
 ### Added

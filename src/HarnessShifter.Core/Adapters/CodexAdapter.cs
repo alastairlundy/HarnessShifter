@@ -131,16 +131,25 @@ public sealed class CodexAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
 
     /// <summary>
     /// The argv for either mode: the exec subcommand and prompt for a print
-    /// launch, plus -c with its config override as one argv element beside
-    /// the switch. The installed CLI has no dedicated effort flag.
+    /// launch, plus the mode's reasoning switch. <c>codex exec</c> has a
+    /// dedicated effort flag (Codex 0.179.0+); the interactive command does
+    /// not, so it keeps the configuration override as one argv element.
     /// </summary>
     private static List<string> BuildArguments(string? printPrompt, string? reasoningLevel)
     {
         List<string> args = printPrompt is null ? [] : ["exec", "--skip-git-repo-check", printPrompt];
         if (reasoningLevel is { Length: > 0 })
         {
-            args.Add("-c");
-            args.Add($"model_reasoning_effort={reasoningLevel}");
+            if (printPrompt is null)
+            {
+                args.Add("-c");
+                args.Add($"model_reasoning_effort={reasoningLevel}");
+            }
+            else
+            {
+                args.Add("--effort");
+                args.Add(reasoningLevel);
+            }
         }
 
         return args;

@@ -692,7 +692,7 @@ public class CodexAdapterTests
     }
 
     [Test]
-    public async Task PlanLaunch_appends_the_reasoning_override_as_two_argv_elements()
+    public async Task PlanLaunch_keeps_the_interactive_reasoning_override_as_two_argv_elements()
     {
         (string tempDir, string codexHome, _) = CreateCodexHome();
         try
@@ -702,10 +702,12 @@ public class CodexAdapterTests
 
             LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
 
-            // The installed CLI has no dedicated effort flag: -c and its
-            // value are separate argv elements, and the value stays whole.
-            await Assert.That(plan.Process.ArgumentList)
-                .IsEquivalentTo(["-c", "model_reasoning_effort=high"]);
+            // The interactive command has no dedicated effort flag: -c and
+            // its value are separate argv elements, and the value stays whole.
+            IReadOnlyList<string> args = plan.Process.ArgumentList;
+            await Assert.That(args.Count).IsEqualTo(2);
+            await Assert.That(args[0]).IsEqualTo("-c");
+            await Assert.That(args[1]).IsEqualTo("model_reasoning_effort=high");
         }
         finally
         {
@@ -714,7 +716,7 @@ public class CodexAdapterTests
     }
 
     [Test]
-    public async Task PlanNonInteractive_appends_the_reasoning_override_to_exec()
+    public async Task PlanNonInteractive_uses_the_dedicated_effort_flag()
     {
         (string tempDir, string codexHome, _) = CreateCodexHome();
         try
@@ -724,8 +726,13 @@ public class CodexAdapterTests
 
             LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
 
-            await Assert.That(plan.Process.ArgumentList).IsEquivalentTo(
-                ["exec", "--skip-git-repo-check", "fix the failing test", "-c", "model_reasoning_effort=high"]);
+            IReadOnlyList<string> args = plan.Process.ArgumentList;
+            await Assert.That(args.Count).IsEqualTo(5);
+            await Assert.That(args[0]).IsEqualTo("exec");
+            await Assert.That(args[1]).IsEqualTo("--skip-git-repo-check");
+            await Assert.That(args[2]).IsEqualTo("fix the failing test");
+            await Assert.That(args[3]).IsEqualTo("--effort");
+            await Assert.That(args[4]).IsEqualTo("high");
         }
         finally
         {
