@@ -12,9 +12,14 @@ public sealed class CodexAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
     internal const string ProviderBlockName = $"model_providers.{ProviderId}";
     internal const string EnvKeyName = "HARNESS_SHIFTER_API_KEY";
 
+    private const int VersionProbeTimeoutSeconds = 10;
+
+    private static readonly Version EffortFlagMinVersion = new(0, 180, 0);
+
     public HarnessMetadata Metadata { get; }
 
     private readonly Func<string, CancellationToken, Task<AvailabilityResult>> _detectCommand;
+    private readonly Func<CancellationToken, Task<string?>> _detectVersion;
     private readonly Func<string, string?> _getEnvironmentVariable;
 
     public CodexAdapter()
@@ -24,9 +29,11 @@ public sealed class CodexAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
 
     internal CodexAdapter(
         Func<string, CancellationToken, Task<AvailabilityResult>> detectCommand,
-        Func<string, string?>? getEnvironmentVariable = null)
+        Func<string, string?>? getEnvironmentVariable = null,
+        Func<CancellationToken, Task<string?>>? detectVersion = null)
     {
         _detectCommand = detectCommand;
+        _detectVersion = detectVersion ?? DetectVersion;
         _getEnvironmentVariable = getEnvironmentVariable ?? Environment.GetEnvironmentVariable;
 
         Metadata = new HarnessMetadata(
@@ -90,25 +97,15 @@ public sealed class CodexAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
         TomlDocumentEditor editor = ApplyProviderConfig(
             existing, configPath, emission.BaseUrlValue, model);
 
-        // The emission's base-url variable goes into the spawned process
-        // environment too, so every launch carries exactly one base-url
-        // variable. The key slot's canonical name is not this
-        // harness's: codex reads the variable its config block names
-        // (env_key), so the secret lands there and only there - never a
-        // dummy value, never a second copy under another name.
-        Dictionary<string, string?> envVars = new(StringComparer.Ordinal)
-        {
-            [emission.BaseUrlVariable] = emission.BaseUrlValue,
-        };
-        if (request.ApiKey is { Length: > 0 })
-        {
-            envVars[EnvKeyName] = request.ApiKey;
-        }
+        Dictionary<string, string?> envVars = BuildEnvironmentVariables(request, emission);
 
         List<ConfigurationAction> actions =
         [
             new ConfigFileWriteAction(configPath, editor.ToToml()),
         ];
+
+        bool useEffortFlag = await SupportsEffortFlagAsync(printPrompt, request.ReasoningLevel, cancellationToken)
+            .ConfigureAwait(false);
 
         ProcessConfiguration config = new("codex")
         {
@@ -121,7 +118,7 @@ public sealed class CodexAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
             // ArgumentList is non-empty the process library ignores the
             // Arguments string - which `exec` wants. An empty list (the
             // interactive launch with no level) is the property's default.
-            ArgumentList = BuildArguments(printPrompt, request.ReasoningLevel),
+            ArgumentList = BuildArguments(printPrompt, request.ReasoningLevel, useEffortFlag),
         };
 
         // The interactive launch also plans a daemon stop; the
@@ -130,29 +127,121 @@ public sealed class CodexAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
     }
 
     /// <summary>
-    /// The argv for either mode: the exec subcommand and prompt for a print
-    /// launch, plus the mode's reasoning switch. <c>codex exec</c> has a
-    /// dedicated effort flag (Codex 0.179.0+); the interactive command does
-    /// not, so it keeps the configuration override as one argv element.
+    /// The spawned process's environment: the emission's base-url variable
+    /// goes in too, so every launch carries exactly one such variable. The
+    /// key slot's canonical name is not this harness's - codex reads the
+    /// variable its config block names (<c>env_key</c>) - so the secret
+    /// lands there and only there, never a dummy value or a second copy
+    /// under another name.
     /// </summary>
-    private static List<string> BuildArguments(string? printPrompt, string? reasoningLevel)
+    private static Dictionary<string, string?> BuildEnvironmentVariables(ResolvedLaunch request, ProtocolEmission emission)
+    {
+        Dictionary<string, string?> envVars = new(StringComparer.Ordinal)
+        {
+            [emission.BaseUrlVariable] = emission.BaseUrlValue,
+        };
+        if (request.ApiKey is { Length: > 0 })
+        {
+            envVars[EnvKeyName] = request.ApiKey;
+        }
+
+        return envVars;
+    }
+
+    /// <summary>
+    /// The argv for either mode: the exec subcommand and prompt for a print
+    /// launch, plus the mode's reasoning switch. A print launch uses the
+    /// dedicated <c>--effort</c> flag when <paramref name="useEffortFlag"/>
+    /// says the installed Codex supports it (0.180.0+); otherwise - and in
+    /// interactive launches, whose command has no such flag - the level
+    /// rides the configuration override as one argv element beside its switch.
+    /// </summary>
+    private static List<string> BuildArguments(string? printPrompt, string? reasoningLevel, bool useEffortFlag)
     {
         List<string> args = printPrompt is null ? [] : ["exec", "--skip-git-repo-check", printPrompt];
         if (reasoningLevel is { Length: > 0 })
         {
-            if (printPrompt is null)
-            {
-                args.Add("-c");
-                args.Add($"model_reasoning_effort={reasoningLevel}");
-            }
-            else
+            if (printPrompt is not null && useEffortFlag)
             {
                 args.Add("--effort");
                 args.Add(reasoningLevel);
             }
+            else
+            {
+                args.Add("-c");
+                args.Add($"model_reasoning_effort={reasoningLevel}");
+            }
         }
 
         return args;
+    }
+
+    /// <summary>
+    /// Whether the installed Codex supports <c>codex exec --effort</c>,
+    /// learned from <c>codex --version</c>. The flag arrived in 0.180.0;
+    /// anything older - and any probe failure or unparseable output -
+    /// falls back to the <c>-c</c> override every version accepts. A
+    /// prerelease of 0.180.0 itself does not count: the flag is only
+    /// guaranteed from the release on. Only a print launch carrying a
+    /// level needs the answer; every other case is false, probe-free.
+    /// </summary>
+    private async Task<bool> SupportsEffortFlagAsync(string? printPrompt, string? reasoningLevel, CancellationToken cancellationToken)
+    {
+        if (printPrompt is null || reasoningLevel is not { Length: > 0 })
+        {
+            return false;
+        }
+
+        string? versionOutput;
+        try
+        {
+            versionOutput = await _detectVersion(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+
+        return SupportsEffortFlag(versionOutput);
+    }
+
+    private static bool SupportsEffortFlag(string? versionOutput)
+    {
+        if (string.IsNullOrWhiteSpace(versionOutput))
+        {
+            return false;
+        }
+
+        foreach (string token in versionOutput.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            string candidate = token.Trim();
+            if (candidate.StartsWith('v') || candidate.StartsWith('V'))
+            {
+                candidate = candidate[1..];
+            }
+
+            bool isPrerelease = candidate.Contains('-');
+            int suffixIndex = candidate.IndexOfAny(['-', '+']);
+            if (suffixIndex >= 0)
+            {
+                candidate = candidate[..suffixIndex];
+            }
+
+            if (!Version.TryParse(candidate, out Version? parsed) || parsed is null)
+            {
+                continue;
+            }
+
+            Version version = new(parsed.Major, parsed.Minor, Math.Max(parsed.Build, 0));
+            return version > EffortFlagMinVersion
+                || (version == EffortFlagMinVersion && !isPrerelease);
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -291,6 +380,38 @@ public sealed class CodexAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
             // no answer, carrying why, rather than a negative that was
             // never measured.
             return AvailabilityResult.Unknown($"{ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Runs <c>codex --version</c> and returns its stdout ("codex-cli
+    /// 0.180.0"), or null when the probe cannot run: spawn failure,
+    /// non-zero exit, or the 10-second bound elapsing. Null means the
+    /// version is unknown, which callers treat as pre-0.180.0.
+    /// </summary>
+    internal static async Task<string?> DetectVersion(CancellationToken cancellationToken)
+    {
+        try
+        {
+            using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(VersionProbeTimeoutSeconds));
+
+            ProcessConfiguration config = new("codex", "--version")
+            {
+                OutputRedirection = true,
+            };
+
+            BufferedProcessResult result = await CliRun.RunBufferedAsync(config, cancellationToken: timeout.Token)
+                .ConfigureAwait(false);
+            return result.ExitCode == 0 ? result.StandardOutput : null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 }

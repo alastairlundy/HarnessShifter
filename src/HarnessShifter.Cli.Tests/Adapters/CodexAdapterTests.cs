@@ -35,12 +35,13 @@ public class CodexAdapterTests
         multi_agent = true
         """ + "\n").ReplaceLineEndings("\n");
 
-    private static CodexAdapter CreateAdapter(string? codexHome, bool available = true)
+    private static CodexAdapter CreateAdapter(string? codexHome, bool available = true, string? versionOutput = "codex-cli 0.180.0")
     {
         return new CodexAdapter(
             (_, _) => Task.FromResult(
                 available ? AvailabilityResult.Found : AvailabilityResult.Absent),
-            name => string.Equals(name, "CODEX_HOME", StringComparison.Ordinal) ? codexHome : null);
+            name => string.Equals(name, "CODEX_HOME", StringComparison.Ordinal) ? codexHome : null,
+            _ => Task.FromResult(versionOutput));
     }
 
     private static ResolvedLaunch CreateRequest(
@@ -733,6 +734,80 @@ public class CodexAdapterTests
             await Assert.That(args[2]).IsEqualTo("fix the failing test");
             await Assert.That(args[3]).IsEqualTo("--effort");
             await Assert.That(args[4]).IsEqualTo("high");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task PlanNonInteractive_on_codex_0_179_falls_back_to_the_config_override()
+    {
+        (string tempDir, string codexHome, _) = CreateCodexHome();
+        try
+        {
+            // `codex exec --effort` arrived in 0.180.0; on 0.179.0 the
+            // print launch keeps the -c override every version accepts
+            // instead of failing on the unknown flag.
+            CodexAdapter adapter = CreateAdapter(codexHome, versionOutput: "codex-cli 0.179.0");
+            ResolvedLaunch request = CreateRequest(reasoningLevel: "high");
+
+            LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
+
+            IReadOnlyList<string> args = plan.Process.ArgumentList;
+            await Assert.That(args.Count).IsEqualTo(5);
+            await Assert.That(args[3]).IsEqualTo("-c");
+            await Assert.That(args[4]).IsEqualTo("model_reasoning_effort=high");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task PlanNonInteractive_on_a_0_180_prerelease_falls_back_to_the_config_override()
+    {
+        (string tempDir, string codexHome, _) = CreateCodexHome();
+        try
+        {
+            // A prerelease of 0.180.0 does not guarantee the flag - it is
+            // only promised from the release on - so it takes the fallback.
+            CodexAdapter adapter = CreateAdapter(codexHome, versionOutput: "codex-cli 0.180.0-alpha.1");
+            ResolvedLaunch request = CreateRequest(reasoningLevel: "high");
+
+            LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
+
+            IReadOnlyList<string> args = plan.Process.ArgumentList;
+            await Assert.That(args.Count).IsEqualTo(5);
+            await Assert.That(args[3]).IsEqualTo("-c");
+            await Assert.That(args[4]).IsEqualTo("model_reasoning_effort=high");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task PlanNonInteractive_falls_back_to_the_config_override_when_the_version_is_unknown()
+    {
+        (string tempDir, string codexHome, _) = CreateCodexHome();
+        try
+        {
+            // A null version output models a probe that could not run
+            // (spawn failure or timeout); the -c override every version
+            // accepts is the safe fallback for an unknown version.
+            CodexAdapter adapter = CreateAdapter(codexHome, versionOutput: null);
+            ResolvedLaunch request = CreateRequest(reasoningLevel: "high");
+
+            LaunchPlan plan = await adapter.PlanNonInteractiveAsync(request, "fix the failing test").ConfigureAwait(true);
+
+            IReadOnlyList<string> args = plan.Process.ArgumentList;
+            await Assert.That(args.Count).IsEqualTo(5);
+            await Assert.That(args[3]).IsEqualTo("-c");
+            await Assert.That(args[4]).IsEqualTo("model_reasoning_effort=high");
         }
         finally
         {

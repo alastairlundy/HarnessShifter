@@ -13,7 +13,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 
-- Codex print launches use `codex exec --effort <level>` for reasoning levels instead of the deprecated `-c model_reasoning_effort=<level>` override. This requires Codex 0.179.0 or newer; interactive launches retain `-c` because the interactive command has no `--effort` option.
+- Codex print launches use `codex exec --effort <level>` on Codex 0.180.0 and newer, chosen by probing `codex --version`; older versions keep the `-c model_reasoning_effort=<level>` override instead of failing on the unknown flag. Interactive launches retain `-c` because the interactive command has no `--effort` option.
 
 ## [0.1.2] - 2026-12-13
 
