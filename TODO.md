@@ -29,6 +29,10 @@ Harnesses worth considering for future support, not yet committed work:
 - [ ] DeepSeek Harness
 - [ ] Claude Desktop
 
+## Launch modes
+
+- [ ] Add `codex review` as a capability-backed launch mode (adapter capability surfaced through `launch`, not a top-level command).
+
 ## Install discovery
 
 - [ ] Portable install locations (AppImage, an unzipped archive, a folder outside the conventional roots).
