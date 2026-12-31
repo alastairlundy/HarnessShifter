@@ -11,7 +11,7 @@ namespace HarnessShifter.Cli.Tests.Providers;
 /// <summary>
 /// Component tests for the models.dev catalog cache: staleness runs
 /// through the clock seam and every fetch runs through the models.dev
-/// client's transport seam, so the suite never reaches the network and
+/// client's HTTP handler seam, so the suite never reaches the network and
 /// never waits out the real freshness window.
 /// </summary>
 public class CatalogCacheTests
@@ -517,7 +517,7 @@ public class CatalogCacheTests
     public async Task Composition_registers_the_models_dev_client_and_the_cache()
     {
         // Mirrors the composition root: the package's client services,
-        // then the cache built on the repository they register.
+        // then the cache built on the catalog repository they register.
         ServiceCollection services = new();
         services.AddModelsDotDevSharp();
         services.AddSingleton(serviceProvider => new CatalogCache(
@@ -527,6 +527,8 @@ public class CatalogCacheTests
             serviceProvider.GetRequiredService<CatalogCache>()));
         using ServiceProvider provider = services.BuildServiceProvider();
 
+        await Assert.That(provider.GetRequiredService<IModelInfoRepository>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<IModelMetadataRepository>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<ICatalogRepository>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<CatalogCache>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<ReasoningOptionsLookup>()).IsNotNull();
