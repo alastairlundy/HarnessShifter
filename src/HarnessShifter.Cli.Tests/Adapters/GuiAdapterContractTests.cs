@@ -20,7 +20,8 @@ public class GuiAdapterContractTests
         new CopilotCliAdapter(),
         new PiAdapter(),
         new CodexAdapter(),
-        new ClaudeCodeAdapter()
+        new ClaudeCodeAdapter(),
+        new JunieAdapter()
     ];
 
     [Test]
