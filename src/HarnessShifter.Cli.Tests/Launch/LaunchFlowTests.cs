@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using CliInvoke.Core;
 using HarnessShifter.Cli.Tests.Fakes;
 using HarnessShifter.Core.Adapters;
@@ -12,6 +13,7 @@ using HarnessShifter.Core.Providers.Abstractions;
 using HarnessShifter.Core.Settings;
 using HarnessShifter.Core.Settings.Security;
 using HarnessShifter.Core.Sessions;
+using ModelsDotDevSharp;
 
 namespace HarnessShifter.Cli.Tests.Launch;
 
@@ -238,6 +240,72 @@ terminalProbe ?? new FakeTerminalProbe(),
             QualificationDeps.Lookup(tempDir), QualificationDeps.Validator,
             new ScriptedModelChoicePrompt(), new ApiKeyScrubList());
         return (flow, tempDir, backupsDir);
+    }
+
+    private static AICatalog Catalog(string providerId, string modelId, params string[] effortValues)
+    {
+        AICatalog catalog = new();
+        catalog.Providers[providerId] = new AIProviderInfo
+        {
+            Id = providerId,
+            Name = providerId,
+            Models =
+            [
+                new AIModelInfo
+                {
+                    Id = modelId,
+                    Name = modelId,
+                    ReasoningOptions = effortValues.Length == 0
+                        ? null
+                        : [new AIModelReasoningOption
+                        {
+                            Type = AIModelReasoningOptionType.Effort,
+                            Values = effortValues,
+                        }],
+                },
+            ],
+        };
+        return catalog;
+    }
+
+    private static (LaunchFlow flow, string tempDir, string junieHome) CreateJunieFlow(
+        AICatalog? catalog = null,
+        ILaunchRunner? runner = null,
+        LauncherSettings? settings = null)
+    {
+        string tempDir = CreateTempDir();
+        string junieHome = Path.Combine(tempDir, "junie-home");
+        string settingsDir = Path.Combine(tempDir, "settings");
+        Directory.CreateDirectory(settingsDir);
+        string backupsDir = Path.Combine(tempDir, "backups");
+        Directory.CreateDirectory(backupsDir);
+
+        FakeSecureKeyStore keyStore = new FakeSecureKeyStore();
+        SettingsStore settingsStore = new(settingsDir, keyStore);
+        settingsStore.Save(settings ?? DefaultSettings());
+
+        JunieAdapter adapter = new(
+            (_, _) => Task.FromResult(AvailabilityResult.Found),
+            name => string.Equals(name, "JUNIE_HOME", StringComparison.Ordinal) ? junieHome : null);
+
+        LaunchFlow flow = new(
+            settingsStore,
+            new BackupService(backupsDir),
+            runner ?? new TestLaunchRunner(),
+            [adapter],
+            keyStore,
+            new FakeGuiInstallDiscovery(),
+            new FakeRunningInstanceDetector(),
+            new FakeConfirmationPrompt(),
+            new ProtocolEmissionPlanner(),
+            new FakeTerminalProbe(),
+            QualificationDeps.Cache(tempDir, catalog),
+            QualificationDeps.Qualifier,
+            QualificationDeps.Lookup(tempDir, catalog),
+            QualificationDeps.Validator,
+            new ScriptedModelChoicePrompt(),
+            new ApiKeyScrubList());
+        return (flow, tempDir, junieHome);
     }
 
     /// <summary>
@@ -1142,6 +1210,166 @@ new FakeTerminalProbe(),
 
             LaunchCompleted completed = (LaunchCompleted)outcome;
             await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    [Arguments("https://api.example.com/v1")]
+    [Arguments("https://api.example.com")]
+    public async Task ExecuteAsync_junie_anthropic_accepts_a_v1_or_bare_base(string baseUrl)
+    {
+        (LaunchFlow flow, string tempDir, _) = CreateJunieFlow();
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("junie", null, baseUrl,
+                    "anthropic", "claude-sonnet-4", [], null)).ConfigureAwait(true);
+
+            LaunchCompleted completed = (LaunchCompleted)outcome;
+            await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_junie_without_a_model_refuses_with_required_model_missing()
+    {
+        (LaunchFlow flow, string tempDir, _) = CreateJunieFlow();
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("junie", null, null, null, null, [], null)).ConfigureAwait(true);
+
+            LaunchRefused refused = (LaunchRefused)outcome;
+            await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.RequiredModelMissing);
+            await Assert.That(refused.Message).Contains("junie");
+            await Assert.That(refused.Message).Contains("no model was specified");
+            await Assert.That(refused.Message).Contains("--model");
+            await Assert.That(refused.Message).Contains("default model");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_junie_plan_receives_catalog_effort_values()
+    {
+        AICatalog catalog = Catalog("openai", "gpt-5", "low", "medium", "high");
+        string? profileDuringLaunch = null;
+        CallbackLaunchRunner runner = new(plan =>
+        {
+            profileDuringLaunch = plan.ConfigurationActions
+                .OfType<ConfigFileWriteAction>()
+                .Single()
+                .Content;
+            return Task.FromResult(0);
+        });
+        (LaunchFlow flow, string tempDir, _) = CreateJunieFlow(catalog, runner);
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("junie", null, null, null, "gpt-5", [], null)).ConfigureAwait(true);
+
+            LaunchCompleted completed = (LaunchCompleted)outcome;
+            await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+            await Assert.That(profileDuringLaunch).IsNotNull();
+            using JsonDocument profile = JsonDocument.Parse(profileDuringLaunch!);
+            string[] efforts = [.. profile.RootElement
+                .GetProperty("efforts")
+                .EnumerateArray()
+                .Select(value => value.GetString()!)];
+            await Assert.That(efforts).IsEquivalentTo(["low", "medium", "high"]);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_junie_plan_omits_efforts_when_the_catalog_has_no_effort_data()
+    {
+        string? profileDuringLaunch = null;
+        CallbackLaunchRunner runner = new(plan =>
+        {
+            profileDuringLaunch = plan.ConfigurationActions
+                .OfType<ConfigFileWriteAction>()
+                .Single()
+                .Content;
+            return Task.FromResult(0);
+        });
+        (LaunchFlow flow, string tempDir, _) = CreateJunieFlow(new AICatalog(), runner);
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("junie", null, null, null, "gpt-5", [], null)).ConfigureAwait(true);
+
+            LaunchCompleted completed = (LaunchCompleted)outcome;
+            await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+            await Assert.That(profileDuringLaunch).IsNotNull();
+            using JsonDocument profile = JsonDocument.Parse(profileDuringLaunch!);
+            await Assert.That(profile.RootElement.TryGetProperty("efforts", out _)).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_junie_plan_omits_efforts_when_the_catalog_values_are_empty()
+    {
+        AICatalog catalog = new();
+        catalog.Providers["openai"] = new AIProviderInfo
+        {
+            Id = "openai",
+            Name = "openai",
+            Models =
+            [
+                new AIModelInfo
+                {
+                    Id = "gpt-5",
+                    Name = "gpt-5",
+                    ReasoningOptions =
+                    [
+                        new AIModelReasoningOption
+                        {
+                            Type = AIModelReasoningOptionType.Effort,
+                            Values = [],
+                        },
+                    ],
+                },
+            ],
+        };
+        string? profileDuringLaunch = null;
+        CallbackLaunchRunner runner = new(plan =>
+        {
+            profileDuringLaunch = plan.ConfigurationActions
+                .OfType<ConfigFileWriteAction>()
+                .Single()
+                .Content;
+            return Task.FromResult(0);
+        });
+        (LaunchFlow flow, string tempDir, _) = CreateJunieFlow(catalog, runner);
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("junie", null, null, null, "gpt-5", [], null)).ConfigureAwait(true);
+
+            LaunchCompleted completed = (LaunchCompleted)outcome;
+            await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+            await Assert.That(profileDuringLaunch).IsNotNull();
+            using JsonDocument profile = JsonDocument.Parse(profileDuringLaunch!);
+            await Assert.That(profile.RootElement.TryGetProperty("efforts", out _)).IsFalse();
         }
         finally
         {
