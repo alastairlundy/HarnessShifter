@@ -40,7 +40,7 @@ public sealed class LaunchFlow
         "--endpoint <url> --protocol <protocol> for a one-off launch.";
 
     private const string DisambiguationDocsUrl =
-        "https://github.com/alastairlundy/harness-shifter#models-and-provider-disambiguation";
+        "https://github.com/alastairlundy/HarnessShifter/blob/main/docs/user/configuration.md#models-and-provider-disambiguation";
 
     private readonly SettingsStore _settingsStore;
     private readonly BackupService _backupService;

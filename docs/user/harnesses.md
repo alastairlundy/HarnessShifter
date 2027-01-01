@@ -4,13 +4,13 @@ HarnessShifter launches eight agent harnesses, none of which come bundled with i
 
 | Harness Identifier | Harness Name | Binary | Protocols | Model | Install |
 |-------|------|--------|-----------|-------|---------|
-| `opencode` | OpenCode CLI | `opencode` | chat, responses, anthropic | required | `npm install -g @opencode/cli` |
-| `kilo` | Kilo CLI | `kilo` | chat, responses, anthropic | required | `npm install -g @kilocode/cli` |
+| `opencode` | OpenCode | `opencode` | chat, responses, anthropic | required | `npm install -g @opencode/cli` |
+| `kilo` | Kilo | `kilo` | chat, responses, anthropic | required | `npm install -g @kilocode/cli` |
 | `copilot` | GitHub Copilot CLI | `copilot` | chat, responses, anthropic | required | `npm install -g @github/copilot` |
 | `pi` | Pi | `pi` | chat, responses, anthropic | optional | `npm install -g @earendil-works/pi-coding-agent` |
 | `codex` | Codex CLI | `codex` | responses | required | `npm install -g @openai/codex` |
 | `claude-code` | Claude Code (CLI) | `claude` | anthropic | optional | `npm install -g @anthropic-ai/claude-code` |
-| `junie` | JetBrains Junie CLI | `junie` | chat, responses, anthropic | required | `curl -fsSL https://junie.jetbrains.com/install.sh \| bash` (macOS/Linux), or `powershell -NoProfile -Command "iex (irm 'https://junie.jetbrains.com/install.ps1')"` (Windows) |
+| `junie` | JetBrains Junie CLI | `junie` | chat, responses, anthropic | required | |
 | `opencode-desktop` | OpenCode Desktop (GUI app) | `OpenCode.exe` (Windows), `OpenCode.app` (macOS), `ai.opencode.desktop` (Linux) | chat, responses, anthropic | required | `brew install --cask opencode-desktop`, or download from https://opencode.ai/download |
 
 "chat" is shorthand for `openai-chat` and "responses" for `openai-responses`. Kilo supplies its own default model when `--model` is omitted, so the launcher's "requires a model" warning for it is informational and the launch still proceeds. Junie instead refuses a launch with no model, because it writes the resolved model into its custom model profile; the refusal exits with code 6. If you request a protocol that the harness doesn't support, the launcher exits with exit code 3 and prints the protocols that harness supports.
