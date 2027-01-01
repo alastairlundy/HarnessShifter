@@ -308,6 +308,121 @@ public class BackupServiceTests
         }
     }
 
+    [Test]
+    // Shares the constraint key with the other tests that mutate the real process
+    // environment, so they never run concurrently.
+    [NotInParallel("process-environment")]
+    public async Task DefaultAllowedTargets_includes_junie_profile_honoring_JUNIE_HOME()
+    {
+        string tempDir = CreateTempDir();
+        string? previous = Environment.GetEnvironmentVariable("JUNIE_HOME");
+        try
+        {
+            string backupDir = Path.Combine(tempDir, "backups");
+            string junieHome = Path.Combine(tempDir, "junie-home");
+
+            Environment.SetEnvironmentVariable("JUNIE_HOME", junieHome);
+            string[] withHome = BackupService.DefaultAllowedTargets(backupDir)
+                .Select(Path.GetFullPath)
+                .ToArray();
+            string expectedWithHome = Path.GetFullPath(
+                Path.Combine(junieHome, "models", "harness-shifter.json"));
+            await Assert.That(withHome.Contains(expectedWithHome)).IsTrue();
+
+            Environment.SetEnvironmentVariable("JUNIE_HOME", "   ");
+            string[] withBlankHome = BackupService.DefaultAllowedTargets(backupDir)
+                .Select(Path.GetFullPath)
+                .ToArray();
+            string expectedFallback = Path.GetFullPath(
+                Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    ".junie",
+                    "models",
+                    "harness-shifter.json"));
+            await Assert.That(withBlankHome.Contains(expectedFallback)).IsTrue();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("JUNIE_HOME", previous);
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    [NotInParallel("process-environment")]
+    public async Task SelfHeal_restores_junie_profile_original_bytes_from_default_targets()
+    {
+        string tempDir = CreateTempDir();
+        string? previous = Environment.GetEnvironmentVariable("JUNIE_HOME");
+        try
+        {
+            string junieHome = Path.Combine(tempDir, "junie-home");
+            Environment.SetEnvironmentVariable("JUNIE_HOME", junieHome);
+            string profilePath = Path.Combine(junieHome, "models", "harness-shifter.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(profilePath)!);
+            await File.WriteAllTextAsync(profilePath, "original profile").ConfigureAwait(true);
+
+            string backupDir = Path.Combine(tempDir, "backups");
+            Directory.CreateDirectory(backupDir);
+            BackupRecord record = new(
+                profilePath,
+                System.Text.Encoding.UTF8.GetBytes("original profile"),
+                Persisted: false);
+            string marker = Path.Combine(backupDir, "junie.json");
+            await File.WriteAllTextAsync(marker, System.Text.Json.JsonSerializer.Serialize(record))
+                .ConfigureAwait(true);
+
+            await File.WriteAllTextAsync(profilePath, "corrupted profile").ConfigureAwait(true);
+
+            BackupService service = new(backupDir);
+            await service.SelfHealAsync().ConfigureAwait(true);
+
+            string restored = await File.ReadAllTextAsync(profilePath).ConfigureAwait(true);
+            await Assert.That(restored).IsEqualTo("original profile");
+            await Assert.That(File.Exists(marker)).IsFalse();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("JUNIE_HOME", previous);
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    [NotInParallel("process-environment")]
+    public async Task SelfHeal_deletes_junie_profile_created_after_backup_from_default_targets()
+    {
+        string tempDir = CreateTempDir();
+        string? previous = Environment.GetEnvironmentVariable("JUNIE_HOME");
+        try
+        {
+            string junieHome = Path.Combine(tempDir, "junie-home");
+            Environment.SetEnvironmentVariable("JUNIE_HOME", junieHome);
+            string profilePath = Path.Combine(junieHome, "models", "harness-shifter.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(profilePath)!);
+
+            string backupDir = Path.Combine(tempDir, "backups");
+            Directory.CreateDirectory(backupDir);
+            BackupRecord record = new(profilePath, null, Persisted: false);
+            string marker = Path.Combine(backupDir, "junie.json");
+            await File.WriteAllTextAsync(marker, System.Text.Json.JsonSerializer.Serialize(record))
+                .ConfigureAwait(true);
+
+            await File.WriteAllTextAsync(profilePath, "written by the launcher").ConfigureAwait(true);
+
+            BackupService service = new(backupDir);
+            await service.SelfHealAsync().ConfigureAwait(true);
+
+            await Assert.That(File.Exists(profilePath)).IsFalse();
+            await Assert.That(File.Exists(marker)).IsFalse();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("JUNIE_HOME", previous);
+            Directory.Delete(tempDir, true);
+        }
+    }
+
     private static string CreateTempDir()
     {
         string dir = Path.Combine(Path.GetTempPath(), $"HarnessShifter-test-{Guid.NewGuid():N}");

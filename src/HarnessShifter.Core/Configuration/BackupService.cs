@@ -13,11 +13,12 @@ public sealed class BackupService
     /// <summary>
     /// Creates the service over a backup directory. By default only the files
     /// the launcher owns may be restored by crash recovery: the settings file
-    /// and key file beside the backups directory, plus the Codex config file.
-    /// A caller can narrow or replace that set explicitly (tests use custom
-    /// targets); the default is deliberately not "any path", because markers
-    /// are discovered by globbing a writable directory and their target comes
-    /// from the marker's JSON - an unvalidated target is an arbitrary write.
+    /// and key file beside the backups directory, the Codex config file, and
+    /// the Junie model profile. A caller can narrow or replace that set
+    /// explicitly (tests use custom targets); the default is deliberately not
+    /// "any path", because markers are discovered by globbing a writable
+    /// directory and their target comes from the marker's JSON - an
+    /// unvalidated target is an arbitrary write.
     /// </summary>
     public BackupService(string backupsDirectory, IEnumerable<string>? allowedTargetPaths = null)
     {
@@ -308,7 +309,7 @@ public sealed class BackupService
         return result;
     }
 
-    private static IEnumerable<string> DefaultAllowedTargets(string backupsDirectory)
+    internal static IEnumerable<string> DefaultAllowedTargets(string backupsDirectory)
     {
         // The launcher's backups directory always lives under the config
         // directory; the two owned files are its siblings.
@@ -328,6 +329,17 @@ public sealed class BackupService
                 ".codex",
                 "config.toml")
             : Path.Combine(codexHome, "config.toml");
+
+        // Same resolution rule as the Junie adapter: JUNIE_HOME wins when
+        // non-blank, else ~/.junie. Kept local for the same reason as Codex.
+        string? junieHome = Environment.GetEnvironmentVariable("JUNIE_HOME");
+        yield return string.IsNullOrWhiteSpace(junieHome)
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".junie",
+                "models",
+                "harness-shifter.json")
+            : Path.Combine(junieHome, "models", "harness-shifter.json");
     }
 
     private string GetBackupPath(string targetPath)
