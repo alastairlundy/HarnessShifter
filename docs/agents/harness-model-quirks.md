@@ -1,6 +1,6 @@
 # Harness model quirks: pi's harness-side model resolution
 
-Maintainer-facing detail behind the short known-harness-quirks note in the README's *Models and provider disambiguation* section. The two documents describe the same behavior and are updated together when pi changes. This note documents pi's resolver; it does not change it. Pi's resolver itself is out of scope for the launcher.
+Maintainer-facing detail behind the short known-harness-quirks note in [`docs/user/configuration.md`](../user/configuration.md#models-and-provider-disambiguation) (*Models and provider disambiguation*). The two documents describe the same behavior and are updated together when pi changes. This note documents pi's resolver; it does not change it. Pi's resolver itself is out of scope for the launcher.
 
 ## How pi resolves a bare model name
 

@@ -35,7 +35,7 @@ public sealed class UpdateChecker : IUpdateChecker
     /// which release counts as latest.
     /// </summary>
     private const string LatestReleaseEndpoint =
-        "https://api.github.com/repos/alastairlundy/harness-shifter/releases/latest";
+        "https://api.github.com/repos/alastairlundy/HarnessShifter/releases/latest";
 
     private readonly HttpClient _httpClient;
     private readonly TimeProvider _timeProvider;

@@ -304,7 +304,7 @@ public class UpdateCheckerTests
             await Assert.That(handler.CallCount).IsEqualTo(1);
             await Assert.That(handler.LastRequest).IsNotNull();
             await Assert.That(handler.LastRequest.RequestUri).IsEqualTo(
-                new Uri("https://api.github.com/repos/alastairlundy/harness-shifter/releases/latest"));
+                new Uri("https://api.github.com/repos/alastairlundy/HarnessShifter/releases/latest"));
 
             // Unauthenticated only: no credential is sent, and the
             // User-Agent GitHub's API requires is present.

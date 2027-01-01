@@ -4,6 +4,22 @@ All notable changes to HarnessShifter are documented in this file.
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and version headings follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) in release-tag form (`0.1.0`). The heading matches the git tag the publish workflow asserts against the project's pinned version. Nothing enforces this format automatically. Release notes are written by hand when the maintainer creates the draft release, and the same curation writes the matching entry below. The GitHub release page and this file therefore cannot drift apart. Generated changelogs are not used.
 
+## [Unreleased]
+
+### Added
+
+- `maxCapturedOutputBytes` typed config key caps captured print-mode output per stream (`stdout` and `stderr` independently) at a whole number of bytes. The cap defaults to 4 MiB when unset, `0` disables it, and the ceiling is 1 GiB; GUI launches are exempt. When output is truncated, the launcher prints a notice on stderr. `config show` displays the effective cap, and `config reset` clears it.
+- OpenSSF Scorecard workflow (`.github/workflows/scorecard.yml`) runs on pushes to `main`, weekly, and on branch-protection rules, publishing results to the OpenSSF API.
+
+### Changed
+
+- Settings `schemaVersion` is now 4; a version-3 settings file loads and is stamped 4 on its next write.
+- Endpoint URL validation now applies on every launch resolution path (stored provider endpoints and per-model overrides included), and credential-bearing URLs are redacted in refusal messages.
+
+### Fixed
+
+- A settings lock now serializes settings updates, so concurrent provider credential writes no longer race with unrelated settings saves. The launcher deletes a credential only after the settings save succeeds.
+
 ## [0.1.2] - 2026-12-13
 
 ### Added
@@ -27,7 +43,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Availability is now three states (found, absent, unknown) instead of yes/no. A probe that could not run (spawn failure, cancelled launch, missing `which`) used to collapse into "not installed" and could refuse an installed harness. A failed check now refuses with the harness, cause, and detection command, carries no install hint, and is annotated `(check failed)` in the wizard.
 - Where a harness is reported as not installed, the message now carries the PATH caveat: the probe sees only this process's PATH, so a harness installed elsewhere is indistinguishable from one that was never installed.
 - The wizard renders state on its choices: an uninstalled harness is red, protocol-incompatible harnesses and models carry an orange `incompatible: <protocols>` annotation, and incompatible models are marked rather than dropped. Codex and Claude Code now show as "Codex CLI" and "Claude Code" in the wizard and launcher messages; their command identifiers still work as input.
-- Release binaries are now Native AOT. Every shipped archive and installer carries a single self-contained executable of about 10 MB per platform, where 0.1.1 shipped roughly 80 MB.
+- Release binaries are now Native AOT. Every shipped archive and installer carries a self-contained executable of about 10 MB per platform (plus the `hshifter-sessionid-manager` host it spawns), where 0.1.1 shipped roughly 80 MB.
 - The launcher and its supporting projects now target .NET 11 instead of .NET 10. The Native AOT release binaries are built against the new runtime.
 
 ### Fixed
@@ -47,7 +63,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - OpenCode launches against an opencode.ai service root no longer request missing paths. The launcher expands `https://opencode.ai/inference[/go]` to `/openai/v1` for the OpenAI protocols and `/anthropic/v1` for Anthropic, dropping a trailing `/messages` that OpenCode's Anthropic runtime appends itself. The Anthropic endpoint-shape guard applies the same normalisation, so a legitimate `/v1` base is no longer refused as a Claude Code duplicate.
 - The codex config block the launcher writes for a custom endpoint now sets `requires_openai_auth = false`, and codex no longer demands OpenAI authentication against a gateway. `codex exec` one-shot launches also pass `--skip-git-repo-check`, so they run outside a git repository.
 
-[0.1.2]: https://github.com/alastairlundy/harness-shifter/compare/0.1.1...HEAD
+[Unreleased]: https://github.com/alastairlundy/HarnessShifter/compare/0.1.2...HEAD
+[0.1.2]: https://github.com/alastairlundy/HarnessShifter/releases/tag/0.1.2
 
 ## [0.1.1] - 2026-11-20
 
@@ -65,7 +82,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - The wizard endpoint step and the saved-provider picker validate typed and stored base URLs as absolute http(s) URLs, refusing with a proper message instead of throwing `UriFormatException`.
 - Release archives keep the documented `harness-shifter-<rid>.<ext>` names instead of carrying a `HarnessShifter.<version>.` segment.
 
-[0.1.1]: https://github.com/alastairlundy/harness-shifter/releases/tag/0.1.1
+[0.1.1]: https://github.com/alastairlundy/HarnessShifter/releases/tag/0.1.1
 
 ## [0.1.0] - 2026-11-20
 
@@ -73,4 +90,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 - Initial public release of the `harness-shifter` launcher.
 
-[0.1.0]: https://github.com/alastairlundy/harness-shifter/releases/tag/0.1.0
+[0.1.0]: https://github.com/alastairlundy/HarnessShifter/releases/tag/0.1.0

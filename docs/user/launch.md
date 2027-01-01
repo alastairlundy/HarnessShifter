@@ -35,6 +35,8 @@ echo "fix the failing test" | harness-shifter launch claude-code -p
 
 `-p` with no value reads the prompt from stdin. Two misuses exit with exit code 2: a harness with no one-shot mode the launcher knows how to drive (the GUI harness), and `-p` with no prompt available - none passed as an argument and none readable from stdin. Everything else about the launch - the provider, key, model, and `--persist` behaviour - is unchanged from an interactive session.
 
+Captured one-shot output is capped per stream (`stdout` and `stderr` independently) at `maxCapturedOutputBytes`: 4 MiB by default, `0` to disable the cap, up to 1 GiB. When a stream is truncated, the launcher prints a notice on stderr. See [maxCapturedOutputBytes](configuration.md#maxcapturedoutputbytes).
+
 ## Check the version
 
 ```bash
