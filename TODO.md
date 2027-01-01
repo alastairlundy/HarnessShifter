@@ -25,9 +25,12 @@ Harnesses worth considering for future support, not yet committed work:
 - [ ] Grok Build CLI
 - [ ] OpenHands
 - [ ] DeepAgents
-- [ ] Junie CLI
 - [ ] DeepSeek Harness
 - [ ] Claude Desktop
+
+## Harness follow-ups
+
+- [ ] Remove the Junie custom-model profile `apiKey` placeholder (`${HARNESS_SHIFTER_API_KEY}`) once Junie can read custom-endpoint credentials directly from the environment without a profile placeholder.
 
 ## Install discovery
 

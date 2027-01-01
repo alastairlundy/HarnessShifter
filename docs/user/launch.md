@@ -10,7 +10,7 @@ harness-shifter launch [HARNESS] [options]
 | `--endpoint URL --protocol PROTOCOL` | Override the endpoint and protocol of the selected entry |
 | `--model MODEL`, `-m MODEL` | Override the model for this launch only |
 | `--reasoning LEVEL`, `-r LEVEL` | Override the reasoning level for this launch (see [Reasoning levels](#reasoning-levels)) |
-| `--persist config` | Keep the codex `config.toml` edit instead of restoring the original on exit; for a GUI harness, also switches the launch to fire-and-forget mode |
+| `--persist config` | Keep the codex `config.toml` or junie model-profile edit instead of restoring the original on exit; for a GUI harness, also switches the launch to fire-and-forget mode |
 | `--persist model` | Save this launch's model as the entry's default for later launches |
 | `--persist reasoning` | Save a per-run `--reasoning` level as the global default for later launches |
 | `--confirm-running` | Assert that launching while the harness's app is already running was confirmed, skipping the prompt (GUI harnesses; see [Launching a GUI harness](#launching-a-gui-harness)) |
@@ -26,7 +26,7 @@ By default a CLI harness runs as an **interactive session**: the launcher hands 
 
 ## One-shot runs
 
-`-p PROMPT` (or `--print PROMPT`) runs the harness in its own non-interactive mode instead: the prompt goes to the harness's one-shot spelling (`claude -p`, `opencode run`, `kilo run`, `codex exec`, `copilot -p`, `pi -p`), and the run's output is printed when it finishes. No terminal is needed, so this is the form for scripts and CI:
+`-p PROMPT` (or `--print PROMPT`) runs the harness in its own non-interactive mode instead: the prompt goes to the harness's one-shot spelling (`claude -p`, `opencode run`, `kilo run`, `codex exec`, `copilot -p`, `pi -p`, `junie --task=<prompt>`), and the run's output is printed when it finishes. No terminal is needed, so this is the form for scripts and CI:
 
 ```bash
 harness-shifter launch claude-code -p "summarize the git history"
@@ -64,9 +64,15 @@ Run `config set defaultProvider <name>` to fix either one. A `--provider` name t
 
 ## What `--persist config` does
 
-Most harnesses read their settings from environment variables and leave no trace on disk. `codex` is the exception. It reads its provider from `config.toml`, so HarnessShifter writes a `model_providers.harness-shifter` block there (`$CODEX_HOME/config.toml`, or `~/.codex/config.toml` by default) and passes the key through the environment variable that block names.
+Most harnesses read their settings from environment variables and leave no trace on disk. Two write a configuration file: `codex` and `junie`.
 
-By default, the launcher backs up your `config.toml` before writing and restores the original as soon as the `codex` process exits, so your file comes back byte-identical. Pass `--persist config` to skip the restore and keep the edited file. If the launcher dies before it can restore, the next launch replays the backup before doing anything else, so a crash can't leave a half-written config behind.
+`codex` reads its provider from `config.toml`, so HarnessShifter writes a `model_providers.harness-shifter` block there (`$CODEX_HOME/config.toml`, or `~/.codex/config.toml` by default) and passes the key through the environment variable that block names.
+
+`junie` reads a custom model profile at `$JUNIE_HOME/models/harness-shifter.json` (`~/.junie/models/harness-shifter.json` by default). The launcher writes that profile with the resolved model and endpoint and starts `junie --model custom:harness-shifter`. When the launch has an API key, the profile contains the `${HARNESS_SHIFTER_API_KEY}` placeholder and the key reaches the child process only through `HARNESS_SHIFTER_API_KEY`. An existing profile is backed up and replaced, never treated as a conflict; see [Junie model profile](configuration.md#junie-model-profile).
+
+By default, the launcher backs up an existing `config.toml` or Junie profile before writing, or records that the file did not exist, and restores the original bytes or deletes the new file as soon as the harness process exits. Your file comes back byte-identical, and a profile that did not exist disappears. Pass `--persist config` to skip the restore and keep the edit; the next launch backs up the kept file and overwrites it normally. If the launcher dies before it can restore, the next launch replays the backup before doing anything else, so a crash can't leave a half-written config behind.
+
+The Junie profile path is fixed. Two `junie` launches running at the same time share `harness-shifter.json` and can race on backup and restore, so the file one launch sees can be the profile another launch wrote or restored. Run `junie` launches one at a time, or give each launch a separate `JUNIE_HOME` when you need concurrency.
 
 If your `config.toml` already contains a `model_providers.harness-shifter` block that you wrote yourself, the launcher makes no changes to it and exits with exit code 10 rather than adopt or overwrite it. Rename the block or point `CODEX_HOME` elsewhere.
 
@@ -84,7 +90,7 @@ Codex `max` is two things: the harness's Max mode, an OpenAI-only client feature
 
 When the catalog lists effort values but the level is not among them - including Codex `ultra` on a model that isn't attributed to OpenAI, or Claude Code `ultracode` on a model that isn't attributed to Anthropic - the launch is refused with exit code 3. When the catalog has no effort values for the model (an uncataloged model, a cold cache, or a failed fetch), the launcher prints a warning to stderr and launches anyway: what it cannot prove wrong is never treated as invalid. That includes Codex `max`. Without effort data nothing proves the model does not expose one, and without attribution nothing confirms the mode either. The two client features are the exceptions: Codex `ultra` and Claude Code `ultracode` are not effort values, so without catalog attribution the launcher still refuses them with exit code 3.
 
-A level reaches the harness only where one has a launch-time mechanism: `--effort` for Claude Code, `-c model_reasoning_effort=<level>` for Codex, `--reasoning-effort` for Copilot CLI, and `--thinking` for Pi. Kilo and OpenCode accept one only on their one-shot runs (`--variant`); their interactive launches and the GUI harness have no launch-time knob. In those cases the launcher warns that the level is not applied and launches without it. The wizard's reasoning step uses the same rule, prompting only for harnesses that can take a level interactively.
+A level reaches the harness only where one has a launch-time mechanism: `--effort` for Claude Code and Junie, `-c model_reasoning_effort=<level>` for Codex, `--reasoning-effort` for Copilot CLI, and `--thinking` for Pi. Kilo and OpenCode accept one only on their one-shot runs (`--variant`); their interactive launches and the GUI harness have no launch-time knob. In those cases the launcher warns that the level is not applied and launches without it. The wizard's reasoning step uses the same rule, prompting only for harnesses that can take a level interactively.
 
 ## Launching a GUI harness
 
