@@ -226,6 +226,8 @@ public sealed class LaunchFlow
     /// Loads settings, captures the per-run reasoning level and resolves the
     /// provider case. Claude Code's unlisted-model waiver is the one exception
     /// to the guard: its model IDs are never in a provider's curated list.
+    /// Junie's blank-model refusal runs ahead of the guard so a whitespace
+    /// model is reported as missing even when the provider lists models.
     /// </summary>
     private async Task<LaunchOutcome?> ResolveSettingsAsync(LaunchSession session, CancellationToken ct)
     {
@@ -240,27 +242,12 @@ public sealed class LaunchFlow
                 ? saved
                 : null);
 
-        ProviderResolutionResult resolution = ProviderResolution.Resolve(
-            settings,
-            session.Request.ProviderName,
-            session.Request.Endpoint,
-            session.Request.Protocol,
-            session.Request.Model);
-
-        if (resolution is ProviderResolutionResult.Failed firstFailure
-            && firstFailure.Failure == ProviderResolutionFailure.UnlistedModel)
+        Result<IHarnessAdapter> harnessResolution = HarnessLookup.TryResolve(_adapters, session.Request.Harness);
+        ProviderResolutionResult resolution = ResolveProviderSettings(
+            settings, session, harnessResolution, out LaunchRefused? junieRefusal);
+        if (junieRefusal is not null)
         {
-            Result<IHarnessAdapter> guardAdapter = HarnessLookup.TryResolve(_adapters, session.Request.Harness);
-            if (guardAdapter.Success && guardAdapter.Value is ClaudeCodeAdapter)
-            {
-                resolution = ProviderResolution.Resolve(
-                    settings,
-                    session.Request.ProviderName,
-                    session.Request.Endpoint,
-                    session.Request.Protocol,
-                    session.Request.Model,
-                    applyUnlistedModelGuard: false);
-            }
+            return junieRefusal;
         }
 
         if (resolution is ProviderResolutionResult.Failed failed)
@@ -279,6 +266,61 @@ public sealed class LaunchFlow
         };
         return null;
     }
+
+    private static ProviderResolutionResult ResolveProviderSettings(
+        LauncherSettings settings,
+        LaunchSession session,
+        Result<IHarnessAdapter> harnessResolution,
+        out LaunchRefused? refusal)
+    {
+        refusal = null;
+        ProviderResolutionResult Resolve(bool applyUnlistedModelGuard) =>
+            ProviderResolution.Resolve(
+                settings,
+                session.Request.ProviderName,
+                session.Request.Endpoint,
+                session.Request.Protocol,
+                session.Request.Model,
+                applyUnlistedModelGuard);
+
+        if (harnessResolution.Success && IsJunie(harnessResolution.Value))
+        {
+            // Resolve without the unlisted-model guard first so a blank model
+            // reports as missing instead of as an unlisted entry, then apply
+            // the guard to every model that is not blank.
+            ProviderResolutionResult unguarded = Resolve(applyUnlistedModelGuard: false);
+            if (unguarded is ProviderResolutionResult.Resolved resolved)
+            {
+                if (string.IsNullOrWhiteSpace(ModelOf(resolved.Launch)))
+                {
+                    refusal = JunieModelMissingRefusal();
+                    return unguarded;
+                }
+
+                return Resolve(applyUnlistedModelGuard: true);
+            }
+
+            return unguarded is ProviderResolutionResult.EmptySettings
+                ? unguarded
+                : Resolve(applyUnlistedModelGuard: true);
+        }
+
+        ProviderResolutionResult resolution = Resolve(applyUnlistedModelGuard: true);
+        if (resolution is ProviderResolutionResult.Failed firstFailure
+            && firstFailure.Failure == ProviderResolutionFailure.UnlistedModel
+            && harnessResolution.Success
+            && harnessResolution.Value is ClaudeCodeAdapter)
+        {
+            return Resolve(applyUnlistedModelGuard: false);
+        }
+
+        return resolution;
+    }
+
+    private static LaunchRefused JunieModelMissingRefusal() => new(
+        LaunchRefusalKind.RequiredModelMissing,
+        "Refusing to launch junie: no model was specified. Pass --model <model>, " +
+        "or set a provider default model before launching Junie.");
 
     /// <summary>
     /// Resolves the per-stream capture limit from the stored setting. A value
@@ -518,22 +560,10 @@ public sealed class LaunchFlow
     /// <summary>
     /// Model qualification, reasoning validation, and the Junie effort lookup
     /// share one catalog read. A level a harness cannot apply is dropped
-    /// before that read; an explicitly empty one is always refused. Junie
-    /// refuses a launch with no resolved model because it cannot plan without
-    /// one.
+    /// before that read; an explicitly empty one is always refused.
     /// </summary>
     private async Task<LaunchOutcome?> PrepareModelAsync(LaunchSession session, CancellationToken ct)
     {
-        // A whitespace-only model is no model. Catch it here so it surfaces as
-        // the typed refusal instead of the adapter's planning exception.
-        if (IsJunie(session.Adapter) && string.IsNullOrWhiteSpace(session.ResolvedModel))
-        {
-            return new LaunchRefused(
-                LaunchRefusalKind.RequiredModelMissing,
-                "Refusing to launch junie: no model was specified. Pass --model <model>, " +
-                "or set a provider default model before launching Junie.");
-        }
-
         // The qualifier passes slash-bearing references through, but only the
         // catalog can tell them from a slashed model ID needing a match count.
         bool qualificationNeeded = session.ResolvedModel is not null
@@ -1177,8 +1207,8 @@ public sealed class LaunchFlow
     /// saved is decided after the child process exits, not here, so this takes
     /// only what model resolution actually needs. This is also where the flow
     /// warns about a missing required model for harnesses that can still
-    /// launch without one. Junie is excluded because model preparation refuses
-    /// its model-less launches.
+    /// launch without one. Junie is excluded because settings resolution
+    /// refuses its model-less launches.
     /// </remarks>
     private static string? ResolveModel(LaunchResolution launch, IHarnessAdapter adapter)
     {

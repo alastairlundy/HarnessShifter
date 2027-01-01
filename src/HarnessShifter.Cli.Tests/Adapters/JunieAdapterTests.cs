@@ -57,7 +57,8 @@ public class JunieAdapterTests
         bool adHoc = false,
         IProtocolEmissionPlanner? planner = null,
         string? reasoningLevel = null,
-        IReadOnlyList<string>? effortValues = null)
+        IReadOnlyList<string>? effortValues = null,
+        string? workingDirectory = null)
     {
         Uri baseAddress = new(baseUri);
         Provider provider = new()
@@ -75,14 +76,17 @@ public class JunieAdapterTests
         return new ResolvedLaunch(
             launch,
             apiKey,
-            Path.GetTempPath(),
+            workingDirectory ?? Path.GetTempPath(),
             planner ?? new ProtocolEmissionPlanner(),
             reasoningLevel,
             effortValues);
     }
 
     private static string ProfilePathFor(string junieHome) =>
-        Path.Combine(junieHome, "models", "harness-shifter.json");
+        Path.GetFullPath(Path.Combine(junieHome, "models", "harness-shifter.json"));
+
+    private static string ProfileDirectoryFor(string junieHome) =>
+        Path.GetDirectoryName(ProfilePathFor(junieHome))!;
 
     private static string ProfileContent(LaunchPlan plan)
     {
@@ -273,6 +277,7 @@ public class JunieAdapterTests
     [Arguments("https://api.example.com/v1", ProtocolKind.Anthropic, "https://api.example.com/v1/messages")]
     [Arguments("https://api.example.com/v1/", ProtocolKind.Anthropic, "https://api.example.com/v1/messages")]
     [Arguments("https://api.example.com", ProtocolKind.Anthropic, "https://api.example.com/v1/messages")]
+    [Arguments("https://v1", ProtocolKind.Anthropic, "https://v1/v1/messages")]
     [Arguments("https://api.example.com/v1/messages", ProtocolKind.Anthropic, "https://api.example.com/v1/messages")]
     [Arguments("https://api.example.com/messages", ProtocolKind.Anthropic, "https://api.example.com/v1/messages")]
     [Arguments("https://api.example.com/V1", ProtocolKind.Anthropic, "https://api.example.com/V1/messages")]
@@ -469,7 +474,13 @@ public class JunieAdapterTests
         await Assert.That(plan.Process.TargetFilePath).IsEqualTo("junie");
         await Assert.That(plan.Process.Arguments).IsEqualTo(string.Empty);
         await Assert.That(plan.Process.ArgumentList).IsEquivalentTo(
-            ["--model", "custom:harness-shifter", "--skip-update-check"]);
+        [
+            "--model",
+            "custom:harness-shifter",
+            "--model-location",
+            ProfileDirectoryFor(junieHome),
+            "--skip-update-check",
+        ]);
         await Assert.That(plan.Process.WorkingDirectoryPath).IsEqualTo(request.WorkingDirectory);
         await Assert.That(plan.Process.OutputRedirection).IsTrue();
         await Assert.That(plan.PreLaunchProcess).IsNull();
@@ -491,7 +502,19 @@ public class JunieAdapterTests
             CreateRequest(reasoningLevel: "high")).ConfigureAwait(true);
 
         await Assert.That(plan.Process.ArgumentList).IsEquivalentTo(
-            ["--model", "custom:harness-shifter", "--skip-update-check", "--effort", "high"]);
+        [
+            "--model",
+            "custom:harness-shifter",
+            "--model-location",
+            ProfileDirectoryFor(junieHome),
+            "--skip-update-check",
+            "--effort",
+            "high",
+        ]);
+        using JsonDocument document = JsonDocument.Parse(ProfileContent(plan));
+        await Assert.That(document.RootElement.GetProperty("efforts")
+                .EnumerateArray().Select(item => item.GetString() ?? string.Empty))
+            .IsEquivalentTo(["high"]);
     }
 
     [Test]
@@ -504,7 +527,14 @@ public class JunieAdapterTests
             CreateRequest(), "fix the failing test").ConfigureAwait(true);
 
         await Assert.That(plan.Process.ArgumentList).IsEquivalentTo(
-            ["--model", "custom:harness-shifter", "--skip-update-check", "--task=fix the failing test"]);
+        [
+            "--model",
+            "custom:harness-shifter",
+            "--model-location",
+            ProfileDirectoryFor(junieHome),
+            "--skip-update-check",
+            "--task=fix the failing test",
+        ]);
         await Assert.That(plan.Process.WorkingDirectoryPath).IsEqualTo(Path.GetTempPath());
         await Assert.That(plan.Process.OutputRedirection).IsTrue();
         await Assert.That(plan.PreLaunchProcess).IsNull();
@@ -524,11 +554,17 @@ public class JunieAdapterTests
         [
             "--model",
             "custom:harness-shifter",
+            "--model-location",
+            ProfileDirectoryFor(junieHome),
             "--skip-update-check",
             "--effort",
             "medium",
             "--task=summarize this",
         ]);
+        using JsonDocument document = JsonDocument.Parse(ProfileContent(plan));
+        await Assert.That(document.RootElement.GetProperty("efforts")
+                .EnumerateArray().Select(item => item.GetString() ?? string.Empty))
+            .IsEquivalentTo(["medium"]);
     }
 
     [Test]
@@ -542,10 +578,65 @@ public class JunieAdapterTests
             CreateRequest(), prompt).ConfigureAwait(true);
 
         await Assert.That(plan.Process.ArgumentList).IsEquivalentTo(
-            ["--model", "custom:harness-shifter", "--skip-update-check", "--task=" + prompt]);
-        await Assert.That(plan.Process.ArgumentList).Count().IsEqualTo(4);
+        [
+            "--model",
+            "custom:harness-shifter",
+            "--model-location",
+            ProfileDirectoryFor(junieHome),
+            "--skip-update-check",
+            "--task=" + prompt,
+        ]);
+        await Assert.That(plan.Process.ArgumentList).Count().IsEqualTo(6);
         await Assert.That(plan.Process.ArgumentList.Contains("--task=" + prompt, StringComparer.Ordinal))
             .IsTrue();
+    }
+
+    [Test]
+    public async Task PlanLaunch_resolves_relative_JUNIE_HOME_against_the_launch_working_directory()
+    {
+        string workingDirectory = Path.Combine(
+            Path.GetTempPath(), $"junie-work-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(workingDirectory);
+        try
+        {
+            JunieAdapter adapter = CreateAdapter("relative-junie-home");
+            LaunchPlan plan = await adapter.PlanLaunchAsync(
+                CreateRequest(workingDirectory: workingDirectory)).ConfigureAwait(true);
+
+            string expectedProfile = Path.GetFullPath(
+                Path.Combine("relative-junie-home", "models", "harness-shifter.json"),
+                workingDirectory);
+            ConfigFileWriteAction write = plan.ConfigurationActions
+                .OfType<ConfigFileWriteAction>()
+                .Single();
+            await Assert.That(write.TargetPath).IsEqualTo(expectedProfile);
+            await Assert.That(plan.Process.ArgumentList).Contains("--model-location", StringComparer.Ordinal);
+            int locationIndex = plan.Process.ArgumentList
+                .ToList().IndexOf("--model-location");
+            await Assert.That(plan.Process.ArgumentList[locationIndex + 1])
+                .IsEqualTo(Path.GetDirectoryName(expectedProfile));
+        }
+        finally
+        {
+            Directory.Delete(workingDirectory, true);
+        }
+    }
+
+    [Test]
+    public async Task PlanLaunch_keeps_catalog_efforts_and_ensures_requested_level_is_declared()
+    {
+        string junieHome = Path.Combine(Path.GetTempPath(), $"junie-home-{Guid.NewGuid():N}");
+        JunieAdapter adapter = CreateAdapter(junieHome);
+        ResolvedLaunch request = CreateRequest(
+            reasoningLevel: "high",
+            effortValues: ["low", "medium"]);
+
+        LaunchPlan plan = await adapter.PlanLaunchAsync(request).ConfigureAwait(true);
+
+        using JsonDocument document = JsonDocument.Parse(ProfileContent(plan));
+        await Assert.That(document.RootElement.GetProperty("efforts")
+                .EnumerateArray().Select(item => item.GetString() ?? string.Empty))
+            .IsEquivalentTo(["low", "medium", "high"]);
     }
 
     [Test]

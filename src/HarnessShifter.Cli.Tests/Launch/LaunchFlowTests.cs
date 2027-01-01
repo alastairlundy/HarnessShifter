@@ -1264,6 +1264,64 @@ new FakeTerminalProbe(),
     }
 
     [Test]
+    [Arguments("   ")]
+    [Arguments("")]
+    public async Task ExecuteAsync_junie_blank_model_with_catalog_refuses_required_model_missing(string model)
+    {
+        LauncherSettings settings = SettingsWithJunieCatalog(defaultModel: null);
+        (LaunchFlow flow, string tempDir, _) = CreateJunieFlow(settings: settings);
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("junie", null, null, null, model, [], null)).ConfigureAwait(true);
+
+            LaunchRefused refused = (LaunchRefused)outcome;
+            await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.RequiredModelMissing);
+            await Assert.That(refused.Message).Contains("no model was specified");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_junie_blank_default_model_with_catalog_refuses_required_model_missing()
+    {
+        LauncherSettings settings = SettingsWithJunieCatalog(defaultModel: "   ");
+        (LaunchFlow flow, string tempDir, _) = CreateJunieFlow(settings: settings);
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("junie", null, null, null, null, [], null)).ConfigureAwait(true);
+
+            LaunchRefused refused = (LaunchRefused)outcome;
+            await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.RequiredModelMissing);
+            await Assert.That(refused.Message).Contains("no model was specified");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    private static LauncherSettings SettingsWithJunieCatalog(string? defaultModel) => new()
+    {
+        Providers =
+        [
+            new Provider
+            {
+                Name = "default",
+                BaseUri = new Uri("https://api.default.com/v1"),
+                DefaultProtocol = ProtocolKind.OpenAiChat,
+                DefaultModel = defaultModel,
+                Models = [new ModelEntry { Name = "gpt-5" }],
+            },
+        ],
+        DefaultProvider = "default",
+    };
+
+    [Test]
     public async Task ExecuteAsync_junie_anthropic_still_refuses_an_unrecoverable_messages_path()
     {
         (LaunchFlow flow, string tempDir, _) = CreateJunieFlow();
@@ -1341,6 +1399,46 @@ new FakeTerminalProbe(),
             await Assert.That(profileDuringLaunch).IsNotNull();
             using JsonDocument profile = JsonDocument.Parse(profileDuringLaunch!);
             await Assert.That(profile.RootElement.TryGetProperty("efforts", out _)).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_junie_profile_includes_requested_level_when_catalog_has_no_effort_data()
+    {
+        string? profileDuringLaunch = null;
+        IReadOnlyList<string>? argsDuringLaunch = null;
+        CallbackLaunchRunner runner = new(plan =>
+        {
+            profileDuringLaunch = plan.ConfigurationActions
+                .OfType<ConfigFileWriteAction>()
+                .Single()
+                .Content;
+            argsDuringLaunch = plan.Process.ArgumentList;
+            return Task.FromResult(0);
+        });
+        (LaunchFlow flow, string tempDir, _) = CreateJunieFlow(new AICatalog(), runner);
+        try
+        {
+            (LaunchOutcome outcome, string _) = await ConsoleErrorCapture.RunAsync(() =>
+                flow.ExecuteAsync(
+                    new LaunchRequest("junie", null, null, null, "gpt-5", [], null,
+                        ReasoningLevel: "high"))).ConfigureAwait(true);
+
+            LaunchCompleted completed = (LaunchCompleted)outcome;
+            await Assert.That(ExitStatusOf(completed)).IsEqualTo(0);
+            await Assert.That(profileDuringLaunch).IsNotNull();
+            using JsonDocument profile = JsonDocument.Parse(profileDuringLaunch!);
+            string[] efforts = [.. profile.RootElement
+                .GetProperty("efforts")
+                .EnumerateArray()
+                .Select(value => value.GetString()!)];
+            await Assert.That(efforts).IsEquivalentTo(["high"]);
+            await Assert.That(argsDuringLaunch).Contains("--effort");
+            await Assert.That(argsDuringLaunch).Contains("high");
         }
         finally
         {

@@ -507,6 +507,47 @@ public class WizardReasoningLevelTests
     }
 
     [Test]
+    public async Task Slash_bearing_model_id_falls_back_to_the_complete_id_in_another_provider()
+    {
+        string cacheDir = CreateTempDir();
+        (string tempDir, SettingsStore store, FakeSecureKeyStore keyStore) =
+            WizardTestHelper.CreateTestEnvironment(SettingsWithSavedKey());
+        keyStore.Seed("harness-shifter-key:default", "saved-key");
+        try
+        {
+            const string mirroredModelId = "openai/gpt-5";
+            ReasoningOptionsLookup lookup = await SeedLookupAsync(
+                cacheDir, CatalogForProvider("openrouter", mirroredModelId, "low", "high"))
+                .ConfigureAwait(true);
+            TestConsole console = new TestConsole();
+            IHarnessAdapter adapter = WizardTestHelper.CreateTestAdapter(
+                "ClaudeCode", requiresModel: true, commandName: "claude-code");
+            WizardPipeline pipeline = new WizardPipeline(
+                console, [adapter], store, keyStore, reasoningOptionsLookup: lookup);
+
+            console.EnqueueChoice("ClaudeCode");
+            console.EnqueueChoice("default");
+            console.EnqueueText(mirroredModelId);
+            console.EnqueueChoice("high");
+
+            WizardResult? result = await pipeline.RunAsync().ConfigureAwait(true);
+
+            await Assert.That(result).IsNotNull();
+            await Assert.That(result.ReasoningLevel).IsEqualTo("high");
+            List<PromptLogEntry> prompts = [.. console.Prompts];
+            int levelIndex = prompts.FindIndex(p => string.Equals(p.Title, LevelPrompt, StringComparison.Ordinal));
+            await Assert.That(levelIndex).IsGreaterThan(-1);
+            await Assert.That(prompts[levelIndex].Choices.Select(c => c.Name))
+                .IsEquivalentTo([NoLevel, "low", "high", ManualLevel]);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+            Directory.Delete(cacheDir, true);
+        }
+    }
+
+    [Test]
     public async Task A_model_defined_max_is_offered_and_carried_for_Codex_on_an_Anthropic_model()
     {
         string cacheDir = CreateTempDir();

@@ -23,6 +23,10 @@ public class BackupServiceTests
             await Assert.That(service.CurrentLaunchBackups[0].OriginalBytes)
                 .IsEquivalentTo(System.Text.Encoding.UTF8.GetBytes("original content"));
             await Assert.That(service.CurrentLaunchBackups[0].Persisted).IsFalse();
+            await Assert.That(service.CurrentLaunchBackups[0].OwnerProcessId)
+                .IsEqualTo(Environment.ProcessId);
+            await Assert.That(service.CurrentLaunchBackups[0].OwnerProcessStartTimeUtcTicks)
+                .IsNotNull();
         }
         finally
         {
@@ -210,6 +214,133 @@ public class BackupServiceTests
             string restored = await File.ReadAllTextAsync(targetFile).ConfigureAwait(true);
             await Assert.That(restored).IsEqualTo("original");
             await Assert.That(File.Exists(backupPath)).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task SelfHeal_skips_a_marker_owned_by_a_live_process(bool includeStartTime)
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            string targetFile = Path.Combine(tempDir, "target.txt");
+            await File.WriteAllTextAsync(targetFile, "original").ConfigureAwait(true);
+
+            string backupDir = Path.Combine(tempDir, "backups");
+            Directory.CreateDirectory(backupDir);
+            BackupRecord record = new BackupRecord(
+                targetFile, System.Text.Encoding.UTF8.GetBytes("original"), Persisted: false)
+            {
+                OwnerProcessId = Environment.ProcessId,
+                OwnerProcessStartTimeUtcTicks = includeStartTime
+                    ? CurrentProcessStartTicks()
+                    : null,
+            };
+            string marker = Path.Combine(backupDir, "live.json");
+            await File.WriteAllTextAsync(marker, System.Text.Json.JsonSerializer.Serialize(record))
+                .ConfigureAwait(true);
+            await File.WriteAllTextAsync(targetFile, "active launch profile").ConfigureAwait(true);
+
+            BackupService service = new(backupDir, [targetFile]);
+            await service.SelfHealAsync().ConfigureAwait(true);
+
+            await Assert.That(await File.ReadAllTextAsync(targetFile).ConfigureAwait(true))
+                .IsEqualTo("active launch profile");
+            await Assert.That(File.Exists(marker)).IsTrue();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task SelfHeal_restores_a_marker_when_its_pid_was_reused_by_another_process()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            string targetFile = Path.Combine(tempDir, "target.txt");
+            await File.WriteAllTextAsync(targetFile, "corrupted").ConfigureAwait(true);
+
+            string backupDir = Path.Combine(tempDir, "backups");
+            Directory.CreateDirectory(backupDir);
+            BackupRecord record = new BackupRecord(
+                targetFile, System.Text.Encoding.UTF8.GetBytes("original"), Persisted: false)
+            {
+                OwnerProcessId = Environment.ProcessId,
+                OwnerProcessStartTimeUtcTicks = CurrentProcessStartTicks() - TimeSpan.FromHours(1).Ticks,
+            };
+            string marker = Path.Combine(backupDir, "reused.json");
+            await File.WriteAllTextAsync(marker, System.Text.Json.JsonSerializer.Serialize(record))
+                .ConfigureAwait(true);
+
+            BackupService service = new(backupDir, [targetFile]);
+            await service.SelfHealAsync().ConfigureAwait(true);
+
+            await Assert.That(await File.ReadAllTextAsync(targetFile).ConfigureAwait(true))
+                .IsEqualTo("original");
+            await Assert.That(File.Exists(marker)).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    private static long CurrentProcessStartTicks()
+    {
+        using System.Diagnostics.Process process = System.Diagnostics.Process.GetCurrentProcess();
+        return process.StartTime.ToUniversalTime().Ticks;
+    }
+
+    [Test]
+    public async Task SelfHeal_restores_a_marker_owned_by_an_exited_process()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            System.Diagnostics.ProcessStartInfo exitInfo = OperatingSystem.IsWindows()
+                ? new System.Diagnostics.ProcessStartInfo("cmd", "/c exit 0")
+                : new System.Diagnostics.ProcessStartInfo("sh", "-c exit 0");
+            exitInfo.UseShellExecute = false;
+            int exitedProcessId;
+            long exitedProcessStartTicks;
+            using (System.Diagnostics.Process exited =
+                   System.Diagnostics.Process.Start(exitInfo)!)
+            {
+                exitedProcessId = exited.Id;
+                exitedProcessStartTicks = exited.StartTime.ToUniversalTime().Ticks;
+                exited.WaitForExit();
+            }
+
+            string targetFile = Path.Combine(tempDir, "target.txt");
+            await File.WriteAllTextAsync(targetFile, "corrupted").ConfigureAwait(true);
+
+            string backupDir = Path.Combine(tempDir, "backups");
+            Directory.CreateDirectory(backupDir);
+            BackupRecord record = new BackupRecord(
+                targetFile, System.Text.Encoding.UTF8.GetBytes("original"), Persisted: false)
+            {
+                OwnerProcessId = exitedProcessId,
+                OwnerProcessStartTimeUtcTicks = exitedProcessStartTicks,
+            };
+            string marker = Path.Combine(backupDir, "crashed.json");
+            await File.WriteAllTextAsync(marker, System.Text.Json.JsonSerializer.Serialize(record))
+                .ConfigureAwait(true);
+
+            BackupService service = new(backupDir, [targetFile]);
+            await service.SelfHealAsync().ConfigureAwait(true);
+
+            await Assert.That(await File.ReadAllTextAsync(targetFile).ConfigureAwait(true))
+                .IsEqualTo("original");
+            await Assert.That(File.Exists(marker)).IsFalse();
         }
         finally
         {

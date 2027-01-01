@@ -68,4 +68,65 @@ public class ReasoningOptionsLookupTests
             Directory.Delete(dir, true);
         }
     }
+
+    [Test]
+    public async Task Provider_scoped_miss_retries_the_complete_slash_id_across_providers()
+    {
+        string dir = CreateTempDir();
+        try
+        {
+            AICatalog catalog = Catalog("openai", new AIModelInfo
+            {
+                Id = "gpt-4",
+                ReasoningOptions = [Effort("low")],
+            });
+            catalog.Providers["openrouter"] = new AIProviderInfo
+            {
+                Id = "openrouter",
+                Name = "openrouter",
+                Models =
+                [
+                    new AIModelInfo
+                    {
+                        Id = "openai/gpt-5",
+                        ReasoningOptions = [Effort("high")],
+                    },
+                ],
+            };
+            ReasoningOptionsLookup lookup = Lookup(dir, catalog);
+
+            ModelEffortValues result = lookup.Get("openai/gpt-5", catalog);
+
+            await Assert.That(result.HasData).IsTrue();
+            await Assert.That(result.Values).IsEquivalentTo(["high"]);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Test]
+    public async Task Unqualified_slash_id_matches_a_mirrored_model_id_across_providers()
+    {
+        string dir = CreateTempDir();
+        try
+        {
+            AICatalog catalog = Catalog("openrouter", new AIModelInfo
+            {
+                Id = "vendor/model-x",
+                ReasoningOptions = [Effort("medium")],
+            });
+            ReasoningOptionsLookup lookup = Lookup(dir, catalog);
+
+            ModelEffortValues result = lookup.Get("vendor/model-x", catalog);
+
+            await Assert.That(result.HasData).IsTrue();
+            await Assert.That(result.Values).IsEquivalentTo(["medium"]);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
 }

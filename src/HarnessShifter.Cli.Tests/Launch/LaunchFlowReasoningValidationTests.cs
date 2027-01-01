@@ -520,6 +520,45 @@ public class LaunchFlowReasoningValidationTests
     }
 
     [Test]
+    public async Task Validator_uses_the_complete_slash_id_fallback_across_providers()
+    {
+        AICatalog catalog = new();
+        catalog.Providers["openrouter"] = new AIProviderInfo
+        {
+            Id = "openrouter",
+            Name = "openrouter",
+            Models =
+            [
+                new AIModelInfo
+                {
+                    Id = "openai/gpt-5",
+                    Name = "openai/gpt-5",
+                    ReasoningOptions =
+                    [
+                        new AIModelReasoningOption
+                        {
+                            Type = AIModelReasoningOptionType.Effort,
+                            Values = ["high", "medium"],
+                        },
+                    ],
+                },
+            ],
+        };
+        (LaunchFlow flow, RecordingRunner runner, CountingCatalogRepository repository,
+            RecordingAdapter adapter, _) = CreateFlow("pi", catalog);
+
+        LaunchOutcome outcome = await flow.ExecuteAsync(
+            Request("pi", model: "openai/gpt-5", level: "low")).ConfigureAwait(true);
+
+        LaunchRefused refusal = (LaunchRefused)outcome;
+        await Assert.That(refusal.Kind).IsEqualTo(LaunchRefusalKind.InvalidReasoningLevel);
+        await Assert.That(refusal.Message).Contains("openai/gpt-5");
+        await Assert.That(repository.Calls).IsEqualTo(1);
+        await Assert.That(runner.Plans).IsEmpty();
+        await Assert.That(adapter.LastLaunch).IsNull();
+    }
+
+    [Test]
     public async Task No_level_and_no_qualification_needs_no_catalog_fetch()
     {
         (LaunchFlow flow, RecordingRunner runner, CountingCatalogRepository repository,

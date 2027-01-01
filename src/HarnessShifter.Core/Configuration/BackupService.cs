@@ -65,7 +65,11 @@ public sealed class BackupService
             return;
         }
 
-        BackupRecord record = new(targetPath, originalBytes, Persisted: false);
+        BackupRecord record = new(targetPath, originalBytes, Persisted: false)
+        {
+            OwnerProcessId = Environment.ProcessId,
+            OwnerProcessStartTimeUtcTicks = CurrentProcessStartTimeUtcTicks(),
+        };
         _currentLaunchBackups.Add(record);
 
         string backupPath = GetBackupPath(targetPath);
@@ -164,8 +168,87 @@ public sealed class BackupService
                 continue;
             }
 
+            if (record.OwnerProcessId is { } ownerProcessId
+                && IsProcessAlive(ownerProcessId, record.OwnerProcessStartTimeUtcTicks))
+            {
+                continue;
+            }
+
             await RestoreMarkerAsync(record, backupFile, json, assumeSettingsLockHeld, cancellationToken)
                 .ConfigureAwait(false);
+        }
+    }
+
+    private static long? CurrentProcessStartTimeUtcTicks()
+    {
+        try
+        {
+            using System.Diagnostics.Process process = System.Diagnostics.Process.GetCurrentProcess();
+            return process.StartTime.ToUniversalTime().Ticks;
+        }
+        catch (Exception ex) when (
+            ex is InvalidOperationException
+                or NotSupportedException
+                or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsProcessAlive(int processId, long? startTimeUtcTicks)
+    {
+        if (processId <= 0)
+        {
+            return false;
+        }
+
+        System.Diagnostics.Process process;
+        try
+        {
+            process = System.Diagnostics.Process.GetProcessById(processId);
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+        catch (Exception ex) when (
+            ex is NotSupportedException or System.ComponentModel.Win32Exception)
+        {
+            // Inspection failed, so the owner's state is unknown: keep its
+            // marker rather than restoring under a possibly live process.
+            return true;
+        }
+
+        using (process)
+        {
+            try
+            {
+                if (process.HasExited)
+                {
+                    return false;
+                }
+
+                if (startTimeUtcTicks is not { } expectedTicks || expectedTicks <= 0)
+                {
+                    // A marker without a start time keeps the pid-only guard.
+                    return true;
+                }
+
+                return process.StartTime.ToUniversalTime().Ticks == expectedTicks;
+            }
+            catch (InvalidOperationException)
+            {
+                return true;
+            }
+            catch (Exception ex) when (
+                ex is NotSupportedException or System.ComponentModel.Win32Exception)
+            {
+                return true;
+            }
         }
     }
 
@@ -333,13 +416,14 @@ public sealed class BackupService
         // Same resolution rule as the Junie adapter: JUNIE_HOME wins when
         // non-blank, else ~/.junie. Kept local for the same reason as Codex.
         string? junieHome = Environment.GetEnvironmentVariable("JUNIE_HOME");
-        yield return string.IsNullOrWhiteSpace(junieHome)
+        string junieProfilePath = string.IsNullOrWhiteSpace(junieHome)
             ? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 ".junie",
                 "models",
                 "harness-shifter.json")
             : Path.Combine(junieHome, "models", "harness-shifter.json");
+        yield return Path.GetFullPath(junieProfilePath);
     }
 
     private string GetBackupPath(string targetPath)

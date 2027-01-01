@@ -95,9 +95,11 @@ public sealed class JunieAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
         {
             ProtocolKind.OpenAiChat => "/chat/completions",
             ProtocolKind.OpenAiResponses => "/responses",
-            ProtocolKind.Anthropic => pathPart.EndsWith("/v1", StringComparison.OrdinalIgnoreCase)
-                ? "/messages"
-                : "/v1/messages",
+            ProtocolKind.Anthropic => new Uri(trimmed, UriKind.Absolute).AbsolutePath
+                .TrimEnd('/')
+                .EndsWith("/v1", StringComparison.OrdinalIgnoreCase)
+                    ? "/messages"
+                    : "/v1/messages",
             _ => throw new ArgumentOutOfRangeException(
                 nameof(protocol), protocol, "unsupported protocol kind"),
         };
@@ -116,9 +118,15 @@ public sealed class JunieAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
         }
 
         string endpoint = NormalizeEndpoint(new Uri(emission.BaseUrlValue), emission.Protocol);
+        IReadOnlyList<string>? effortValues = MergeRequestedLevel(
+            request.ModelEffortValues, request.ReasoningLevel);
         string profileJson = BuildProfileJson(
-            model, endpoint, emission.Protocol, request.ApiKey, request.ModelEffortValues);
-        string profilePath = ResolveProfilePath(_getEnvironmentVariable);
+            model, endpoint, emission.Protocol, request.ApiKey, effortValues);
+        string profilePath = ResolveProfilePath(
+            _getEnvironmentVariable, request.WorkingDirectory);
+        string profileDirectory = Path.GetDirectoryName(profilePath)
+            ?? throw new InvalidOperationException(
+                $"Junie profile path '{profilePath}' has no directory.");
 
         List<ConfigurationAction> actions =
         [
@@ -134,7 +142,8 @@ public sealed class JunieAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
         ProcessConfiguration config = new("junie")
         {
             Arguments = string.Empty,
-            ArgumentList = BuildArguments(printPrompt, request.ReasoningLevel),
+            ArgumentList = BuildArguments(
+                profileDirectory, printPrompt, request.ReasoningLevel),
             WorkingDirectoryPath = request.WorkingDirectory,
             OutputRedirection = true,
             EnvironmentVariables = envVars,
@@ -155,6 +164,31 @@ public sealed class JunieAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
             _ => throw new InvalidOperationException(
                 $"unexpected launch resolution case '{request.Launch.GetType().Name}'"),
         };
+
+    private static IReadOnlyList<string>? MergeRequestedLevel(
+        IReadOnlyList<string>? effortValues,
+        string? reasoningLevel)
+    {
+        if (reasoningLevel is not { Length: > 0 })
+        {
+            return effortValues;
+        }
+
+        if (effortValues is { Count: > 0 }
+            && effortValues.Contains(reasoningLevel, StringComparer.OrdinalIgnoreCase))
+        {
+            return effortValues;
+        }
+
+        List<string> merged = [];
+        if (effortValues is not null)
+        {
+            merged.AddRange(effortValues);
+        }
+
+        merged.Add(reasoningLevel);
+        return merged;
+    }
 
     private static string BuildProfileJson(
         string model,
@@ -203,9 +237,19 @@ public sealed class JunieAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
             nameof(protocol), protocol, "unsupported protocol kind"),
     };
 
-    private static List<string> BuildArguments(string? printPrompt, string? reasoningLevel)
+    private static List<string> BuildArguments(
+        string profileDirectory,
+        string? printPrompt,
+        string? reasoningLevel)
     {
-        List<string> args = ["--model", CustomModelId, "--skip-update-check"];
+        List<string> args =
+        [
+            "--model",
+            CustomModelId,
+            "--model-location",
+            profileDirectory,
+            "--skip-update-check",
+        ];
         if (reasoningLevel is { Length: > 0 })
         {
             args.Add("--effort");
@@ -222,19 +266,23 @@ public sealed class JunieAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
         return args;
     }
 
-    internal static string ResolveProfilePath(Func<string, string?> getEnvironmentVariable)
+    internal static string ResolveProfilePath(
+        Func<string, string?> getEnvironmentVariable,
+        string? workingDirectory = null)
     {
         string? junieHome = getEnvironmentVariable("JUNIE_HOME");
-        if (!string.IsNullOrWhiteSpace(junieHome))
-        {
-            return Path.Combine(junieHome, "models", ProfileFileName);
-        }
+        string profilePath = !string.IsNullOrWhiteSpace(junieHome)
+            ? Path.Combine(junieHome, "models", ProfileFileName)
+            : Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".junie",
+                "models",
+                ProfileFileName);
 
-        return Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".junie",
-            "models",
-            ProfileFileName);
+        string baseDirectory = string.IsNullOrWhiteSpace(workingDirectory)
+            ? Environment.CurrentDirectory
+            : Path.GetFullPath(workingDirectory);
+        return Path.GetFullPath(profilePath, baseDirectory);
     }
 
     internal static async Task<AvailabilityResult> DetectOnPath(string command, CancellationToken cancellationToken)
