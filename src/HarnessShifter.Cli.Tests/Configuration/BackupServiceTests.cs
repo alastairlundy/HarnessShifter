@@ -300,25 +300,51 @@ public class BackupServiceTests
         return process.StartTime.ToUniversalTime().Ticks;
     }
 
+    private static (int ProcessId, long StartTimeUtcTicks) StartAndKillSleeper()
+    {
+        // Start a process that stays alive long enough to read its start time,
+        // then kill it. A command that exits immediately can be gone before
+        // StartTime is read, which throws on Linux.
+        System.Diagnostics.ProcessStartInfo exitInfo = new(
+            OperatingSystem.IsWindows() ? "ping" : "sleep");
+        if (OperatingSystem.IsWindows())
+        {
+            exitInfo.ArgumentList.Add("-n");
+            exitInfo.ArgumentList.Add("60");
+            exitInfo.ArgumentList.Add("127.0.0.1");
+            exitInfo.RedirectStandardOutput = true;
+        }
+        else
+        {
+            exitInfo.ArgumentList.Add("60");
+        }
+
+        exitInfo.UseShellExecute = false;
+        using System.Diagnostics.Process exited = System.Diagnostics.Process.Start(exitInfo)!;
+        try
+        {
+            return (
+                exited.Id,
+                exited.StartTime.ToUniversalTime().Ticks);
+        }
+        finally
+        {
+            if (!exited.HasExited)
+            {
+                exited.Kill(entireProcessTree: true);
+            }
+
+            exited.WaitForExit();
+        }
+    }
+
     [Test]
     public async Task SelfHeal_restores_a_marker_owned_by_an_exited_process()
     {
         string tempDir = CreateTempDir();
         try
         {
-            System.Diagnostics.ProcessStartInfo exitInfo = OperatingSystem.IsWindows()
-                ? new System.Diagnostics.ProcessStartInfo("cmd", "/c exit 0")
-                : new System.Diagnostics.ProcessStartInfo("sh", "-c exit 0");
-            exitInfo.UseShellExecute = false;
-            int exitedProcessId;
-            long exitedProcessStartTicks;
-            using (System.Diagnostics.Process exited =
-                   System.Diagnostics.Process.Start(exitInfo)!)
-            {
-                exitedProcessId = exited.Id;
-                exitedProcessStartTicks = exited.StartTime.ToUniversalTime().Ticks;
-                exited.WaitForExit();
-            }
+            (int exitedProcessId, long exitedProcessStartTicks) = StartAndKillSleeper();
 
             string targetFile = Path.Combine(tempDir, "target.txt");
             await File.WriteAllTextAsync(targetFile, "corrupted").ConfigureAwait(true);
