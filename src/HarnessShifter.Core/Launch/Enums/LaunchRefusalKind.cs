@@ -2,7 +2,7 @@ namespace HarnessShifter.Core.Launch;
 
 /// <summary>
 /// Typed refusal classes: the user-rectifiable reasons a launch never starts.
-/// No kind exists without a producer - exit codes 5 and 6 remain unwritten.
+/// No kind exists without a producer - exit code 5 remains unwritten.
 /// </summary>
 public enum LaunchRefusalKind
 {
@@ -110,4 +110,10 @@ public enum LaunchRefusalKind
     /// and a 404 can be misreported as an unrecognized model. Producers exit 2.
     /// </summary>
     AnthropicEndpointShape,
+
+    /// <summary>
+    /// A harness that cannot plan without a model was launched with no
+    /// resolved model. Producers exit 6.
+    /// </summary>
+    RequiredModelMissing,
 }
