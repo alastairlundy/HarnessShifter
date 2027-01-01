@@ -140,6 +140,7 @@ An endpoint must be an absolute `https://` URL with a host name or IP address, o
 
 - **OpenAI-style** (`openai-chat`, `openai-responses`; `codex`, `copilot`, `opencode`): include `/v1`, as in `https://api.example.com/v1`. These harnesses append request paths such as `/chat/completions` to the base themselves.
 - **Anthropic** (`anthropic`): the base depends on the harness. `claude-code` appends `/v1/messages` to `ANTHROPIC_BASE_URL`, so give it a base without `/v1`, as in `https://api.example.com`. `opencode` and `copilot` append only `/messages`, so give them a base that already ends in `/v1`, as in `https://api.anthropic.com/v1`. Giving Claude Code a `/v1` base requests `.../v1/v1/messages`; giving OpenCode a base without it requests `.../messages`.
+- **Junie** (`junie`): OpenAI-style bases include `/v1`; Junie receives `/chat/completions` for `openai-chat` and `/responses` for `openai-responses`. For `anthropic`, give either a base ending in `/v1` or a base without `/v1`; Junie receives `/v1/messages` either way. One trailing `/chat/completions`, `/responses`, or `/messages` segment on the base is removed before the protocol path is appended, so a base that already carries the wire path is not doubled.
 
 The launcher never probes an endpoint. For Claude Code it removes a trailing `/v1/messages` or `/v1` from the base before setting `ANTHROPIC_BASE_URL`, because Claude Code appends `/v1/messages` itself. OpenCode and Copilot drop a trailing `/messages` instead, since their runtimes append that one segment.
 
@@ -150,6 +151,12 @@ For `opencode`, an opencode.ai service root (`https://opencode.ai/inference` or 
 For `copilot`, the protocol also selects `COPILOT_PROVIDER_WIRE_API`: `completions` for `openai-chat` and `responses` for `openai-responses`. Anthropic has no wire-API setting. Copilot's adapter drops a trailing `/chat/completions`, `/responses`, or `/messages` segment, because Copilot joins that path onto the base itself. It also expands an opencode.ai service root (`/inference` or `/inference/go`) to the API prefix for the chosen protocol (`/openai/v1` or `/anthropic`).
 
 The wizard's model step appends `/models` to the configured path for its model-list request and keeps your path and query intact (`https://api.example.com/v1?key=...` fetches `/v1/models?key=...`); a base with no path fetches `/v1/models`.
+
+### Junie model profile
+
+`junie` is configured through a custom model profile at `$JUNIE_HOME/models/harness-shifter.json`, or `~/.junie/models/harness-shifter.json` when `JUNIE_HOME` is unset or blank. A relative `JUNIE_HOME` resolves against the launch working directory. The file name is reserved for the launcher. Each launch overwrites it with the resolved model ID, the composed endpoint, the protocol's `apiType`, and the model's effort values from the models.dev catalog when the catalog lists any. When the catalog has no effort data for the model and a reasoning level is requested, the profile lists the requested level so `--effort` can select it. The launcher starts Junie with `--model custom:harness-shifter --model-location <profile directory>`. The launcher leaves other files in the profile directory alone, including Junie Local profiles. It backs up an existing profile before writing and restores it on exit; [What `--persist config` does](launch.md#what---persist-config-does) covers `--persist config`, crash recovery, and the shared fixed path.
+
+When the launch has an API key, the profile's `apiKey` field is the literal placeholder `${HARNESS_SHIFTER_API_KEY}` and the launcher sets `HARNESS_SHIFTER_API_KEY` on the spawned `junie` process only. No key material is written to the profile. A keyless launch omits the `apiKey` field and sets no key environment variable. A keyed profile kept with `--persist config` retains the placeholder, so set `HARNESS_SHIFTER_API_KEY` before starting `junie` outside the launcher. Removing the placeholder once Junie can read custom-endpoint credentials directly from the environment is tracked in [TODO.md](../../TODO.md).
 
 ## Where things are stored
 

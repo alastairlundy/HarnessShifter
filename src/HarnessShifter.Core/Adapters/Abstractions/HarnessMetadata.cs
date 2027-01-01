@@ -20,8 +20,11 @@ namespace HarnessShifter.Core.Adapters.Abstractions;
 /// </param>
 /// <param name="Kind">Whether the harness is a CLI or a GUI app.</param>
 /// <param name="RequiresModel">
-/// True when the harness will not start usefully without a model. Drives a
-/// warning, not a refusal.
+/// True when the harness will not start usefully without a model. Drives the
+/// missing-model warning for harnesses that can still launch without one; a
+/// harness that cannot plan without a model (Junie) refuses the launch with
+/// <see cref="HarnessShifter.Core.Launch.LaunchRefusalKind.RequiredModelMissing"/>
+/// (exit 6) instead.
 /// </param>
 /// <param name="InstallHint">Full install instructions line, quoted verbatim in refusals.</param>
 /// <param name="DetectionCommand">

@@ -57,6 +57,7 @@ services.AddSingleton<IHarnessAdapter>(_ => new CopilotCliAdapter());
 services.AddSingleton<IHarnessAdapter>(_ => new PiAdapter());
 services.AddSingleton<IHarnessAdapter>(_ => new CodexAdapter());
 services.AddSingleton<IHarnessAdapter>(_ => new ClaudeCodeAdapter());
+services.AddSingleton<IHarnessAdapter>(_ => new JunieAdapter());
 services.AddSingleton<IReadOnlyList<IHarnessAdapter>>(serviceProvider =>
     serviceProvider.GetServices<IHarnessAdapter>().ToList());
 

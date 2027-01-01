@@ -7,9 +7,9 @@ namespace HarnessShifter.Cli.Tests.Adapters;
 
 public class ShippedAdapterContractTests
 {
-    // Mirrors the adapter registry inline at Program.cs (the same seven
+    // Mirrors the adapter registry inline at Program.cs (the same eight
     // parameterless constructions, in the same order). Program.cs has no
-    // shared factory, so an eighth adapter added there will not fail this
+    // shared factory, so a ninth adapter added there will not fail this
     // test automatically - keep both lists in sync.
     private static IHarnessAdapter[] ShippedAdapters() =>
     [
@@ -19,7 +19,8 @@ public class ShippedAdapterContractTests
         new CopilotCliAdapter(),
         new PiAdapter(),
         new CodexAdapter(),
-        new ClaudeCodeAdapter()
+        new ClaudeCodeAdapter(),
+        new JunieAdapter()
     ];
 
     [Test]
@@ -35,7 +36,8 @@ public class ShippedAdapterContractTests
             ["GitHub Copilot CLI"] = true,
             ["Pi"] = false,
             ["Codex CLI"] = true,
-            ["Claude Code"] = false
+            ["Claude Code"] = false,
+            ["JetBrains Junie CLI"] = true
         };
 
         string[] names = [.. shipped.Select(adapter => adapter.Metadata.Name)];
@@ -61,11 +63,11 @@ public class ShippedAdapterContractTests
     {
         IHarnessAdapter[] shipped = ShippedAdapters();
 
-        // The -p/--print capability map: the six harnesses whose one-shot
+        // The -p/--print capability map: the seven harnesses whose one-shot
         // spelling is researched and implemented (claude -p, opencode run,
-        // kilo run, codex exec, copilot -p, pi -p), and the one that has
-        // none - the GUI app has no CLI one-shot mode, so it must refuse
-        // rather than guess at argv.
+        // kilo run, codex exec, copilot -p, pi -p, junie --task), and the one
+        // that has none - the GUI app has no CLI one-shot mode, so it must
+        // refuse rather than guess at argv.
         Dictionary<string, bool> expected = new(StringComparer.Ordinal)
         {
             ["OpenCode"] = true,
@@ -74,7 +76,8 @@ public class ShippedAdapterContractTests
             ["GitHub Copilot CLI"] = true,
             ["Pi"] = true,
             ["Codex CLI"] = true,
-            ["Claude Code"] = true
+            ["Claude Code"] = true,
+            ["JetBrains Junie CLI"] = true
         };
 
         foreach (IHarnessAdapter adapter in shipped)
@@ -132,5 +135,17 @@ public class ShippedAdapterContractTests
         await Assert.That(HarnessLookup.TryResolve(shipped, "github-copilot-cli").Value)
             .IsSameReferenceAs(copilot);
         await Assert.That(HarnessLookup.TryResolve(shipped, "GitHub Copilot CLI").Success).IsFalse();
+    }
+
+    [Test]
+    public async Task Junie_resolves_its_command_name_and_alias_but_not_its_display_name()
+    {
+        IHarnessAdapter[] shipped = ShippedAdapters();
+        JunieAdapter junie = shipped.OfType<JunieAdapter>().Single();
+
+        await Assert.That(HarnessLookup.TryResolve(shipped, "junie").Value).IsSameReferenceAs(junie);
+        await Assert.That(HarnessLookup.TryResolve(shipped, "JUNIE").Value).IsSameReferenceAs(junie);
+        await Assert.That(HarnessLookup.TryResolve(shipped, "junie-cli").Value).IsSameReferenceAs(junie);
+        await Assert.That(HarnessLookup.TryResolve(shipped, "JetBrains Junie CLI").Success).IsFalse();
     }
 }

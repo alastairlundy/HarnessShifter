@@ -137,8 +137,9 @@ public sealed class LaunchOrchestrator
     /// newly added kind cannot land on a catch-all default unnoticed. Codes are today's values, preserved byte-for-byte; the three
     /// GUI kinds are producer additions to existing families, the
     /// unlisted-model kind reuses the UnknownAgent number, and the two print
-    /// misuse kinds reuse UsageError. TerminalRequired (13) and AmbiguousModel
-    /// (14) are the only appended numbers.
+    /// misuse kinds reuse UsageError. RequiredModelMissing (6),
+    /// TerminalRequired (13), and AmbiguousModel (14) are the only appended
+    /// numbers.
     /// </summary>
     private static int ExitCodeFor(LaunchRefusalKind kind) => kind switch
     {
@@ -173,6 +174,9 @@ public sealed class LaunchOrchestrator
         // --non-interactive override) is its own appended exit code: the
         // user must name a qualified reference before this launch can run.
         LaunchRefusalKind.AmbiguousModel => (int)LaunchExitCode.AmbiguousModel,
+        // A harness that cannot plan without a model refuses before planning,
+        // and the refusal owns the documented exit code 6.
+        LaunchRefusalKind.RequiredModelMissing => (int)LaunchExitCode.RequiredModelMissing,
         LaunchRefusalKind.UnknownProviderName
             or LaunchRefusalKind.DanglingDefaultProvider
             or LaunchRefusalKind.AbsentDefaultProvider => (int)LaunchExitCode.UnknownProviderName,

@@ -52,8 +52,11 @@ public sealed class ReasoningOptionsLookup
     /// <summary>
     /// Resolves <paramref name="modelId"/> against an already-read catalog.
     /// A qualified <c>provider/model</c> id is matched within that provider;
-    /// a bare id is matched against every provider that lists it. Both the
-    /// catalog's model ids and its canonical ids are accepted.
+    /// a bare id is matched against every provider that lists it. When a
+    /// slash-bearing id matches no model in its named provider, the complete
+    /// id is retried across all providers so an aggregator that mirrors the
+    /// full id as a model id still resolves. Both the catalog's model ids and
+    /// its canonical ids are accepted.
     /// </summary>
     public ModelEffortValues Get(string modelId, AICatalog? catalog)
     {
@@ -62,10 +65,16 @@ public sealed class ReasoningOptionsLookup
             return NoData();
         }
 
+        List<AIModelInfo> matched = [.. MatchingModels(modelId, catalog)];
+        if (matched.Count == 0 && modelId.IndexOf('/') > 0)
+        {
+            matched = [.. MatchingModelsByFullId(modelId, catalog)];
+        }
+
         HashSet<string> values = new(StringComparer.Ordinal);
         bool hasData = false;
 
-        foreach (AIModelInfo model in MatchingModels(modelId, catalog))
+        foreach (AIModelInfo model in matched)
         {
             hasData |= ReadEffortValues(model, values);
         }
@@ -100,6 +109,32 @@ public sealed class ReasoningOptionsLookup
             foreach (AIModelInfo model in provider.Models)
             {
                 if (Matches(model, modelId, bareId))
+                {
+                    yield return model;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The models in any provider whose id or canonical id equals the complete
+    /// slash-bearing reference. This is the fallback for a reference whose
+    /// first segment names no matching model under that provider.
+    /// </summary>
+    private static IEnumerable<AIModelInfo> MatchingModelsByFullId(
+        string modelId, AICatalog catalog)
+    {
+        foreach ((_, AIProviderInfo provider) in catalog.Providers)
+        {
+            if (provider.Models is null)
+            {
+                continue;
+            }
+
+            foreach (AIModelInfo model in provider.Models)
+            {
+                if (string.Equals(model.Id, modelId, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(model.CanonicalModelId, modelId, StringComparison.OrdinalIgnoreCase))
                 {
                     yield return model;
                 }

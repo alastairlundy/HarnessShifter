@@ -1,4 +1,5 @@
-﻿using HarnessShifter.Core.Adapters.Abstractions;
+﻿using HarnessShifter.Core.Adapters;
+using HarnessShifter.Core.Adapters.Abstractions;
 using HarnessShifter.Core.Providers;
 
 namespace HarnessShifter.Cli.Tests.Adapters;
@@ -89,6 +90,18 @@ public class HarnessMetadataTests
             .DoesNotContain(ProtocolKind.OpenAiChat);
         await Assert.That(metadata.SupportedProtocols)
             .DoesNotContain(ProtocolKind.OpenAiResponses);
+    }
+
+    [Test]
+    public async Task Junie_adapter_metadata_declares_its_tokens_and_protocols()
+    {
+        HarnessMetadata metadata = new JunieAdapter().Metadata;
+
+        await Assert.That(metadata.Name).IsEqualTo("JetBrains Junie CLI");
+        await Assert.That(metadata.CommandName).IsEqualTo("junie");
+        await Assert.That(metadata.AcceptedTokens).IsEquivalentTo(["junie", "junie-cli"]);
+        await Assert.That(metadata.SupportedProtocols).IsEquivalentTo(
+            [ProtocolKind.OpenAiChat, ProtocolKind.OpenAiResponses, ProtocolKind.Anthropic]);
     }
 
     [Test]

@@ -21,6 +21,7 @@ Proposed, considered, and deliberately rejected behaviors for the `harness-shift
 ## Adapters
 
 - **Derived or adoptable Codex provider ids.** The launcher writes exactly `[model_providers.harness-shifter]`. Per-provider derived ids accumulate launcher blocks in user config and complicate restore; "adopting" (overwriting) a user-authored provider block is the lasting damage the launcher exists to avoid. A pre-existing block with the reserved id refuses the launch before any write.
+- **Junie Local management.** The launcher does not install, start, stop, or probe the Junie Local engine, manage Junie Local profiles, special-case its local server port or local model IDs, or handle local models. It reads, writes, backs up, and restores only the reserved `harness-shifter.json` custom model profile. A user-configured Provider whose endpoint points at a local OpenAI-compatible server remains an ordinary Provider endpoint, and manual model switching inside Junie stays Junie's own behavior.
 
 ## CLI surface
 

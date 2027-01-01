@@ -12,10 +12,15 @@ namespace HarnessShifter.Core.Launch;
 /// maps the case through, and the validated reasoning level for this launch.
 /// The level is standalone: adapters compose it into their own mechanism and
 /// never fold it into the model string.
+/// <see cref="ModelEffortValues"/> carries the models.dev catalog effort
+/// values for the resolved model from the same catalog read that reasoning
+/// validation uses, or <c>null</c> when the catalog has no effort data or the
+/// value was not supplied.
 /// </summary>
 public sealed record ResolvedLaunch(
     LaunchResolution Launch,
     string? ApiKey,
     string WorkingDirectory,
     IProtocolEmissionPlanner EmissionPlanner,
-    string? ReasoningLevel = null);
+    string? ReasoningLevel = null,
+    IReadOnlyList<string>? ModelEffortValues = null);

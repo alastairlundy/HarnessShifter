@@ -215,6 +215,7 @@ public sealed class LaunchFlow
         public LaunchResolution? Launch { get; set; }
         public string? ResolvedModel { get; set; }
         public string? ValidatedLevel { get; set; }
+        public IReadOnlyList<string>? ModelEffortValues { get; set; }
         public string? ApiKey { get; set; }
         public Provider? SessionProvider { get; set; }
         public long? BufferedOutputCap { get; set; }
@@ -225,6 +226,8 @@ public sealed class LaunchFlow
     /// Loads settings, captures the per-run reasoning level and resolves the
     /// provider case. Claude Code's unlisted-model waiver is the one exception
     /// to the guard: its model IDs are never in a provider's curated list.
+    /// Junie's blank-model refusal runs ahead of the guard so a whitespace
+    /// model is reported as missing even when the provider lists models.
     /// </summary>
     private async Task<LaunchOutcome?> ResolveSettingsAsync(LaunchSession session, CancellationToken ct)
     {
@@ -239,27 +242,12 @@ public sealed class LaunchFlow
                 ? saved
                 : null);
 
-        ProviderResolutionResult resolution = ProviderResolution.Resolve(
-            settings,
-            session.Request.ProviderName,
-            session.Request.Endpoint,
-            session.Request.Protocol,
-            session.Request.Model);
-
-        if (resolution is ProviderResolutionResult.Failed firstFailure
-            && firstFailure.Failure == ProviderResolutionFailure.UnlistedModel)
+        Result<IHarnessAdapter> harnessResolution = HarnessLookup.TryResolve(_adapters, session.Request.Harness);
+        ProviderResolutionResult resolution = ResolveProviderSettings(
+            settings, session, harnessResolution, out LaunchRefused? junieRefusal);
+        if (junieRefusal is not null)
         {
-            Result<IHarnessAdapter> guardAdapter = HarnessLookup.TryResolve(_adapters, session.Request.Harness);
-            if (guardAdapter.Success && guardAdapter.Value is ClaudeCodeAdapter)
-            {
-                resolution = ProviderResolution.Resolve(
-                    settings,
-                    session.Request.ProviderName,
-                    session.Request.Endpoint,
-                    session.Request.Protocol,
-                    session.Request.Model,
-                    applyUnlistedModelGuard: false);
-            }
+            return junieRefusal;
         }
 
         if (resolution is ProviderResolutionResult.Failed failed)
@@ -278,6 +266,61 @@ public sealed class LaunchFlow
         };
         return null;
     }
+
+    private static ProviderResolutionResult ResolveProviderSettings(
+        LauncherSettings settings,
+        LaunchSession session,
+        Result<IHarnessAdapter> harnessResolution,
+        out LaunchRefused? refusal)
+    {
+        refusal = null;
+        ProviderResolutionResult Resolve(bool applyUnlistedModelGuard) =>
+            ProviderResolution.Resolve(
+                settings,
+                session.Request.ProviderName,
+                session.Request.Endpoint,
+                session.Request.Protocol,
+                session.Request.Model,
+                applyUnlistedModelGuard);
+
+        if (harnessResolution.Success && IsJunie(harnessResolution.Value))
+        {
+            // Resolve without the unlisted-model guard first so a blank model
+            // reports as missing instead of as an unlisted entry, then apply
+            // the guard to every model that is not blank.
+            ProviderResolutionResult unguarded = Resolve(applyUnlistedModelGuard: false);
+            if (unguarded is ProviderResolutionResult.Resolved resolved)
+            {
+                if (string.IsNullOrWhiteSpace(ModelOf(resolved.Launch)))
+                {
+                    refusal = JunieModelMissingRefusal();
+                    return unguarded;
+                }
+
+                return Resolve(applyUnlistedModelGuard: true);
+            }
+
+            return unguarded is ProviderResolutionResult.EmptySettings
+                ? unguarded
+                : Resolve(applyUnlistedModelGuard: true);
+        }
+
+        ProviderResolutionResult resolution = Resolve(applyUnlistedModelGuard: true);
+        if (resolution is ProviderResolutionResult.Failed firstFailure
+            && firstFailure.Failure == ProviderResolutionFailure.UnlistedModel
+            && harnessResolution.Success
+            && harnessResolution.Value is ClaudeCodeAdapter)
+        {
+            return Resolve(applyUnlistedModelGuard: false);
+        }
+
+        return resolution;
+    }
+
+    private static LaunchRefused JunieModelMissingRefusal() => new(
+        LaunchRefusalKind.RequiredModelMissing,
+        "Refusing to launch junie: no model was specified. Pass --model <model>, " +
+        "or set a provider default model before launching Junie.");
 
     /// <summary>
     /// Resolves the per-stream capture limit from the stored setting. A value
@@ -447,6 +490,11 @@ public sealed class LaunchFlow
             return null;
         }
 
+        if (IsJunie(adapter))
+        {
+            return JunieAnthropicEndpointRefusal(adapter, launch, harness);
+        }
+
         bool isClaudeCode = string.Equals(
             adapter.Metadata.CommandName, "claude-code", StringComparison.Ordinal);
         bool isCopilot = string.Equals(
@@ -482,9 +530,37 @@ public sealed class LaunchFlow
     }
 
     /// <summary>
-    /// Model qualification and reasoning validation share one catalog read.
-    /// A level a harness cannot apply is dropped before that read; an
-    /// explicitly empty one is always refused.
+    /// Junie accepts both a base without <c>/v1</c> and a <c>/v1</c> base,
+    /// and composes <c>/v1/messages</c> itself. After the adapter removes one
+    /// trailing wire path segment, a remaining <c>/messages</c> suffix is
+    /// still unrecoverable.
+    /// </summary>
+    private static LaunchRefused? JunieAnthropicEndpointRefusal(
+        IHarnessAdapter adapter, LaunchResolution launch, string harness)
+    {
+        string baseUrl = JunieAdapter.NormalizeBaseUrl(launch.BaseUri);
+        Uri normalizedUri = new(baseUrl, UriKind.Absolute);
+        if (!EndpointText.HasAppendedMessagesPath(normalizedUri))
+        {
+            return null;
+        }
+
+        string composedUrl = JunieAdapter.NormalizeEndpoint(
+            launch.BaseUri, ProtocolKind.Anthropic);
+        return new LaunchRefused(
+            LaunchRefusalKind.AnthropicEndpointShape,
+            $"Refusing to launch {harness}: the anthropic endpoint '{baseUrl}' " +
+            "still ends in '/messages' after removing one trailing wire path segment. " +
+            $"{adapter.Metadata.Name} appends the protocol path itself, so requests would go to " +
+            $"'{composedUrl}' and a 404 can be reported as an unrecognized model. " +
+            "Give the base URL without that path, in the provider entry or with " +
+            "--endpoint <base-url> --protocol anthropic.");
+    }
+
+    /// <summary>
+    /// Model qualification, reasoning validation, and the Junie effort lookup
+    /// share one catalog read. A level a harness cannot apply is dropped
+    /// before that read; an explicitly empty one is always refused.
     /// </summary>
     private async Task<LaunchOutcome?> PrepareModelAsync(LaunchSession session, CancellationToken ct)
     {
@@ -492,6 +568,7 @@ public sealed class LaunchFlow
         // catalog can tell them from a slashed model ID needing a match count.
         bool qualificationNeeded = session.ResolvedModel is not null
                                    && session.Adapter.Metadata.ResolvesModelsInOwnCatalog;
+        bool effortLookupNeeded = IsJunie(session.Adapter) && session.ResolvedModel is not null;
 
         // An explicitly empty level is refused for every harness, including
         // ones with no mechanism: the validator's empty check sits behind the
@@ -513,22 +590,8 @@ public sealed class LaunchFlow
                 "this mode. Launching without it.");
         }
 
-        AICatalog? catalog = null;
-        if (qualificationNeeded || validationNeeded)
-        {
-            CatalogCacheResult catalogResult = await _catalogCache
-                .GetCatalogAsync(ct).ConfigureAwait(false);
-            catalog = catalogResult.Catalog;
-
-            // The qualifier reports a failed fetch itself; when validation is
-            // the only reader this gate must print the degraded warning.
-            if (!qualificationNeeded
-                && catalog is null
-                && catalogResult.DegradedWarning is not null)
-            {
-                Console.Error.WriteLine($"Warning: {catalogResult.DegradedWarning}");
-            }
-        }
+        AICatalog? catalog = await ReadModelCatalogAsync(
+            qualificationNeeded, validationNeeded, effortLookupNeeded, ct).ConfigureAwait(false);
 
         if (qualificationNeeded && session.ResolvedModel is not null)
         {
@@ -541,10 +604,57 @@ public sealed class LaunchFlow
 
         if (validationNeeded)
         {
-            return ValidateReasoningLevel(session, catalog);
+            LaunchOutcome? validationRefusal = ValidateReasoningLevel(session, catalog);
+            if (validationRefusal is not null)
+            {
+                return validationRefusal;
+            }
         }
 
+        ApplyEffortValues(session, catalog, effortLookupNeeded);
         return null;
+    }
+
+    private async Task<AICatalog?> ReadModelCatalogAsync(
+        bool qualificationNeeded,
+        bool validationNeeded,
+        bool effortLookupNeeded,
+        CancellationToken ct)
+    {
+        if (!qualificationNeeded && !validationNeeded && !effortLookupNeeded)
+        {
+            return null;
+        }
+
+        CatalogCacheResult catalogResult = await _catalogCache
+            .GetCatalogAsync(ct).ConfigureAwait(false);
+
+        // The qualifier reports a failed fetch itself; when validation or the
+        // effort lookup is the reader, this gate prints the degraded warning.
+        if (!qualificationNeeded
+            && catalogResult.Catalog is null
+            && catalogResult.DegradedWarning is not null)
+        {
+            Console.Error.WriteLine($"Warning: {catalogResult.DegradedWarning}");
+        }
+
+        return catalogResult.Catalog;
+    }
+
+    private void ApplyEffortValues(
+        LaunchSession session, AICatalog? catalog, bool effortLookupNeeded)
+    {
+        if (!effortLookupNeeded)
+        {
+            return;
+        }
+
+        string modelId = ModelOf(session.Launch!) ?? string.Empty;
+        ModelEffortValues effortValues = _reasoningOptionsLookup.Get(modelId, catalog);
+        if (effortValues.HasData && effortValues.Values.Count > 0)
+        {
+            session.ModelEffortValues = effortValues.Values;
+        }
     }
 
     /// <summary>
@@ -693,7 +803,8 @@ public sealed class LaunchFlow
         }
 
         ResolvedLaunch payload = new(
-            session.Launch!, session.ApiKey, session.WorkingDirectory, _emissionPlanner, session.ValidatedLevel);
+            session.Launch!, session.ApiKey, session.WorkingDirectory, _emissionPlanner,
+            session.ValidatedLevel, session.ModelEffortValues);
 
         LaunchPlan plan;
         try
@@ -1095,19 +1206,24 @@ public sealed class LaunchFlow
     /// The method ignores <c>--persist</c> by design. Whether the model is
     /// saved is decided after the child process exits, not here, so this takes
     /// only what model resolution actually needs. This is also where the flow
-    /// warns about a missing required model - a warning, never a refusal.
+    /// warns about a missing required model for harnesses that can still
+    /// launch without one. Junie is excluded because settings resolution
+    /// refuses its model-less launches.
     /// </remarks>
     private static string? ResolveModel(LaunchResolution launch, IHarnessAdapter adapter)
     {
         string? resolvedModel = ModelOf(launch);
 
-        if (adapter.Metadata.RequiresModel && resolvedModel is null)
+        if (adapter.Metadata.RequiresModel && resolvedModel is null && !IsJunie(adapter))
         {
             Console.Error.WriteLine($"Warning: {adapter.Metadata.Name} requires a model but none was specified. Launching anyway.");
         }
 
         return resolvedModel;
     }
+
+    private static bool IsJunie(IHarnessAdapter adapter) =>
+        string.Equals(adapter.Metadata.CommandName, "junie", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The effective model of either resolved case: the one the adapter will

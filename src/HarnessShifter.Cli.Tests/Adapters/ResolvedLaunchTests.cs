@@ -47,4 +47,37 @@ public class ResolvedLaunchTests
         await Assert.That(request.Launch).IsEqualTo(launch);
         await Assert.That(request.ApiKey).IsNull();
     }
+
+    [Test]
+    public async Task ResolvedLaunch_defaults_model_effort_values_to_null()
+    {
+        LaunchResolution.AdHocCase launch = new(
+            new Uri("https://api.example.com"),
+            ProtocolKind.OpenAiChat,
+            model: "gpt-4");
+
+        ResolvedLaunch request = new ResolvedLaunch(
+            launch, "sk-test", "/home/user/project", new ProtocolEmissionPlanner());
+
+        await Assert.That(request.ModelEffortValues).IsNull();
+    }
+
+    [Test]
+    public async Task ResolvedLaunch_carries_model_effort_values()
+    {
+        LaunchResolution.AdHocCase launch = new(
+            new Uri("https://api.example.com"),
+            ProtocolKind.OpenAiChat,
+            model: "gpt-4");
+        IReadOnlyList<string> efforts = ["low", "medium", "high"];
+
+        ResolvedLaunch request = new ResolvedLaunch(
+            launch,
+            "sk-test",
+            "/home/user/project",
+            new ProtocolEmissionPlanner(),
+            ModelEffortValues: efforts);
+
+        await Assert.That(request.ModelEffortValues).IsSameReferenceAs(efforts);
+    }
 }

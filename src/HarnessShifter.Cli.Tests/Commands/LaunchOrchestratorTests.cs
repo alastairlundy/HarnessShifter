@@ -63,6 +63,9 @@ public class LaunchOrchestratorTests
     // The ambiguous-model refusal is the second appended number (14): it
     // names a launch the user must re-issue with a qualified reference.
     [Arguments(LaunchRefusalKind.AmbiguousModel, (int)LaunchExitCode.AmbiguousModel)]
+    // A harness that cannot plan without a model refuses with the documented
+    // exit code 6.
+    [Arguments(LaunchRefusalKind.RequiredModelMissing, (int)LaunchExitCode.RequiredModelMissing)]
     public async Task MapOutcomeAsync_refusal_kind_maps_to_its_exit_code(
         LaunchRefusalKind kind, int expectedExitCode)
     {

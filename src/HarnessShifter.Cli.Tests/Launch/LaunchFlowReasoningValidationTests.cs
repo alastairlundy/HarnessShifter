@@ -458,6 +458,107 @@ public class LaunchFlowReasoningValidationTests
     }
 
     [Test]
+    public async Task Junie_without_a_reasoning_level_reads_the_catalog_for_effort_values()
+    {
+        (LaunchFlow flow, RecordingRunner runner, CountingCatalogRepository repository,
+            RecordingAdapter adapter, _) = CreateFlow(
+            "junie", Catalog("openai", "gpt-5", "high", "medium"));
+
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("junie")).ConfigureAwait(true);
+
+        await Assert.That(outcome is LaunchCompleted).IsTrue();
+        await Assert.That(repository.Calls).IsEqualTo(1);
+        await Assert.That(adapter.LastLaunch!.ModelEffortValues).IsEquivalentTo(["high", "medium"]);
+        await Assert.That(runner.Plans.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Junie_validation_and_effort_values_share_one_catalog_fetch()
+    {
+        (LaunchFlow flow, RecordingRunner runner, CountingCatalogRepository repository,
+            RecordingAdapter adapter, _) = CreateFlow(
+            "junie", Catalog("openai", "gpt-5", "low", "high"));
+
+        LaunchOutcome outcome = await flow.ExecuteAsync(
+            Request("junie", level: "high")).ConfigureAwait(true);
+
+        await Assert.That(outcome is LaunchCompleted).IsTrue();
+        await Assert.That(repository.Calls).IsEqualTo(1);
+        await Assert.That(adapter.LastLaunch!.ReasoningLevel).IsEqualTo("high");
+        await Assert.That(adapter.LastLaunch.ModelEffortValues).IsEquivalentTo(["low", "high"]);
+    }
+
+    [Test]
+    public async Task Junie_omits_effort_values_when_the_catalog_has_no_effort_data()
+    {
+        (LaunchFlow flow, RecordingRunner runner, CountingCatalogRepository repository,
+            RecordingAdapter adapter, _) = CreateFlow("junie", new AICatalog());
+
+        LaunchOutcome outcome = await flow.ExecuteAsync(Request("junie")).ConfigureAwait(true);
+
+        await Assert.That(outcome is LaunchCompleted).IsTrue();
+        await Assert.That(repository.Calls).IsEqualTo(1);
+        await Assert.That(adapter.LastLaunch!.ModelEffortValues).IsNull();
+        await Assert.That(runner.Plans.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Junie_failed_catalog_fetch_warns_and_launches_without_effort_values()
+    {
+        (LaunchFlow flow, RecordingRunner runner, CountingCatalogRepository repository,
+            RecordingAdapter adapter, _) = CreateFlow(
+            "junie", Catalog("openai", "gpt-5", "high"), catalogFails: true);
+
+        (LaunchOutcome outcome, string error) = await ConsoleErrorCapture.RunAsync(() =>
+            flow.ExecuteAsync(Request("junie"))).ConfigureAwait(true);
+
+        await Assert.That(outcome is LaunchCompleted).IsTrue();
+        await Assert.That(repository.Calls).IsEqualTo(1);
+        await Assert.That(error).Contains(CatalogCache.DegradedWarning);
+        await Assert.That(adapter.LastLaunch!.ModelEffortValues).IsNull();
+        await Assert.That(runner.Plans.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Validator_uses_the_complete_slash_id_fallback_across_providers()
+    {
+        AICatalog catalog = new();
+        catalog.Providers["openrouter"] = new AIProviderInfo
+        {
+            Id = "openrouter",
+            Name = "openrouter",
+            Models =
+            [
+                new AIModelInfo
+                {
+                    Id = "openai/gpt-5",
+                    Name = "openai/gpt-5",
+                    ReasoningOptions =
+                    [
+                        new AIModelReasoningOption
+                        {
+                            Type = AIModelReasoningOptionType.Effort,
+                            Values = ["high", "medium"],
+                        },
+                    ],
+                },
+            ],
+        };
+        (LaunchFlow flow, RecordingRunner runner, CountingCatalogRepository repository,
+            RecordingAdapter adapter, _) = CreateFlow("pi", catalog);
+
+        LaunchOutcome outcome = await flow.ExecuteAsync(
+            Request("pi", model: "openai/gpt-5", level: "low")).ConfigureAwait(true);
+
+        LaunchRefused refusal = (LaunchRefused)outcome;
+        await Assert.That(refusal.Kind).IsEqualTo(LaunchRefusalKind.InvalidReasoningLevel);
+        await Assert.That(refusal.Message).Contains("openai/gpt-5");
+        await Assert.That(repository.Calls).IsEqualTo(1);
+        await Assert.That(runner.Plans).IsEmpty();
+        await Assert.That(adapter.LastLaunch).IsNull();
+    }
+
+    [Test]
     public async Task No_level_and_no_qualification_needs_no_catalog_fetch()
     {
         (LaunchFlow flow, RecordingRunner runner, CountingCatalogRepository repository,

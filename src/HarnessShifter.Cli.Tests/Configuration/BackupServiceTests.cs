@@ -23,6 +23,10 @@ public class BackupServiceTests
             await Assert.That(service.CurrentLaunchBackups[0].OriginalBytes)
                 .IsEquivalentTo(System.Text.Encoding.UTF8.GetBytes("original content"));
             await Assert.That(service.CurrentLaunchBackups[0].Persisted).IsFalse();
+            await Assert.That(service.CurrentLaunchBackups[0].OwnerProcessId)
+                .IsEqualTo(Environment.ProcessId);
+            await Assert.That(service.CurrentLaunchBackups[0].OwnerProcessStartTimeUtcTicks)
+                .IsNotNull();
         }
         finally
         {
@@ -218,6 +222,159 @@ public class BackupServiceTests
     }
 
     [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task SelfHeal_skips_a_marker_owned_by_a_live_process(bool includeStartTime)
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            string targetFile = Path.Combine(tempDir, "target.txt");
+            await File.WriteAllTextAsync(targetFile, "original").ConfigureAwait(true);
+
+            string backupDir = Path.Combine(tempDir, "backups");
+            Directory.CreateDirectory(backupDir);
+            BackupRecord record = new BackupRecord(
+                targetFile, System.Text.Encoding.UTF8.GetBytes("original"), Persisted: false)
+            {
+                OwnerProcessId = Environment.ProcessId,
+                OwnerProcessStartTimeUtcTicks = includeStartTime
+                    ? CurrentProcessStartTicks()
+                    : null,
+            };
+            string marker = Path.Combine(backupDir, "live.json");
+            await File.WriteAllTextAsync(marker, System.Text.Json.JsonSerializer.Serialize(record))
+                .ConfigureAwait(true);
+            await File.WriteAllTextAsync(targetFile, "active launch profile").ConfigureAwait(true);
+
+            BackupService service = new(backupDir, [targetFile]);
+            await service.SelfHealAsync().ConfigureAwait(true);
+
+            await Assert.That(await File.ReadAllTextAsync(targetFile).ConfigureAwait(true))
+                .IsEqualTo("active launch profile");
+            await Assert.That(File.Exists(marker)).IsTrue();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task SelfHeal_restores_a_marker_when_its_pid_was_reused_by_another_process()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            string targetFile = Path.Combine(tempDir, "target.txt");
+            await File.WriteAllTextAsync(targetFile, "corrupted").ConfigureAwait(true);
+
+            string backupDir = Path.Combine(tempDir, "backups");
+            Directory.CreateDirectory(backupDir);
+            BackupRecord record = new BackupRecord(
+                targetFile, System.Text.Encoding.UTF8.GetBytes("original"), Persisted: false)
+            {
+                OwnerProcessId = Environment.ProcessId,
+                OwnerProcessStartTimeUtcTicks = CurrentProcessStartTicks() - TimeSpan.FromHours(1).Ticks,
+            };
+            string marker = Path.Combine(backupDir, "reused.json");
+            await File.WriteAllTextAsync(marker, System.Text.Json.JsonSerializer.Serialize(record))
+                .ConfigureAwait(true);
+
+            BackupService service = new(backupDir, [targetFile]);
+            await service.SelfHealAsync().ConfigureAwait(true);
+
+            await Assert.That(await File.ReadAllTextAsync(targetFile).ConfigureAwait(true))
+                .IsEqualTo("original");
+            await Assert.That(File.Exists(marker)).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    private static long CurrentProcessStartTicks()
+    {
+        using System.Diagnostics.Process process = System.Diagnostics.Process.GetCurrentProcess();
+        return process.StartTime.ToUniversalTime().Ticks;
+    }
+
+    private static (int ProcessId, long StartTimeUtcTicks) StartAndKillSleeper()
+    {
+        // Start a process that stays alive long enough to read its start time,
+        // then kill it. A command that exits immediately can be gone before
+        // StartTime is read, which throws on Linux.
+        System.Diagnostics.ProcessStartInfo exitInfo = new(
+            OperatingSystem.IsWindows() ? "ping" : "sleep");
+        if (OperatingSystem.IsWindows())
+        {
+            exitInfo.ArgumentList.Add("-n");
+            exitInfo.ArgumentList.Add("60");
+            exitInfo.ArgumentList.Add("127.0.0.1");
+            exitInfo.RedirectStandardOutput = true;
+        }
+        else
+        {
+            exitInfo.ArgumentList.Add("60");
+        }
+
+        exitInfo.UseShellExecute = false;
+        using System.Diagnostics.Process exited = System.Diagnostics.Process.Start(exitInfo)!;
+        try
+        {
+            return (
+                exited.Id,
+                exited.StartTime.ToUniversalTime().Ticks);
+        }
+        finally
+        {
+            if (!exited.HasExited)
+            {
+                exited.Kill(entireProcessTree: true);
+            }
+
+            exited.WaitForExit();
+        }
+    }
+
+    [Test]
+    public async Task SelfHeal_restores_a_marker_owned_by_an_exited_process()
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            (int exitedProcessId, long exitedProcessStartTicks) = StartAndKillSleeper();
+
+            string targetFile = Path.Combine(tempDir, "target.txt");
+            await File.WriteAllTextAsync(targetFile, "corrupted").ConfigureAwait(true);
+
+            string backupDir = Path.Combine(tempDir, "backups");
+            Directory.CreateDirectory(backupDir);
+            BackupRecord record = new BackupRecord(
+                targetFile, System.Text.Encoding.UTF8.GetBytes("original"), Persisted: false)
+            {
+                OwnerProcessId = exitedProcessId,
+                OwnerProcessStartTimeUtcTicks = exitedProcessStartTicks,
+            };
+            string marker = Path.Combine(backupDir, "crashed.json");
+            await File.WriteAllTextAsync(marker, System.Text.Json.JsonSerializer.Serialize(record))
+                .ConfigureAwait(true);
+
+            BackupService service = new(backupDir, [targetFile]);
+            await service.SelfHealAsync().ConfigureAwait(true);
+
+            await Assert.That(await File.ReadAllTextAsync(targetFile).ConfigureAwait(true))
+                .IsEqualTo("original");
+            await Assert.That(File.Exists(marker)).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
     public async Task SelfHeal_skips_persisted_leftover_backups()
     {
         string tempDir = CreateTempDir();
@@ -304,6 +461,121 @@ public class BackupServiceTests
         }
         finally
         {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    // Shares the constraint key with the other tests that mutate the real process
+    // environment, so they never run concurrently.
+    [NotInParallel("process-environment")]
+    public async Task DefaultAllowedTargets_includes_junie_profile_honoring_JUNIE_HOME()
+    {
+        string tempDir = CreateTempDir();
+        string? previous = Environment.GetEnvironmentVariable("JUNIE_HOME");
+        try
+        {
+            string backupDir = Path.Combine(tempDir, "backups");
+            string junieHome = Path.Combine(tempDir, "junie-home");
+
+            Environment.SetEnvironmentVariable("JUNIE_HOME", junieHome);
+            string[] withHome = BackupService.DefaultAllowedTargets(backupDir)
+                .Select(Path.GetFullPath)
+                .ToArray();
+            string expectedWithHome = Path.GetFullPath(
+                Path.Combine(junieHome, "models", "harness-shifter.json"));
+            await Assert.That(withHome.Contains(expectedWithHome)).IsTrue();
+
+            Environment.SetEnvironmentVariable("JUNIE_HOME", "   ");
+            string[] withBlankHome = BackupService.DefaultAllowedTargets(backupDir)
+                .Select(Path.GetFullPath)
+                .ToArray();
+            string expectedFallback = Path.GetFullPath(
+                Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    ".junie",
+                    "models",
+                    "harness-shifter.json"));
+            await Assert.That(withBlankHome.Contains(expectedFallback)).IsTrue();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("JUNIE_HOME", previous);
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    [NotInParallel("process-environment")]
+    public async Task SelfHeal_restores_junie_profile_original_bytes_from_default_targets()
+    {
+        string tempDir = CreateTempDir();
+        string? previous = Environment.GetEnvironmentVariable("JUNIE_HOME");
+        try
+        {
+            string junieHome = Path.Combine(tempDir, "junie-home");
+            Environment.SetEnvironmentVariable("JUNIE_HOME", junieHome);
+            string profilePath = Path.Combine(junieHome, "models", "harness-shifter.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(profilePath)!);
+            await File.WriteAllTextAsync(profilePath, "original profile").ConfigureAwait(true);
+
+            string backupDir = Path.Combine(tempDir, "backups");
+            Directory.CreateDirectory(backupDir);
+            BackupRecord record = new(
+                profilePath,
+                System.Text.Encoding.UTF8.GetBytes("original profile"),
+                Persisted: false);
+            string marker = Path.Combine(backupDir, "junie.json");
+            await File.WriteAllTextAsync(marker, System.Text.Json.JsonSerializer.Serialize(record))
+                .ConfigureAwait(true);
+
+            await File.WriteAllTextAsync(profilePath, "corrupted profile").ConfigureAwait(true);
+
+            BackupService service = new(backupDir);
+            await service.SelfHealAsync().ConfigureAwait(true);
+
+            string restored = await File.ReadAllTextAsync(profilePath).ConfigureAwait(true);
+            await Assert.That(restored).IsEqualTo("original profile");
+            await Assert.That(File.Exists(marker)).IsFalse();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("JUNIE_HOME", previous);
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    [NotInParallel("process-environment")]
+    public async Task SelfHeal_deletes_junie_profile_created_after_backup_from_default_targets()
+    {
+        string tempDir = CreateTempDir();
+        string? previous = Environment.GetEnvironmentVariable("JUNIE_HOME");
+        try
+        {
+            string junieHome = Path.Combine(tempDir, "junie-home");
+            Environment.SetEnvironmentVariable("JUNIE_HOME", junieHome);
+            string profilePath = Path.Combine(junieHome, "models", "harness-shifter.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(profilePath)!);
+
+            string backupDir = Path.Combine(tempDir, "backups");
+            Directory.CreateDirectory(backupDir);
+            BackupRecord record = new(profilePath, null, Persisted: false);
+            string marker = Path.Combine(backupDir, "junie.json");
+            await File.WriteAllTextAsync(marker, System.Text.Json.JsonSerializer.Serialize(record))
+                .ConfigureAwait(true);
+
+            await File.WriteAllTextAsync(profilePath, "written by the launcher").ConfigureAwait(true);
+
+            BackupService service = new(backupDir);
+            await service.SelfHealAsync().ConfigureAwait(true);
+
+            await Assert.That(File.Exists(profilePath)).IsFalse();
+            await Assert.That(File.Exists(marker)).IsFalse();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("JUNIE_HOME", previous);
             Directory.Delete(tempDir, true);
         }
     }

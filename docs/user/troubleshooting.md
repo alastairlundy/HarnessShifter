@@ -31,6 +31,14 @@ Interactive CLI launches need a real terminal on stdin and stdout. A piped or re
 
 Codex's TUI attaches to a shared app-server daemon that keeps the environment it was spawned with. An interactive launch stops that daemon before the TUI starts, so the fresh daemon inherits this launch's key. If requests still fail, use a `-p`/`--print` launch: `codex exec` runs in its own process and never consults the daemon. The key comes from the saved provider entry; there is no per-launch key. See [What `--persist config` does](launch.md#what---persist-config-does).
 
+## A Junie launch exits 6
+
+`junie` needs a model because the launcher writes it into the custom model profile. A launch with no `--model` and no provider default model refuses with exit code 6 and the message `Refusing to launch junie: no model was specified. Pass --model <model>, or set a provider default model before launching Junie.` Pass `--model` or set the provider's default model. Other harnesses that require a model still print a warning and launch anyway. See [Junie model profile](configuration.md#junie-model-profile).
+
+## Junie's profile shows an API-key placeholder
+
+The launcher writes `${HARNESS_SHIFTER_API_KEY}` into `$JUNIE_HOME/models/harness-shifter.json` when the launch has a key, and passes the real key to the `junie` process through the `HARNESS_SHIFTER_API_KEY` environment variable. The literal key is never written into the profile. A keyless launch omits the `apiKey` field entirely. If Junie reports a missing key or authentication failure, check that the provider has a saved key (`config show`, `provider list`) and that the `junie` child process receives `HARNESS_SHIFTER_API_KEY`; `--clean-env` keeps it because the launch supplies it. See [Junie model profile](configuration.md#junie-model-profile).
+
 ## A launch exits 8
 
 The launcher reads the `defaultProvider` pointer strictly and never falls back to the first saved entry. Run `config show` and `provider list` to see the pointer and the saved names, then fix it with `config set defaultProvider <name>`. The same code covers an unknown `--provider` name. See [Choosing a provider](launch.md#choosing-a-provider).
