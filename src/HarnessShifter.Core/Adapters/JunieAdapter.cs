@@ -1,8 +1,6 @@
 using System.Buffers;
-using System.Text;
 using System.Text.Json;
 using CliInvoke;
-using HarnessShifter.Core.Adapters.Helpers;
 using HarnessShifter.Core.Configuration;
 using HarnessShifter.Core.Launch;
 
@@ -71,14 +69,23 @@ public sealed class JunieAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
         Task.FromResult(BuildPlan(request, prompt));
 
     /// <summary>
-    /// Builds the full request URL Junie should call for a base endpoint:
-    /// one trailing wire-path segment and trailing path slashes are removed
-    /// first, then the protocol path is appended before any query or fragment.
-    /// Shared with the launch flow's Anthropic endpoint-shape guard.
+    /// The base URL that Junie's protocol path is appended to. The method
+    /// removes trailing path slashes and one trailing wire-path segment
+    /// first. Shared with the launch flow's Anthropic endpoint-shape guard.
+    /// Both decide from the same base URL.
+    /// </summary>
+    public static string NormalizeBaseUrl(Uri baseUri) =>
+        EndpointText.TrimTrailingWirePathSuffix(baseUri);
+
+    /// <summary>
+    /// Builds the full request URL Junie should call for a base endpoint.
+    /// <see cref="NormalizeBaseUrl"/> removes trailing path slashes and one
+    /// trailing wire-path segment first. The method then appends the protocol
+    /// path before any query or fragment.
     /// </summary>
     public static string NormalizeEndpoint(Uri baseUri, ProtocolKind protocol)
     {
-        string trimmed = EndpointText.TrimTrailingWirePathSuffix(baseUri);
+        string trimmed = NormalizeBaseUrl(baseUri);
 
         int suffixStart = trimmed.IndexOfAny(['?', '#']);
         string pathPart = suffixStart < 0 ? trimmed : trimmed[..suffixStart];

@@ -251,6 +251,20 @@ public class JunieAdapterTests
     }
 
     [Test]
+    [Arguments("https://api.example.com/v1/", "https://api.example.com/v1")]
+    [Arguments("https://api.example.com/v1/chat/completions", "https://api.example.com/v1")]
+    [Arguments("https://api.example.com/v1/messages", "https://api.example.com/v1")]
+    [Arguments("https://api.example.com/messages", "https://api.example.com")]
+    [Arguments("https://api.example.com/v1?api-version=1", "https://api.example.com/v1?api-version=1")]
+    public async Task NormalizeBaseUrl_removes_trailing_slash_and_one_wire_segment(
+        string baseUri, string expected)
+    {
+        string result = JunieAdapter.NormalizeBaseUrl(new Uri(baseUri));
+
+        await Assert.That(result).IsEqualTo(expected);
+    }
+
+    [Test]
     [Arguments("https://api.example.com/v1", ProtocolKind.OpenAiChat, "https://api.example.com/v1/chat/completions")]
     [Arguments("https://api.example.com/v1/", ProtocolKind.OpenAiChat, "https://api.example.com/v1/chat/completions")]
     [Arguments("https://api.example.com/v1/chat/completions", ProtocolKind.OpenAiChat, "https://api.example.com/v1/chat/completions")]

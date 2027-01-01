@@ -1239,13 +1239,16 @@ new FakeTerminalProbe(),
     }
 
     [Test]
-    public async Task ExecuteAsync_junie_without_a_model_refuses_with_required_model_missing()
+    [Arguments(null)]
+    [Arguments("")]
+    [Arguments("   ")]
+    public async Task ExecuteAsync_junie_without_a_model_refuses_with_required_model_missing(string? model)
     {
         (LaunchFlow flow, string tempDir, _) = CreateJunieFlow();
         try
         {
             LaunchOutcome outcome = await flow.ExecuteAsync(
-                new LaunchRequest("junie", null, null, null, null, [], null)).ConfigureAwait(true);
+                new LaunchRequest("junie", null, null, null, model, [], null)).ConfigureAwait(true);
 
             LaunchRefused refused = (LaunchRefused)outcome;
             await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.RequiredModelMissing);
@@ -1253,6 +1256,26 @@ new FakeTerminalProbe(),
             await Assert.That(refused.Message).Contains("no model was specified");
             await Assert.That(refused.Message).Contains("--model");
             await Assert.That(refused.Message).Contains("default model");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_junie_anthropic_still_refuses_an_unrecoverable_messages_path()
+    {
+        (LaunchFlow flow, string tempDir, _) = CreateJunieFlow();
+        try
+        {
+            LaunchOutcome outcome = await flow.ExecuteAsync(
+                new LaunchRequest("junie", null, "https://api.example.com/messages/messages",
+                    "anthropic", "claude-sonnet-4", [], null)).ConfigureAwait(true);
+
+            LaunchRefused refused = (LaunchRefused)outcome;
+            await Assert.That(refused.Kind).IsEqualTo(LaunchRefusalKind.AnthropicEndpointShape);
+            await Assert.That(refused.Message).Contains("/messages");
         }
         finally
         {

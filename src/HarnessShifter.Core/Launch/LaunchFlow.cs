@@ -448,29 +448,24 @@ public sealed class LaunchFlow
             return null;
         }
 
+        if (IsJunie(adapter))
+        {
+            return JunieAnthropicEndpointRefusal(adapter, launch, harness);
+        }
+
         bool isClaudeCode = string.Equals(
             adapter.Metadata.CommandName, "claude-code", StringComparison.Ordinal);
         bool isCopilot = string.Equals(
             adapter.Metadata.CommandName, "copilot", StringComparison.Ordinal);
         bool isOpenCode = string.Equals(
             adapter.Metadata.CommandName, "opencode", StringComparison.Ordinal);
-        bool isJunie = IsJunie(adapter);
         string baseUrl = isClaudeCode
             ? EndpointText.TrimAnthropicAppendedPath(EndpointText.TrimTrailingPathSlash(launch.BaseUri))
-            : isJunie
-                ? JunieAdapter.NormalizeEndpoint(launch.BaseUri, ProtocolKind.Anthropic)
-                : isCopilot
-                    ? CopilotCliAdapter.NormalizeBaseUrl(launch.BaseUri, launch.Protocol)
-                    : isOpenCode
-                        ? OpenCodeAdapter.NormalizeBaseUrl(launch.BaseUri, launch.Protocol)
-                        : EndpointText.TrimTrailingPathSlash(launch.BaseUri);
-        // JunieAdapter composes the full /v1/messages URL itself and accepts
-        // both a /v1 base and a bare base, so it never trips the shape guard.
-        if (isJunie)
-        {
-            return null;
-        }
-
+            : isCopilot
+                ? CopilotCliAdapter.NormalizeBaseUrl(launch.BaseUri, launch.Protocol)
+                : isOpenCode
+                    ? OpenCodeAdapter.NormalizeBaseUrl(launch.BaseUri, launch.Protocol)
+                    : EndpointText.TrimTrailingPathSlash(launch.BaseUri);
         Uri normalizedUri = new(baseUrl, UriKind.Absolute);
         bool appendsMessagesOnly = isCopilot || isOpenCode;
         bool appendedPath = appendsMessagesOnly
@@ -493,6 +488,34 @@ public sealed class LaunchFlow
     }
 
     /// <summary>
+    /// Junie accepts both a base without <c>/v1</c> and a <c>/v1</c> base,
+    /// and composes <c>/v1/messages</c> itself. After the adapter removes one
+    /// trailing wire path segment, a remaining <c>/messages</c> suffix is
+    /// still unrecoverable.
+    /// </summary>
+    private static LaunchRefused? JunieAnthropicEndpointRefusal(
+        IHarnessAdapter adapter, LaunchResolution launch, string harness)
+    {
+        string baseUrl = JunieAdapter.NormalizeBaseUrl(launch.BaseUri);
+        Uri normalizedUri = new(baseUrl, UriKind.Absolute);
+        if (!EndpointText.HasAppendedMessagesPath(normalizedUri))
+        {
+            return null;
+        }
+
+        string composedUrl = JunieAdapter.NormalizeEndpoint(
+            launch.BaseUri, ProtocolKind.Anthropic);
+        return new LaunchRefused(
+            LaunchRefusalKind.AnthropicEndpointShape,
+            $"Refusing to launch {harness}: the anthropic endpoint '{baseUrl}' " +
+            "still ends in '/messages' after removing one trailing wire path segment. " +
+            $"{adapter.Metadata.Name} appends the protocol path itself, so requests would go to " +
+            $"'{composedUrl}' and a 404 can be reported as an unrecognized model. " +
+            "Give the base URL without that path, in the provider entry or with " +
+            "--endpoint <base-url> --protocol anthropic.");
+    }
+
+    /// <summary>
     /// Model qualification, reasoning validation, and the Junie effort lookup
     /// share one catalog read. A level a harness cannot apply is dropped
     /// before that read; an explicitly empty one is always refused. Junie
@@ -501,7 +524,9 @@ public sealed class LaunchFlow
     /// </summary>
     private async Task<LaunchOutcome?> PrepareModelAsync(LaunchSession session, CancellationToken ct)
     {
-        if (IsJunie(session.Adapter) && session.ResolvedModel is null)
+        // A whitespace-only model is no model. Catch it here so it surfaces as
+        // the typed refusal instead of the adapter's planning exception.
+        if (IsJunie(session.Adapter) && string.IsNullOrWhiteSpace(session.ResolvedModel))
         {
             return new LaunchRefused(
                 LaunchRefusalKind.RequiredModelMissing,
