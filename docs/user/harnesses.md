@@ -10,7 +10,7 @@ HarnessShifter launches eight agent harnesses, none of which come bundled with i
 | `pi` | Pi | `pi` | chat, responses, anthropic | optional | `npm install -g @earendil-works/pi-coding-agent` |
 | `codex` | Codex CLI | `codex` | responses | required | `npm install -g @openai/codex` |
 | `claude-code` | Claude Code (CLI) | `claude` | anthropic | optional | `npm install -g @anthropic-ai/claude-code` |
-| `junie` | JetBrains Junie CLI | `junie` | chat, responses, anthropic | required | |
+| `junie` | JetBrains Junie CLI | `junie` | chat, responses, anthropic | required | Visit https://junie.jetbrains.com/ to install |
 | `opencode-desktop` | OpenCode Desktop (GUI app) | `OpenCode.exe` (Windows), `OpenCode.app` (macOS), `ai.opencode.desktop` (Linux) | chat, responses, anthropic | required | `brew install --cask opencode-desktop`, or download from https://opencode.ai/download |
 
 "chat" is shorthand for `openai-chat` and "responses" for `openai-responses`. Kilo supplies its own default model when `--model` is omitted, so the launcher's "requires a model" warning for it is informational and the launch still proceeds. Junie instead refuses a launch with no model, because it writes the resolved model into its custom model profile; the refusal exits with code 6. If you request a protocol that the harness doesn't support, the launcher exits with exit code 3 and prints the protocols that harness supports.
@@ -27,7 +27,7 @@ junie --version
 
 GUI harnesses are located differently: the launcher asks your operating system where the app is, checking your `PATH` first and then the conventional install locations for your platform (`Program Files` on Windows, `/Applications` on macOS, `/usr/bin` on Linux). A GUI app installed anywhere else, such as a portable install, looks missing.
 
-If you name a harness that isn't found, `launch` exits with exit code 4 and prints the install command for that harness. In the wizard, undetectable harnesses are labeled `not installed`, and the same hint is printed if you pick one anyway.
+If you name a harness that isn't found, `launch` exits with exit code 4 and prints the install hint for that harness. In the wizard, undetectable harnesses are labeled `not installed`, and the same hint is printed if you pick one anyway.
 
 HarnessShifter never edits your shell profile or its own environment. Every setting in the table below is passed only to the process it starts:
 

@@ -117,8 +117,7 @@ public class JunieAdapterTests
         JunieAdapter adapter = CreateAdapter();
 
         await Assert.That(adapter.Metadata.InstallHint).IsEqualTo(
-            "Install via: curl -fsSL https://junie.jetbrains.com/install.sh | bash (macOS/Linux) "
-            + "or powershell -NoProfile -Command \"iex (irm 'https://junie.jetbrains.com/install.ps1')\" (Windows)");
+            "Install via: https://junie.jetbrains.com/");
         await Assert.That(adapter.Metadata.DetectionCommand).IsEqualTo("junie --version");
         await Assert.That(adapter.Metadata.SupportedProtocols).IsEquivalentTo(
         [

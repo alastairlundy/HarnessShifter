@@ -36,8 +36,7 @@ public sealed class JunieAdapter : IHarnessAdapter, INonInteractiveLaunchAdapter
             ["junie-cli"],
             Kind: HarnessKind.Cli,
             RequiresModel: true,
-            InstallHint: "Install via: curl -fsSL https://junie.jetbrains.com/install.sh | bash (macOS/Linux) "
-                + "or powershell -NoProfile -Command \"iex (irm 'https://junie.jetbrains.com/install.ps1')\" (Windows)",
+            InstallHint: "Install via: https://junie.jetbrains.com/",
             DetectionCommand: "junie --version",
             [ResolveProfilePath(_getEnvironmentVariable)],
             new HashSet<ProtocolKind>
