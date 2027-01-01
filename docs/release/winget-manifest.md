@@ -13,7 +13,7 @@ The canonical package identity, reused verbatim by every step below:
   `manifests/a/AlastairLundy/HarnessShifter/<version>/`
 - **Files in that folder**: the version manifest `<identifier>.yaml`, the installer manifest `<identifier>.installer.yaml`, and the locale manifest `<identifier>.locale.en-US.yaml`, where `<identifier>` is the PackageIdentifier above.
 
-Commands in this runbook write the identifier as `PACKAGE_IDENTIFIER`. Substitute the value above. `<version>` is the published tag itself: tags are unprefixed and equal the project version, so tag `0.1.0` means manifest version `0.1.0`. The dispatch workflow asserts the tag matches the csproj `<Version>`. The repository slug `alastairlundy/harness-shifter` stays lowercase and does not affect the identifier's casing.
+Commands in this runbook write the identifier as `PACKAGE_IDENTIFIER`. Substitute the value above. `<version>` is the published tag itself: tags are unprefixed and equal the project version, so tag `0.1.0` means manifest version `0.1.0`. The dispatch workflow asserts the tag matches the csproj `<Version>`. The repository slug `alastairlundy/HarnessShifter` does not affect the identifier's casing.
 
 ## One-time setup
 
@@ -30,7 +30,7 @@ Release notes are written by hand; generated changelogs are disabled. Before dis
 ```bash
 git tag 0.1.0 <HEAD-sha>
 git push origin 0.1.0
-gh release create 0.1.0 --repo alastairlundy/harness-shifter --draft \
+gh release create 0.1.0 --repo alastairlundy/HarnessShifter --draft \
   --title 0.1.0 --target <HEAD-sha> --notes "<your release notes>"
 ```
 
@@ -41,14 +41,14 @@ The dispatch workflow requires that draft to exist: it attaches the built binari
 When the `Publish release` dispatch workflow has flipped the draft release to published, confirm both MSIs are attached:
 
 ```bash
-gh release view <tag> --repo alastairlundy/harness-shifter --json assets --jq '.assets[].name'
+gh release view <tag> --repo alastairlundy/HarnessShifter --json assets --jq '.assets[].name'
 ```
 
 The manifest references the asset URLs that dispatch produced. Their shape is:
 
 ```text
-https://github.com/alastairlundy/harness-shifter/releases/download/<tag>/harness-shifter-win-x64.msi
-https://github.com/alastairlundy/harness-shifter/releases/download/<tag>/harness-shifter-win-arm64.msi
+https://github.com/alastairlundy/HarnessShifter/releases/download/<tag>/harness-shifter-win-x64.msi
+https://github.com/alastairlundy/HarnessShifter/releases/download/<tag>/harness-shifter-win-arm64.msi
 ```
 
 If either MSI is missing, stop. There is nothing to submit for this version.
@@ -60,7 +60,7 @@ SHA-256 hashes for the cross-check below:
 
 ```powershell
 # Example for tag 0.1.0; swap in the tag you just published.
-$base = "https://github.com/alastairlundy/harness-shifter/releases/download/0.1.0"
+$base = "https://github.com/alastairlundy/HarnessShifter/releases/download/0.1.0"
 Invoke-WebRequest "$base/harness-shifter-win-x64.msi" -OutFile harness-shifter-win-x64.msi
 Invoke-WebRequest "$base/harness-shifter-win-arm64.msi" -OutFile harness-shifter-win-arm64.msi
 Get-FileHash .\harness-shifter-win-x64.msi, .\harness-shifter-win-arm64.msi -Algorithm SHA256
@@ -87,7 +87,7 @@ The files land in
 | `InstallerType` | `wix`. The installer is a WiX-built MSI |
 | `Scope` | `user`. Manifest installs and upgrades never trigger UAC. The MSI's manual default stays per-machine, and that divergence is deliberate |
 | Installer entries | One entry per architecture: `x64` for win-x64 and `arm64` for win-arm64, each pointing at its own published MSI URL with its SHA-256 |
-| `InstallerSwitches` | Silent-switch entries match the switches the MSI declares: `/quiet` with `/norestart` for silent operation, and the per-user override `ALLUSERS=2 MSIINSTALLPERUSER=1` exactly as documented in the README's MSI section. Never invent a switch the MSI does not declare |
+| `InstallerSwitches` | Silent-switch entries match the switches the MSI declares: `/quiet` with `/norestart` for silent operation, and the per-user override `ALLUSERS=2 MSIINSTALLPERUSER=1` exactly as documented in [`docs/user/install.md`](../user/install.md#msi-installer-windows). Never invent a switch the MSI does not declare |
 
 ### 4. Validate locally
 

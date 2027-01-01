@@ -1,6 +1,6 @@
 # Contributing to HarnessShifter
 
-Thanks for taking the time to contribute. This guide is for code contributors. It gets you from a fresh clone to a pull request that is ready for review. If you only want to report a problem or suggest an improvement, use the [issue templates](https://github.com/alastairlundy/harness-shifter/issues/new).
+Thanks for taking the time to contribute. This guide is for code contributors. It gets you from a fresh clone to a pull request that is ready for review. If you only want to report a problem or suggest an improvement, use the [issue templates](https://github.com/alastairlundy/HarnessShifter/issues/new).
 
 Two documents dictate this repository's conventions. This guide links to them instead of repeating them, so the conventions can only drift in one file:
 
@@ -47,7 +47,11 @@ Two gotchas that cost people time here:
 
 ### What CI runs
 
-Every push to `main` and every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on a single Linux runner: a Release build, the full test suite, and a gate that fails on any new Meziantou analyzer warning. The known baseline is inline in the workflow file. Reproduce the gate locally:
+Every push to `main` and every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) as a cross-platform matrix on Ubuntu, Windows, and macOS (`fail-fast: false`): a Release build and the full test suite on each OS, plus a gate that fails on any new Meziantou analyzer warning. The analyzer gate runs on Linux only (analyzer output is OS-independent) and its known baseline is inline in the workflow file.
+
+[`.github/workflows/scorecard.yml`](.github/workflows/scorecard.yml) runs OpenSSF Scorecard on pushes to `main`, a weekly schedule, and branch-protection rules; it uploads SARIF and publishes results to the OpenSSF API, and it never writes to this repository.
+
+Reproduce the gate locally:
 
 ```bash
 dotnet restore src/HarnessShifter.slnx
@@ -71,7 +75,7 @@ PRs target `main`. The pull request template walks you through the details. The 
 
 - **Tests.** Behavior changes ship with tests (TUnit, fakes-only, nothing networked in the main suite). The full suite must pass: `dotnet test --solution src/HarnessShifter.slnx`.
 - **Exit codes.** The exit-code table in the README is an append-only contract. Never renumber or repurpose an existing code, and add a row to the README's Exit codes table when you claim a new one.
-- **README.** If the change affects anything a user can see or type (a flag, verb, config key, artifact, or documented behavior), update the README in the same PR. The README must match the shipped CLI surface.
+- **User docs.** If the change affects anything a user can see or type (a flag, verb, config key, artifact, or documented behavior), update the matching page under [`docs/user/`](docs/user) in the same PR. The user docs must match the shipped CLI surface; the README is a landing page plus the exit-code table, which is an append-only contract.
 - **Scope and style.** Keep the change consistent with the file you are editing, and check `docs/agents/out-of-scope.md` before widening scope with a new flag or verb.
 - **AI-usage disclosure.** The PR template requires it, with exactly two options: no AI usage, or AI usage described with the tool or model and what it produced.
 

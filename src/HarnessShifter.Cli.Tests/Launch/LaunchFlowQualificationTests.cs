@@ -238,7 +238,7 @@ public class LaunchFlowQualificationTests
         await Assert.That(refusal.Message).Contains("anthropic/gpt-4o");
         await Assert.That(refusal.Message).Contains("openai/gpt-4o");
         await Assert.That(refusal.Message).Contains(
-            "https://github.com/alastairlundy/harness-shifter#models-and-provider-disambiguation");
+            "https://github.com/alastairlundy/HarnessShifter/blob/main/docs/user/configuration.md#models-and-provider-disambiguation");
         await Assert.That(picker.CallCount).IsEqualTo(0);
         await Assert.That(adapter.LastLaunch).IsNull();
     }

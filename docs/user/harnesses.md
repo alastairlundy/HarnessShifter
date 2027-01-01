@@ -4,17 +4,19 @@ HarnessShifter launches seven agent harnesses, none of which come bundled with i
 
 | Harness Identifier | Harness Name | Binary | Protocols | Model | Install |
 |-------|------|--------|-----------|-------|---------|
-| `opencode` | OpenCode CLI | `opencode` | chat, responses, anthropic | required | `npm install -g @opencode/cli` |
-| `kilo` | Kilo CLI | `kilo` | chat, responses, anthropic | required | `npm install -g @kilocode/cli` |
+| `opencode` | OpenCode | `opencode` | chat, responses, anthropic | required | `npm install -g @opencode/cli` |
+| `kilo` | Kilo | `kilo` | chat, responses, anthropic | required | `npm install -g @kilocode/cli` |
 | `copilot` | GitHub Copilot CLI | `copilot` | chat, responses, anthropic | required | `npm install -g @github/copilot` |
 | `pi` | Pi | `pi` | chat, responses, anthropic | optional | `npm install -g @earendil-works/pi-coding-agent` |
-| `codex` | Codex CLI | `codex` | responses | required | `npm install -g @openai/codex` |
-| `claude-code` | Claude Code (CLI) | `claude` | anthropic | optional | `npm install -g @anthropic-ai/claude-code` |
-| `opencode-desktop` | OpenCode Desktop (GUI app) | `OpenCode.exe` (Windows), `OpenCode.app` (macOS), `ai.opencode.desktop` (Linux) | chat, responses, anthropic | required | `brew install --cask opencode-desktop`, or download from https://opencode.ai/download |
+| `codex` | Codex CLI | `codex` | responses | required | `npm install -g @openai/codex` or `brew install codex` |
+| `claude-code` | Claude Code | `claude` | anthropic | optional | `npm install -g @anthropic-ai/claude-code` |
+| `opencode-desktop` | OpenCode Desktop | `OpenCode.exe` (Windows), `OpenCode.app` (macOS), `ai.opencode.desktop` (Linux) | chat, responses, anthropic | required | `brew install --cask opencode-desktop`, or download from https://opencode.ai/download |
 
 "chat" is shorthand for `openai-chat` and "responses" for `openai-responses`. Kilo supplies its own default model when `--model` is omitted, so the launcher's "requires a model" warning for it is informational and the launch still proceeds. If you request a protocol that the harness doesn't support, the launcher exits with exit code 3 and prints the protocols that harness supports.
 
-The Harness Identifier column holds the value you type, for example `harness-shifter launch copilot`. The Harness Name column is a display label used by the wizard and in error messages. The launcher does not accept the name as input. Most harnesses have the same identifier and name, so the difference shows up in two cases: Copilot's name is "GitHub Copilot CLI" but its identifier is `copilot`, and OpenCode Desktop's identifier is `opencode-desktop`. Matching is case-insensitive, so `launch COPILOT` works too. Aliases are also accepted: `claude` for `claude-code` and `github-copilot-cli` for `copilot`. The `--help` output lists harness identifiers only.
+The Harness Identifier column holds the value you type, for example `harness-shifter launch copilot`. The Harness Name column is a display label used by the wizard and in error messages. The launcher does not accept the name as input. Most harnesses have the same identifier and name, so the difference shows up in the cases of Copilot ("GitHub Copilot CLI" but identifier `copilot`) and OpenCode Desktop (identifier `opencode-desktop`). Matching is case-insensitive, and `launch COPILOT` works too. Aliases are also accepted: `claude` for `claude-code`, `github-copilot-cli` and `copilot-cli` for `copilot`, and `codex-cli` for `codex`. The `--help` output lists harness identifiers only.
+
+Pointing Claude Code at a non-first-party base URL makes Claude Code itself disable MCP (Model Context Protocol) tool search and Remote Control. The launcher only sets the base URL.
 
 Detection for CLI harnesses is a simple `PATH` lookup, which means a harness that's installed but not on your `PATH` looks missing. Check with the binary's own name:
 
